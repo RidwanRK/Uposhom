@@ -139,6 +139,7 @@ const envSchema = z
     OPENROUTER_MODEL_VISION: optionalString,
     OPENROUTER_MODEL_VISION_FALLBACK: optionalString,
     OPENROUTER_MODEL_FALLBACK: optionalString,
+    OPENROUTER_MODEL_AUDIO: optionalString,
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production' && env.APPLINK_CALLBACK_PATH_KEY.trim() === '') {

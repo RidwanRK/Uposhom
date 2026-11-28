@@ -67,6 +67,9 @@ describe('Diagnostic Report Vault Vision Extraction & Range Flags', () => {
     it('handles non-numeric or unparseable inputs gracefully', () => {
       expect(determineRangeFlag('Positive', 'Negative')).toBe('UNKNOWN');
       expect(determineRangeFlag('Reactive', 'Non-Reactive')).toBe('UNKNOWN');
+      expect(determineRangeFlag('194', '-')).toBe('UNKNOWN');
+      expect(determineRangeFlag('194', '')).toBe('UNKNOWN');
+      expect(determineRangeFlag('194', 'N/A')).toBe('UNKNOWN');
     });
   });
 
@@ -146,14 +149,20 @@ describe('Diagnostic Report Vault Vision Extraction & Range Flags', () => {
     });
 
     it('extracts offline realistic lab report and evaluates flags deterministically', async () => {
-      const result = await extractReportVision('mock://realistic-lab.webp');
-      expect(result.detail).toBeDefined();
-      expect(result.detail.values.length).toBeGreaterThanOrEqual(1);
+      const prevKey = process.env.OPENROUTER_API_KEY;
+      delete process.env.OPENROUTER_API_KEY;
+      try {
+        const result = await extractReportVision('mock://realistic-lab.webp');
+        expect(result.detail).toBeDefined();
+        expect(result.detail.values.length).toBeGreaterThanOrEqual(1);
 
-      for (const val of result.detail.values) {
-        expect(['HIGH', 'LOW', 'NORMAL', 'UNKNOWN']).toContain(val.flag);
-        expect(val.explanationBn).toBeDefined();
-        expect(val.explanationBn.length).toBeGreaterThan(10);
+        for (const val of result.detail.values) {
+          expect(['HIGH', 'LOW', 'NORMAL', 'UNKNOWN']).toContain(val.flag);
+          expect(val.explanationBn).toBeDefined();
+          expect(val.explanationBn.length).toBeGreaterThan(10);
+        }
+      } finally {
+        if (prevKey !== undefined) process.env.OPENROUTER_API_KEY = prevKey;
       }
     });
 

@@ -91,15 +91,32 @@ export async function transcribeBanglaAudio(
     return res.choices[0]?.message?.content?.trim() || '';
   };
 
-  // If a free multimodal audio model is specifically requested
-  if (requestedModel.includes(':free') || requestedModel.includes('omni') || requestedModel.includes('audio')) {
+  const FREE_AUDIO_FALLBACK = 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free';
+  const isBalanceError = (msg: string) => {
+    const lower = msg.toLowerCase();
+    return msg.includes('402') || lower.includes('insufficient') || lower.includes('credits');
+  };
+
+  // If a free/multimodal audio model is specifically requested
+  const isMultimodalRequested =
+    requestedModel.includes(':free') ||
+    requestedModel.includes('omni') ||
+    requestedModel.includes('audio');
+  let triedFreeFallback = false;
+
+  if (isMultimodalRequested) {
+    triedFreeFallback = requestedModel === FREE_AUDIO_FALLBACK;
     try {
       const text = await transcribeViaChat(requestedModel);
       if (text) {
         return transcribeResponse.parse({ transcript: text });
       }
-    } catch {
-      // If chat completions fails, fall through to STT attempt
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      // Do not fall through to Whisper and retry 3x when account audio balance (402) rejects audio.
+      if (isBalanceError(errMsg)) {
+        throw new Error(`Voice transcription failed: ${errMsg}`, { cause: error });
+      }
     }
   }
 
@@ -113,7 +130,10 @@ export async function transcribeBanglaAudio(
     } else {
       const arrayBuffer =
         audioData instanceof Buffer
-          ? audioData.buffer.slice(audioData.byteOffset, audioData.byteOffset + audioData.byteLength)
+          ? audioData.buffer.slice(
+              audioData.byteOffset,
+              audioData.byteOffset + audioData.byteLength,
+            )
           : audioData;
       filePayload = new File([arrayBuffer as ArrayBuffer], 'audio.m4a', { type: 'audio/m4a' });
     }
@@ -132,16 +152,18 @@ export async function transcribeBanglaAudio(
   } catch (error) {
     const errMsg = error instanceof Error ? error.message : String(error);
 
-    // If Whisper fails due to insufficient balance/quota on a free OpenRouter account,
-    // attempt fallback to the free audio-capable model
-    if (errMsg.includes('402') || errMsg.toLowerCase().includes('insufficient') || errMsg.toLowerCase().includes('credits')) {
+    // If Whisper fails (balance or unsupported STT endpoint) and free multimodal audio was not yet
+    // attempted, fall back once to the free audio-capable model.
+    if (!triedFreeFallback && isBalanceError(errMsg)) {
       try {
-        const text = await transcribeViaChat('nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free');
+        const text = await transcribeViaChat(FREE_AUDIO_FALLBACK);
         if (text) {
           return transcribeResponse.parse({ transcript: text });
         }
-      } catch {
-        // Fall through to error
+      } catch (fallbackError) {
+        const fallbackMsg =
+          fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
+        throw new Error(`Voice transcription failed: ${fallbackMsg}`, { cause: fallbackError });
       }
     }
 

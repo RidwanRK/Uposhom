@@ -11,9 +11,12 @@
  */
 
 import { reportDetail, type ReportDetail, type ReportValue } from '@uposhom/shared';
-import { createOpenRouterClient } from '../client.js';
-import { AI_CONFIG } from '../config.js';
 import { extractNumbers } from '../guards/numeric-guard.js';
+import {
+  coerceOptionalString,
+  coerceRequiredString,
+  requestOpenRouterVisionJson,
+} from './openrouter-vision.js';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -123,7 +126,7 @@ export function determineRangeFlag(
     }
   }
 
-  return 'NORMAL';
+  return 'UNKNOWN';
 }
 
 /**
@@ -252,8 +255,59 @@ Output schema:
     }
   ]
 }
-Do not fabricate test values. Extract exactly what is printed on the report.
+Do not fabricate test values. Never output null for omitted fields; use empty strings instead. Extract exactly what is printed on the report.
 `.trim();
+
+interface RawReportOcrData {
+  id?: string;
+  date?: string;
+  center?: string;
+  testType?: string;
+  rawTranscribedText?: string;
+  values?: Array<{
+    test: string;
+    value: string;
+    unit: string;
+    printedRange: string;
+  }>;
+}
+
+function normalizeReportOcrPayload(raw: unknown): RawReportOcrData {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Invalid lab report OCR payload');
+  }
+  const record = raw as Record<string, unknown>;
+  if (!('values' in record) && !('rawTranscribedText' in record)) {
+    throw new Error('Unexpected JSON returned for lab report OCR');
+  }
+
+  const rawValues = Array.isArray(record.values) ? record.values : [];
+  const values = rawValues
+    .filter((entry): entry is Record<string, unknown> =>
+      Boolean(entry && typeof entry === 'object' && !Array.isArray(entry)),
+    )
+    .map((entry) => ({
+      test: String(coerceRequiredString(entry.test)),
+      value:
+        typeof entry.value === 'number' && Number.isFinite(entry.value)
+          ? String(entry.value)
+          : String(coerceRequiredString(entry.value)),
+      unit: String(coerceRequiredString(entry.unit)),
+      printedRange: String(coerceRequiredString(entry.printedRange)),
+    }));
+
+  return {
+    ...(coerceOptionalString(record.id) ? { id: coerceOptionalString(record.id) } : {}),
+    ...(coerceOptionalString(record.date) ? { date: coerceOptionalString(record.date) } : {}),
+    ...(coerceOptionalString(record.center) ? { center: coerceOptionalString(record.center) } : {}),
+    ...(coerceOptionalString(record.testType)
+      ? { testType: coerceOptionalString(record.testType) }
+      : {}),
+    rawTranscribedText:
+      typeof record.rawTranscribedText === 'string' ? record.rawTranscribedText : '',
+    values,
+  };
+}
 
 /**
  * Extracts structured lab metrics from a diagnostic report image URL or Base64 data URI.
@@ -343,29 +397,16 @@ export async function extractReportVision(
       };
     }
   } else {
-    // 3. Live model call via OpenRouter
-    const client = createOpenRouterClient(apiKey);
-    const model = options.useFallbackModel
-      ? AI_CONFIG.models.visionFallback
-      : AI_CONFIG.models.visionPrimary;
-
-    const response = await client.chat.completions.create({
-      model,
-      messages: [
-        { role: 'system', content: REPORT_VISION_SYSTEM_PROMPT },
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: 'Extract all lab test metrics and reference ranges from this report image strictly into JSON.' },
-            { type: 'image_url', image_url: { url: imageDataUriOrUrl } },
-          ],
-        },
-      ],
-      response_format: { type: 'json_object' },
+    // 3. Live model call via OpenRouter with fence/null normalization and fallback retry
+    rawData = await requestOpenRouterVisionJson({
+      apiKey,
+      imageDataUriOrUrl,
+      systemPrompt: REPORT_VISION_SYSTEM_PROMPT,
+      userPrompt:
+        'Extract all lab test metrics and reference ranges from this report image strictly into JSON.',
+      useFallbackModel: options.useFallbackModel,
+      parseAndNormalize: normalizeReportOcrPayload,
     });
-
-    const content = response.choices[0]?.message?.content || '{}';
-    rawData = JSON.parse(content);
   }
 
   const rawText = rawData.rawTranscribedText || '';
