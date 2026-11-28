@@ -48,7 +48,8 @@ export async function runTriageRouter(
   options: RouterOptions = {},
 ): Promise<RouterRunResult> {
   const startTime = Date.now();
-  const traceId = options.traceId || `trace-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const traceId =
+    options.traceId || `trace-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const profileId = options.profileId || 'prof-default';
   const doseFetcher = options.doseFetcher || mockDoseFetcher;
 
@@ -65,8 +66,8 @@ export async function runTriageRouter(
     const reply =
       redFlag.immediateBanglaAlert ||
       `🚨 জরুরি সতর্কতা (জরুরি সেবা ৯৯৯):\n` +
-      `আপনার বর্ণিত উপসর্গে সম্ভাব্য সংকটজনক লক্ষণ (${redFlag.matchedKeyword || 'জরুরি লক্ষণ'}) চিহ্নিত হয়েছে।\n` +
-      `অবিলম্বে জাতীয় জরুরি সেবা ৯৯৯ নম্বরে ফোন করুন অথবা নিকটস্থ হাসপাতালের জরুরি বিভাগে যোগাযোগ করুন। কোনো ধরনের কালক্ষেপণ করবেন না।`;
+        `আপনার বর্ণিত উপসর্গে সম্ভাব্য সংকটজনক লক্ষণ (${redFlag.matchedKeyword || 'জরুরি লক্ষণ'}) চিহ্নিত হয়েছে।\n` +
+        `অবিলম্বে জাতীয় জরুরি সেবা ৯৯৯ নম্বরে ফোন করুন অথবা নিকটস্থ হাসপাতালের জরুরি বিভাগে যোগাযোগ করুন। কোনো ধরনের কালক্ষেপণ করবেন না।`;
 
     const latencyMs = Date.now() - startTime;
     const trace = globalTraceCollector.finishTrace(
@@ -168,29 +169,36 @@ export async function runTriageRouter(
     // General Triage Q&A
     const apiKey = options.apiKey || process.env.OPENROUTER_API_KEY;
     if (options.useLiveModel && apiKey && !apiKey.startsWith('mock-')) {
-      try {
-        const client = createOpenRouterClient(apiKey);
-        const response = await client.chat.completions.create({
-          model: AI_CONFIG.models.agentsPrimary,
-          messages: [
-            {
-              role: 'system',
-              content:
-                'You are Uposhom healthcare assistant. Answer politely in clear Bangla. Do not give medical diagnoses or prescribe new prescription medicines.',
-            },
-            { role: 'user', content: inputMessage },
-          ],
-        });
-        const choiceMsg = response.choices[0]?.message;
-        const rawContent =
-          choiceMsg?.content ||
-          (choiceMsg as unknown as { reasoning?: string })?.reasoning;
-        reply =
-          rawContent ||
-          'আপনার স্বাস্থ্য সহায়তায় উপশম সর্বদা প্রস্তুত। কীভাবে সাহায্য করতে পারি?';
-      } catch {
-        reply = 'উপশম স্বাস্থ্য সহায়তায় আপনাকে স্বাগতম। আপনি ওষুধের শিডিউল, বিকল্প ওষুধ বা শারীরিক লক্ষণ লিপিবদ্ধ করতে প্রশ্ন করতে পারেন।';
+      const client = createOpenRouterClient(apiKey);
+      const candidates = Array.from(
+        new Set([AI_CONFIG.models.agentsPrimary, AI_CONFIG.models.agentsFallback]),
+      );
+      let liveReply = '';
+      for (const model of candidates) {
+        try {
+          const response = await client.chat.completions.create({
+            model,
+            messages: [
+              {
+                role: 'system',
+                content:
+                  'You are Uposhom healthcare assistant. Answer politely in clean, concise Bangla without mixing in foreign words or characters. Do not give medical diagnoses or prescribe new prescription medicines.',
+              },
+              { role: 'user', content: inputMessage },
+            ],
+          });
+          const text = response.choices[0]?.message?.content?.trim() ?? '';
+          if (text) {
+            liveReply = text;
+            break;
+          }
+        } catch {
+          // Try agentsFallback before falling back to canned Bangla guidance.
+        }
       }
+      reply =
+        liveReply ||
+        'উপশম স্বাস্থ্য সহায়তায় আপনাকে স্বাগতম। আপনি ওষুধের শিডিউল, বিকল্প ওষুধ বা শারীরিক লক্ষণ লিপিবদ্ধ করতে প্রশ্ন করতে পারেন।';
     } else {
       reply =
         'উপশম স্বাস্থ্য সহায়তায় আপনাকে স্বাগতম। আপনি ওষুধের সময়সূচী ("আজকের ওষুধ কখন?"), সাশ্রয়ী বিকল্প ("নাপার বিকল্প কি?"), বা শারীরিক সমস্যা লিপিবদ্ধ করতে পারেন।';

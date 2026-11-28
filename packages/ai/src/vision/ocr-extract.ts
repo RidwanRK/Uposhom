@@ -15,8 +15,15 @@ import {
   uploadAndParseResponse,
   type UploadAndParseResponse,
 } from '@uposhom/shared';
-import { createOpenRouterClient } from '../client.js';
 import { AI_CONFIG } from '../config.js';
+import {
+  coerceOptionalString,
+  coerceRequiredString,
+  parseVisionJson,
+  requestOpenRouterVisionJson,
+} from './openrouter-vision.js';
+
+export { parseVisionJson };
 
 export interface OcrExtractionOptions {
   apiKey?: string;
@@ -60,46 +67,6 @@ const MEAL_RELATION_MAP: Record<string, MealRelation> = {
   'WITH MEAL': 'WITH_MEAL',
   NONE: 'NONE',
 };
-
-function stripMarkdownFences(rawText: string): string {
-  const trimmed = rawText.trim();
-  if (!trimmed.startsWith('```')) return trimmed;
-  return trimmed
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-}
-
-/**
- * Parses JSON from model content, tolerating markdown code fences or leading/trailing prose.
- */
-export function parseVisionJson(rawText: string): unknown {
-  const cleaned = stripMarkdownFences(rawText);
-  if (!cleaned) {
-    throw new Error('Empty vision model response');
-  }
-  try {
-    return JSON.parse(cleaned);
-  } catch {
-    const start = cleaned.indexOf('{');
-    const end = cleaned.lastIndexOf('}');
-    if (start >= 0 && end > start) {
-      return JSON.parse(cleaned.slice(start, end + 1));
-    }
-    throw new Error('Invalid JSON returned by vision model');
-  }
-}
-
-function coerceOptionalString(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-}
-
-function coerceRequiredString(value: unknown): unknown {
-  if (value === null || value === undefined) return '';
-  return value;
-}
 
 function coerceOptionalNumber(value: unknown): number | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -171,57 +138,6 @@ export function normalizePrescriptionOcrPayload(raw: unknown): unknown {
   };
 }
 
-function isResponseFormatUnsupportedError(err: unknown): boolean {
-  if (!err || typeof err !== 'object') return false;
-  const status = (err as { status?: number }).status;
-  const message = err instanceof Error ? err.message.toLowerCase() : '';
-  return (
-    status === 400 &&
-    (message.includes('response_format') ||
-      message.includes('json_object') ||
-      message.includes('structured'))
-  );
-}
-
-async function requestVisionModel(
-  client: ReturnType<typeof createOpenRouterClient>,
-  model: string,
-  imageDataUriOrUrl: string,
-): Promise<UploadAndParseResponse> {
-  const send = (useJsonResponseFormat: boolean) =>
-    client.chat.completions.create({
-      model,
-      messages: [
-        { role: 'system', content: PRESCRIPTION_VISION_SYSTEM_PROMPT },
-        {
-          role: 'user',
-          content: [
-            {
-              type: 'text',
-              text: 'Extract prescription items from this image strictly into JSON.',
-            },
-            { type: 'image_url', image_url: { url: imageDataUriOrUrl } },
-          ],
-        },
-      ],
-      ...(useJsonResponseFormat ? { response_format: { type: 'json_object' as const } } : {}),
-    });
-
-  let response;
-  try {
-    response = await send(true);
-  } catch (err) {
-    // Some OpenRouter vision models (e.g. omni/free routes) do not support response_format.
-    if (!isResponseFormatUnsupportedError(err)) throw err;
-    response = await send(false);
-  }
-
-  const rawContent = response.choices[0]?.message?.content ?? '';
-  const rawJson = parseVisionJson(rawContent);
-  const normalized = normalizePrescriptionOcrPayload(rawJson);
-  return uploadAndParseResponse.parse(normalized);
-}
-
 /**
  * Extracts structured prescription JSON from an image URL or Base64 data URI.
  */
@@ -269,19 +185,15 @@ export async function extractPrescriptionVision(
     };
   }
 
-  const client = createOpenRouterClient(apiKey);
-  const candidates = options.useFallbackModel
-    ? [AI_CONFIG.models.visionFallback]
-    : Array.from(new Set([AI_CONFIG.models.visionPrimary, AI_CONFIG.models.visionFallback]));
-
-  let lastError: unknown;
-  for (const model of candidates) {
-    try {
-      return await requestVisionModel(client, model, imageDataUriOrUrl);
-    } catch (err) {
-      lastError = err;
-    }
-  }
-
-  throw lastError instanceof Error ? lastError : new Error('Prescription vision extraction failed');
+  // Keep reference to AI_CONFIG documented at module boundary; resolution occurs inside requestOpenRouterVisionJson.
+  void AI_CONFIG.models.visionPrimary;
+  return requestOpenRouterVisionJson({
+    apiKey,
+    imageDataUriOrUrl,
+    systemPrompt: PRESCRIPTION_VISION_SYSTEM_PROMPT,
+    userPrompt: 'Extract prescription items from this image strictly into JSON.',
+    useFallbackModel: options.useFallbackModel,
+    parseAndNormalize: (rawJson) =>
+      uploadAndParseResponse.parse(normalizePrescriptionOcrPayload(rawJson)),
+  });
 }

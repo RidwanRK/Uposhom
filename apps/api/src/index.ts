@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { buildApp } from './app.js';
 import { ConfigError, loadConfig } from './config/env.js';
 import { billingFromEnv } from './billing/config.js';
@@ -10,6 +11,15 @@ import { createPhoneCrypto } from './security/phone-crypto.js';
 import { createPostgresStores } from './stores/postgres.js';
 
 async function main(): Promise<void> {
+  // Load repo-root .env for local runs (`pnpm dev`, `pnpm dev:local`) without overwriting
+  // explicit shell, proxy, or container environment variables.
+  for (const envPath of ['.env', '../../.env']) {
+    if (fs.existsSync(envPath)) {
+      process.loadEnvFile(envPath);
+      break;
+    }
+  }
+
   let config;
   try {
     config = loadConfig();

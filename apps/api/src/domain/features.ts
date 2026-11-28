@@ -542,6 +542,7 @@ export function createFeatureService(deps: FeatureDeps) {
         profileId,
         channel,
         doseFetcher,
+        useLiveModel: true,
         onTrace: async (t) => {
           await domain.recordTrace({
             userId,

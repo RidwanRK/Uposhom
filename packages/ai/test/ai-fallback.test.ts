@@ -1,0 +1,131 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+const createCompletionMock = vi.fn();
+const createTranscriptionMock = vi.fn();
+
+vi.mock('../src/client.js', () => ({
+  createOpenRouterClient: vi.fn(() => ({
+    chat: {
+      completions: {
+        create: createCompletionMock,
+      },
+    },
+    audio: {
+      transcriptions: {
+        create: createTranscriptionMock,
+      },
+    },
+  })),
+}));
+
+import { extractReportVision } from '../src/vision/report-vault.js';
+import { runTriageRouter } from '../src/agents/router.js';
+import { transcribeBanglaAudio } from '../src/voice/transcribe.js';
+
+describe('Report OCR, Live Router Fallback, and Audio Retry Behavior', () => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.OPENROUTER_API_KEY = 'sk-or-test-key';
+    process.env.OPENROUTER_MODEL_VISION = 'primary-vl:free';
+    process.env.OPENROUTER_MODEL_VISION_FALLBACK = 'fallback-vl:free';
+    process.env.OPENROUTER_MODEL_AGENTS = 'primary-agent:free';
+    process.env.OPENROUTER_MODEL_FALLBACK = 'fallback-agent:free';
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  it('normalizes fenced/null report payloads, marks unprinted range as UNKNOWN, and retries visionFallback on 429', async () => {
+    createCompletionMock
+      .mockRejectedValueOnce(Object.assign(new Error('429 Rate limited'), { status: 429 }))
+      .mockResolvedValueOnce({
+        choices: [
+          {
+            message: {
+              content:
+                '```json\n' +
+                JSON.stringify({
+                  id: null,
+                  date: '2026-11-28',
+                  center: 'Popular Diagnostic Centre',
+                  testType: 'Diabetic Profile',
+                  rawTranscribedText: 'FBS 9.20 3.9 - 6.1\neAG 194 -',
+                  values: [
+                    { test: 'FBS', value: '9.20', unit: 'mmol/L', printedRange: '3.9 - 6.1' },
+                    {
+                      test: 'Estimated Average Glucose',
+                      value: 194,
+                      unit: null,
+                      printedRange: '-',
+                    },
+                  ],
+                }) +
+                '\n```',
+            },
+          },
+        ],
+      });
+
+    const result = await extractReportVision('data:image/webp;base64,abc', { profileId: 'prof-1' });
+    expect(createCompletionMock).toHaveBeenCalledTimes(2);
+    expect(createCompletionMock.mock.calls[0]?.[0]?.model).toBe('primary-vl:free');
+    expect(createCompletionMock.mock.calls[1]?.[0]?.model).toBe('fallback-vl:free');
+    expect(result.detail.values[0]?.flag).toBe('HIGH');
+    expect(result.detail.values[1]?.flag).toBe('UNKNOWN');
+    expect(result.detail.values[1]?.unit).toBe('');
+  });
+
+  it('retries agentsFallback when agentsPrimary fails or returns empty content under useLiveModel', async () => {
+    createCompletionMock
+      .mockRejectedValueOnce(
+        Object.assign(new Error('429 Provider returned error'), { status: 429 }),
+      )
+      .mockResolvedValueOnce({
+        choices: [{ message: { content: 'পর্যাপ্ত পানি পান করা শরীরের জন্য উপকারী।' } }],
+      });
+
+    const result = await runTriageRouter('সুস্থ থাকতে প্রতিদিন কতটুকু পানি খাওয়া উচিত?', {
+      useLiveModel: true,
+    });
+
+    expect(createCompletionMock).toHaveBeenCalledTimes(2);
+    expect(createCompletionMock.mock.calls[0]?.[0]?.model).toBe('primary-agent:free');
+    expect(createCompletionMock.mock.calls[1]?.[0]?.model).toBe('fallback-agent:free');
+    expect(result.reply).toBe('পর্যাপ্ত পানি পান করা শরীরের জন্য উপকারী।');
+  });
+
+  it('does not retry 3x when free multimodal audio hits 402 balance limit', async () => {
+    createCompletionMock.mockRejectedValueOnce(
+      Object.assign(new Error('402 This request requires at least $0.50 in balance for audio.'), {
+        status: 402,
+      }),
+    );
+
+    await expect(
+      transcribeBanglaAudio(Buffer.from([1, 2, 3]), {
+        model: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+      }),
+    ).rejects.toThrow('402');
+
+    expect(createCompletionMock).toHaveBeenCalledTimes(1);
+    expect(createTranscriptionMock).not.toHaveBeenCalled();
+  });
+
+  it('falls back once from Whisper 402 to free multimodal audio model', async () => {
+    createTranscriptionMock.mockRejectedValueOnce(new Error('402 insufficient credits'));
+    createCompletionMock.mockResolvedValueOnce({
+      choices: [{ message: { content: 'আমার সকালের নাপা খাওয়ার কথা মনে করিয়ে দিও' } }],
+    });
+
+    const result = await transcribeBanglaAudio(Buffer.from([1, 2, 3]), { model: 'whisper-1' });
+    expect(createTranscriptionMock).toHaveBeenCalledTimes(1);
+    expect(createCompletionMock).toHaveBeenCalledTimes(1);
+    expect(createCompletionMock.mock.calls[0]?.[0]?.model).toBe(
+      'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+    );
+    expect(result.transcript).toBe('আমার সকালের নাপা খাওয়ার কথা মনে করিয়ে দিও');
+  });
+});
