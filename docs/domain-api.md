@@ -90,8 +90,9 @@ deleted (A's job handles the platform tables at 03:30).
 
 ## Scans, reports, journal, voice, insights, drugs, pharmacies, settings
 
-These call workstream C's `packages/ai` (OpenRouter). Without `OPENROUTER_API_KEY` they answer
-with C's built-in samples, so they work locally; on the server the key in `.env` makes them real.
+These call workstream C's `packages/ai` (OpenRouter for vision/chat, Groq Whisper for audio STT when
+`GROQ_API_KEY` is set). Without `OPENROUTER_API_KEY` (or `GROQ_API_KEY` for voice) they answer
+with C's built-in samples, so they work locally; on the server the keys in `.env` make them real.
 
 | Endpoint                                                                               | Notes                                                                                                                                           |
 | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |

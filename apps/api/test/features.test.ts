@@ -18,9 +18,10 @@ import { createMemoryDomainStore } from '../src/domain/memory.js';
 import { nextId, settle, OTHER, SUB } from './platform.js';
 import { domainHarness } from './domain-harness.js';
 
-// No OPENROUTER_API_KEY in tests: C's functions answer with their built-in samples, so these tests
+// No OPENROUTER_API_KEY or GROQ_API_KEY in tests: C's functions answer with their built-in samples, so these tests
 // check the server's side (access, storage, gating, shapes), not the model.
 delete process.env['OPENROUTER_API_KEY'];
+delete process.env['GROQ_API_KEY'];
 
 /** A multipart/form-data body, as the app's FormData sends it (the file first, then fields). */
 function multipart(

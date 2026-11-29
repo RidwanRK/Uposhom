@@ -80,6 +80,8 @@ This eliminated brand misrecognitions entirely across the test set.
 ## 5. Architectural Decision & Mobile Integration Flow
 
 ### Recommended Architecture:
+> **Production STT Update (29 Nov 2026):** Because OpenRouter gates audio inputs behind a minimum `$0.50` account balance even for `:free` routes, [`packages/ai/src/voice/transcribe.ts`](../packages/ai/src/voice/transcribe.ts) now routes Whisper STT directly through Groq's OpenAI-compatible audio endpoint (`https://api.groq.com/openai/v1` via `GROQ_API_KEY`) using **`whisper-large-v3-turbo`** with automatic fallback to **`whisper-large-v3`**, keeping `OPENROUTER_MODEL_AUDIO` (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`) as fallback when `GROQ_API_KEY` is unset.
+
 ```
 [User speaks into Expo Audio]
         │ (.m4a audio recording)
@@ -87,7 +89,7 @@ This eliminated brand misrecognitions entirely across the test set.
 [POST /api/v1/voice/transcribe]
         │
         ▼
-[OpenAI / OpenRouter Whisper-1 STT]
+[Groq Whisper STT (whisper-large-v3-turbo -> whisper-large-v3) / OpenRouter fallback]
         │ (temperature=0.0, language="bn", medical prompt biasing)
         ▼
 [Raw Transcript returned to Mobile App]
