@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import { apiErrorBody, refreshResponse } from '@uposhom/shared';
+import { getLang } from '../i18n/lang';
 import { useSession } from '../store/session';
 import { API_URL, USE_MOCK, isMockedPath } from './config';
 import { mockRequest } from './mock/server';
@@ -82,7 +83,12 @@ async function send(opts: RequestOptions<unknown>, token: string | null): Promis
     });
   }
 
-  const headers: Record<string, string> = { Accept: 'application/json', ...opts.headers };
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    // The app language, so server-written text can follow it.
+    'Accept-Language': getLang(),
+    ...opts.headers,
+  };
   if (token && !opts.anon) headers.Authorization = `Bearer ${token}`;
 
   let body: BodyInit | undefined;

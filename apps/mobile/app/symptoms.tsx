@@ -17,7 +17,7 @@ import { useVoiceRecorder } from '../src/hooks/useVoiceRecorder';
 import { useT } from '../src/i18n';
 import { toBn } from '../src/utils/bangla';
 import { errorMessage } from '../src/utils/errors';
-import { checkRedFlag, EMERGENCY_MESSAGE } from '../src/utils/redflag';
+import { checkRedFlag } from '../src/utils/redflag';
 import { openAppSettings } from '../src/utils/permissions';
 
 type Phase = 'describe' | 'question' | 'summary';
@@ -83,7 +83,7 @@ export default function Symptoms() {
 
     // Deterministic red-flag guard first, on the phone, before anything is sent.
     if (!opts.skip && checkRedFlag(input).isRedFlag) {
-      setEmergency({ message: EMERGENCY_MESSAGE, dial: 'tel:999' });
+      setEmergency({ message: t('emergency.message'), dial: 'tel:999' });
       return;
     }
 

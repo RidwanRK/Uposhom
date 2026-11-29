@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, View } from 'react-native';
+import { useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH, radius } from '../theme/spacing';
 import { formatHHmmBn } from '../utils/bangla';
@@ -11,7 +12,7 @@ function shift(hhmm: string, deltaMin: number): string {
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
-/** Pick a clock time in 30 minute steps with two 56dp buttons. Shows 'সকাল ০৮:০০' style text. */
+/** Pick a clock time in 30 minute steps with two 56dp buttons. Shows 'সকাল ০৮:০০' / '8:00 AM' style text. */
 export function TimeStepper({
   label,
   value,
@@ -21,6 +22,7 @@ export function TimeStepper({
   value: string;
   onChange: (v: string) => void;
 }) {
+  const t = useT();
   return (
     <View
       style={styles.row}
@@ -32,7 +34,7 @@ export function TimeStepper({
       </Text>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="আধা ঘণ্টা আগে"
+        accessibilityLabel={t('a11y.halfHourEarlier')}
         onPress={() => onChange(shift(value, -30))}
         style={styles.btn}
       >
@@ -43,7 +45,7 @@ export function TimeStepper({
       </Text>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="আধা ঘণ্টা পরে"
+        accessibilityLabel={t('a11y.halfHourLater')}
         onPress={() => onChange(shift(value, 30))}
         style={styles.btn}
       >

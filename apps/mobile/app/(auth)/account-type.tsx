@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon, type IconName } from '../../src/components/Icon';
+import { Segmented } from '../../src/components/Segmented';
 import { Screen } from '../../src/components/Screen';
 import { Text } from '../../src/components/Text';
 import { useT } from '../../src/i18n';
 import { useSession } from '../../src/store/session';
+import { useSettings } from '../../src/store/settings';
 import { colors } from '../../src/theme/colors';
 import { MIN_TOUCH, elevation, radius } from '../../src/theme/spacing';
 
@@ -13,18 +15,29 @@ import { MIN_TOUCH, elevation, radius } from '../../src/theme/spacing';
 export default function AccountType() {
   const t = useT();
   const setType = useSession((s) => s.setPendingAccountType);
+  const language = useSettings((s) => s.language);
+  const setLanguage = useSettings((s) => s.setLanguage);
   const choose = (type: 'INDIVIDUAL' | 'PHARMACY') => {
     setType(type);
     router.push('/(auth)/phone');
   };
   return (
     <Screen contentStyle={{ gap: 20, paddingTop: 32 }}>
+      {/* Language first, so someone who cannot read Bangla can switch before signing up. */}
+      <Segmented
+        options={[
+          { value: 'bn', label: 'বাংলা' },
+          { value: 'en', label: 'English' },
+        ]}
+        value={language}
+        onChange={setLanguage}
+      />
       <View style={styles.brand}>
         <View style={styles.logo}>
           <Icon name="medical-bag" size={44} color="onPrimary" />
         </View>
         <Text variant="headlineLarge" color="primary">
-          উপশম
+          {t('common.appName')}
         </Text>
       </View>
       <Text variant="headlineMedium" style={{ textAlign: 'center' }} accessibilityRole="header">

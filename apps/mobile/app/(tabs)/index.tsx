@@ -20,7 +20,7 @@ import { useT } from '../../src/i18n';
 import { errorMessage } from '../../src/utils/errors';
 import { getReminderHealth } from '../../src/notifications/reminders';
 import { colors } from '../../src/theme/colors';
-import { BUCKET_WORD, type Bucket } from '../../src/utils/bangla';
+import { bucketWord, type Bucket } from '../../src/utils/bangla';
 import { bucketOfInstant, formatDateBn } from '../../src/utils/dates';
 
 const BUCKETS: Bucket[] = ['morning', 'noon', 'evening', 'night'];
@@ -140,7 +140,7 @@ export default function Home() {
       ) : (
         grouped.map((g) => (
           <View key={g.bucket} style={{ gap: 12 }}>
-            <SectionTitle>{`${BUCKET_WORD[g.bucket]}`}</SectionTitle>
+            <SectionTitle>{bucketWord(g.bucket)}</SectionTitle>
             {g.items.map((d) => (
               <DoseCard
                 key={d.id}

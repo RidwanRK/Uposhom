@@ -5,6 +5,7 @@ import { tr } from '../i18n';
 import { useSession } from '../store/session';
 import { formatTimeBn } from '../utils/dates';
 import { getNotifee } from './notifee';
+import { medicineNames } from '../utils/drug';
 
 /** Channel id fixed by Master Plan section 17 D. */
 export const CHANNEL_ID = 'medication_reminders';
@@ -35,7 +36,7 @@ function buildNotification(
   return {
     id,
     title: tr('notif.title'),
-    body: `${formatTimeBn(dose.dueAt)} · ${dose.medicineBn ?? dose.medicine}${profileName ? ` (${profileName})` : ''}`,
+    body: `${formatTimeBn(dose.dueAt)} · ${medicineNames(dose.medicine, dose.medicineBn).primary}${profileName ? ` (${profileName})` : ''}`,
     // Carry the medicine names so a snoozed alarm, rebuilt from this data alone, still says what to take.
     data: {
       doseId: dose.id,

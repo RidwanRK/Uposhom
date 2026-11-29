@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { useEffect } from 'react';
 import { Linking, Modal, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useT } from '../i18n';
+import { useLang, useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { Button } from './Button';
 import { Icon } from './Icon';
@@ -21,6 +21,9 @@ interface Props {
  */
 export function EmergencyModal({ visible, message, dial = 'tel:999', onDismiss }: Props) {
   const t = useT();
+  const lang = useLang();
+  // The server's alert text is Bangla; in English the same warning comes from the dictionary.
+  const text = lang === 'en' ? t('emergency.message') : message || t('emergency.message');
 
   useEffect(() => {
     if (visible)
@@ -48,7 +51,7 @@ export function EmergencyModal({ visible, message, dial = 'tel:999', onDismiss }
             style={{ textAlign: 'center' }}
             accessibilityLiveRegion="assertive"
           >
-            {message || t('emergency.message')}
+            {text}
           </Text>
           <Button
             label={t('emergency.call')}

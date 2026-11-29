@@ -136,11 +136,12 @@ export function Stepper({
   max?: number;
   label: string;
 }) {
+  const t = useT();
   return (
     <View style={styles.stepper} accessibilityRole="adjustable" accessibilityLabel={label}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="কমান"
+        accessibilityLabel={t('a11y.decrease')}
         disabled={value <= min}
         onPress={() => onChange(Math.max(min, value - 1))}
         style={[styles.stepBtn, value <= min && { opacity: 0.35 }]}
@@ -152,7 +153,7 @@ export function Stepper({
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="বাড়ান"
+        accessibilityLabel={t('a11y.increase')}
         disabled={value >= max}
         onPress={() => onChange(Math.min(max, value + 1))}
         style={[styles.stepBtn, value >= max && { opacity: 0.35 }]}

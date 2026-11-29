@@ -27,6 +27,19 @@ export const bn = {
     premiumTake: 'প্রিমিয়াম নিন',
     youSelf: 'আমি',
     comingSoon: 'এই সুবিধা শীঘ্রই আসছে।',
+    appName: 'উপশম',
+    days: '{{n}} দিন',
+  },
+  a11y: {
+    close: 'বন্ধ করুন',
+    back: 'পেছনে',
+    decrease: 'কমান',
+    increase: 'বাড়ান',
+    halfHourEarlier: 'আধা ঘণ্টা আগে',
+    halfHourLater: 'আধা ঘণ্টা পরে',
+    prescriptionImage: 'প্রেসক্রিপশনের ছবি',
+    adherenceNone: 'এখনো কোনো ডোজ বাকি পড়েনি',
+    adherencePercent: '{{n}} শতাংশ {{label}}',
   },
   tabs: { home: 'হোম', family: 'পরিবার', vault: 'ভল্ট', explore: 'সেবা' },
   topBar: {
@@ -124,6 +137,7 @@ export const bn = {
     snooze: '১৫ মিনিট পরে',
     skip: 'বাদ দিন',
     critical: 'জরুরি ওষুধ',
+    criticalBadge: 'জরুরি ওষুধ (Critical)',
     swipeToTake: 'খাওয়া হয়েছে',
     skipTitle: 'কেন বাদ দিচ্ছেন?',
     skipReasons: {
@@ -183,6 +197,7 @@ export const bn = {
     tabImage: 'ছবি',
     tabItems: 'ওষুধ',
     pinchHint: 'ছবি বড় করতে দুই আঙুলে টানুন',
+    forms: { Tablet: 'ট্যাবলেট', Capsule: 'ক্যাপসুল', Syrup: 'সিরাপ', Injection: 'ইনজেকশন' },
   },
   family: {
     title: 'পরিবার',
@@ -388,6 +403,7 @@ export const bn = {
     acknowledged: 'দেখা হয়েছে',
     overdue: '{{time}} আগে দেওয়ার কথা ছিল, {{late}} দেরি',
     due: 'নির্ধারিত সময়',
+    late: '{{d}} দেরি',
     types: {
       MISSED_DOSE: 'জরুরি ওষুধ মিস',
       REFILL_DUE: 'রিফিল',
@@ -465,6 +481,8 @@ export const bn = {
     discreetHint: 'এসএমএসে শুধু "ওষুধের সময় হয়েছে" লেখা থাকবে, ওষুধের নাম থাকবে না।',
     language: 'ভাষা ও লেখার আকার',
     langValue: 'বাংলা',
+    languageHint: 'ওষুধের নামসহ পুরো অ্যাপ এই ভাষায় দেখাবে।',
+    languageLabel: 'অ্যাপের ভাষা',
     largeText: 'বড় লেখা',
     subscription: 'সাবস্ক্রিপশন',
     plan: 'বর্তমান প্ল্যান',
