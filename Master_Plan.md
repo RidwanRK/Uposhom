@@ -19,7 +19,7 @@ This section is the single source of truth for ownership. Section 18 lists the s
 
 - A, Platform and Applink: repo, CI/CD, hosting, auth and sessions (JWT, refresh), Applink client and the local mock, all four callbacks, OTP, SMS send/receive and the send wrapper, Subscription, CaaS, entitlements and quotas, the Applink-side tables (users, otp\_sessions, consents, subscriptions\_mirror, charges, entitlements, usage\_counters, sms\_log, sms\_opt\_outs, callback\_dedupe), security pass.
 - B, Domain and engine: Drizzle setup and migration order, the domain tables (circles, profiles, links, prescriptions, doses, escalations, reports, symptom logs, appointments, pharmacies, agent\_traces, audit\_log), schedule engine package, reminder and escalation state machine, pg-boss jobs, SMS reply-code logic, adherence, and the admin traces endpoint.
-- C, AI and data: OpenAI Agents SDK + OpenRouter (Gemini 2.5 Flash / Qwen 2.5 VL), the triage router, multi-agent handoffs, trace logging, explainer, report extraction, generic matching, symptom journaling with 999 emergency guardrail, voice spike, the drug tables and all seed data (drug table, glossary, tips, synthetic prescriptions, reports and history, pharmacies).
+- C, AI and data: OpenAI Agents SDK + OpenRouter (`particle-ai/particle-1:free` primary, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` vision fallback, `nvidia/nemotron-3.5-super-vl:free` agent fallback) + Groq Whisper STT (`whisper-large-v3-turbo` -> `whisper-large-v3`), the triage router, multi-agent handoffs, trace logging, explainer, prescription/report OCR with JSON/null normalization, generic matching, symptom journaling with 999 emergency guardrail, voice spike, the drug tables and all seed data (drug table, glossary, tips, synthetic prescriptions, reports and history, pharmacies).
 - D, Product Mobile & UI: React Native app (Expo, expo-camera, expo-sqlite, Notifee alarms), Pharmacy account screens (stock management, subscription), admin-only agent-trace screen, facts carousel, demo video editing.
 - Proposal ownership: P1 to P4 by C, P5 and P6 by A, P7 by D with B on the numbers, P8 diagram by B and D. Everyone reviews P6 against the real flows.
 
@@ -166,18 +166,24 @@ uposhom/
 │   │   ├── package.json
 │   │   └── tsconfig.json
 │   │
-│   ├── ai/                          # OpenAI Agents SDK + OpenRouter Pipeline
+│   ├── ai/                          # OpenAI Agents SDK + OpenRouter + Groq STT Pipeline
 │   │   ├── src/
-│   │   │   ├── client.ts            # OpenRouter API client (OpenAI SDK compatible, baseURL: openrouter.ai/api/v1)
-│   │   │   ├── agents/              # OpenAI Agents SDK definitions
+│   │   │   ├── client.ts            # OpenRouter & Groq API clients (OpenAI SDK compatible)
+│   │   │   ├── agents/              # OpenAI Agents SDK definitions & runtime router
+│   │   │   │   ├── router.ts        # Deterministic intent + red-flag router with live agentsFallback retry
 │   │   │   │   ├── triage-agent.ts  # Inbound Bangla router with specialist handoffs
 │   │   │   │   ├── schedule-agent.ts# Medication schedule query agent (tool: getTodayDoses)
 │   │   │   │   ├── symptom-agent.ts # Slot-filling clinical intake Q&A agent
 │   │   │   │   ├── emergency-agent.ts # 999 red-flag safety interrupt agent
 │   │   │   │   └── generic-agent.ts # DGDA-sourced same-ingredient alternative finder agent
 │   │   │   ├── vision/
-│   │   │   │   ├── ocr-extract.ts   # OpenRouter Vision OCR (Gemini 2.5 Flash / Qwen 2.5 VL)
+│   │   │   │   ├── openrouter-vision.ts # Shared fence/JSON recovery, response_format retry & visionFallback helper
+│   │   │   │   ├── ocr-extract.ts   # OpenRouter Vision OCR (particle-1:free / nemotron-3-nano-omni fallback)
+│   │   │   │   ├── intake.ts        # Prescription numeric cross-check, DGDA matching & confidence gate
 │   │   │   │   └── report-vault.ts  # Lab metric extractor & printed range comparator
+│   │   │   ├── voice/
+│   │   │   │   ├── transcribe.ts    # Groq Whisper STT (whisper-large-v3-turbo -> whisper-large-v3) + OpenRouter fallback
+│   │   │   │   └── voice-spike.ts   # Day 1 Bangla STT benchmark dataset
 │   │   │   ├── guards/
 │   │   │   │   ├── numeric-guard.ts # Deterministic dosage sanity guard
 │   │   │   │   └── redflag-guard.ts # Immediate emergency keyword interceptor
@@ -279,33 +285,35 @@ If an SMS to the patient comes back UNDELIVERABLE, EXPIRED or REJECTED for a cri
 
 Defaults live in config. Every stage has an idempotency key, so no message sends twice, even after a restart.
 
-## 7. AI pipeline (OpenAI Agents SDK + OpenRouter)
+## 7. AI pipeline (OpenAI Agents SDK + OpenRouter + Groq STT)
 
 Principle: AI reads, routes and explains, code decides. No model output sets a dose, time or schedule.
 
-- Gateway & Models: All LLM and Vision requests route through **OpenRouter** (`https://openrouter.ai/api/v1`) using `OPENROUTER_API_KEY`, eliminating direct Google Cloud billing obstacles in Bangladesh. Primary models:
-  - Vision extraction: `google/gemini-2.5-flash` (fast, cost-effective, strong Bangla and Southeast Asian prescription comprehension) with fallback to `qwen/qwen2.5-vl-72b-instruct` (this exact slug; `qwen/qwen-2.5-vl-72b-instruct` does not exist on OpenRouter).
-  - Conversational & Specialist Agents: `google/gemini-2.5-flash` or `openai/gpt-4o-mini` via OpenRouter.
-  - Testing: CI makes no live model calls. It uses recorded fixtures of model outputs. Local sandbox runs use the primary model with a spend cap on the OpenRouter key. There is no free Gemini 1.5 model to rely on.
-  - Model IDs are config values. Day 0 check: confirm each configured ID against `GET https://openrouter.ai/api/v1/models` (verified present on 20 Nov 2026: `google/gemini-2.5-flash`, `qwen/qwen2.5-vl-72b-instruct`, `openai/gpt-4o-mini`), and re-check before the freeze because providers retire models.
-- Multi-Agent Orchestration (OpenAI Agents SDK):
-  The conversational router is implemented using `@openai/agents` with typed tools and explicit handoffs:
-  - `TriageAgent`: Inbound Bangla classifier. Inspects incoming free-text SMS or spoken voice messages and executes handoffs to specialist agents.
-  - `ScheduleQueryAgent`: Equipped with read-only tools (`getTodayDoses(profileId)`, `getNextDose(profileId)`). Answers schedule inquiries in polite Bangla without modifying state.
-  - `SymptomJournalAgent`: Conducts an empathetic slot-filling conversation (at most six turns: onset, duration, severity, triggers, associated symptoms, current medicines) and formats a structured summary for doctor visits.
-  - `EmergencyAgent` (Safety Guardrail): Triggers immediate 999 emergency banner if critical symptoms are detected (chest pain, severe dyspnea, severe bleeding, stroke signs). The deterministic `redflag-guard.ts` keyword interceptor runs first on every symptom input, before any model call, and the agent only adds wording around that result.
-  - `GenericFinderAgent`: Equipped with tool `searchAlternatives(brandName)` querying the local DGDA-sourced drug table for the same ingredient, strength and form.
+- Gateway & Models:
+  - Vision & Conversational LLM requests route through **OpenRouter** (`https://openrouter.ai/api/v1`) using `OPENROUTER_API_KEY` (loaded safely from `.env` at API startup via non-overwriting `process.loadEnvFile` for local runs), eliminating direct Google Cloud billing obstacles in Bangladesh. Active defaults:
+    - Vision extraction (`OPENROUTER_MODEL_VISION`): `particle-ai/particle-1:free` with automatic fallback (`OPENROUTER_MODEL_VISION_FALLBACK`) to `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` via shared [`packages/ai/src/vision/openrouter-vision.ts`](packages/ai/src/vision/openrouter-vision.ts).
+    - Conversational & Specialist Agents (`OPENROUTER_MODEL_AGENTS`): `particle-ai/particle-1:free` with automatic fallback (`OPENROUTER_MODEL_FALLBACK`) to `nvidia/nemotron-3.5-super-vl:free` inside `runTriageRouter` (enabled by `useLiveModel: true` in `apps/api/src/domain/features.ts`).
+  - Speech-to-Text (`transcribe.ts`): routes through **Groq's OpenAI-compatible audio API** (`https://api.groq.com/openai/v1` via `GROQ_API_KEY`) using `whisper-large-v3-turbo` with automatic fallback to `whisper-large-v3`, avoiding OpenRouter's `$0.50` audio balance gate. Falls back to `OPENROUTER_MODEL_AUDIO` (`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`) only when `GROQ_API_KEY` is unset, and fails fast without duplicate retries on account `402` balance errors.
+  - Testing: CI makes no live model calls (`OPENROUTER_API_KEY` and `GROQ_API_KEY` are cleared in API/unit test setups). It uses recorded fixtures and mocked OpenAI SDK clients. Live smoke tests remain gated behind `RUN_LIVE_TESTS=1`.
+  - Model IDs are config values in `packages/ai/src/config.ts` and checked against `GET https://openrouter.ai/api/v1/models` and Groq Whisper availability before release because providers retire or rate-limit `:free` routes.
+- Multi-Agent Orchestration (OpenAI Agents SDK + Deterministic Router):
+  `@openai/agents` defines the typed agent handoff graph (`triage-agent.ts`), while `runTriageRouter` (`router.ts`) executes a zero-latency deterministic fast path:
+  - `EmergencyAgent` (Safety Guardrail): Runs `redflag-guard.ts` first on every symptom/voice/SMS input before any LLM call, triggering immediate 999 emergency guidance for critical symptoms (chest pain, severe dyspnea, severe bleeding, stroke signs, unconsciousness).
+  - `ScheduleQueryAgent`: Answers schedule inquiries from read-only database tools (`getTodayDoses(profileId)`, `getNextDose(profileId)`) in polite Bangla without modifying state.
+  - `GenericFinderAgent`: Queries local DGDA drug catalog (`data/dgda-drugs.json`) for same-ingredient, strength, and form alternatives (`searchAlternatives`).
+  - `SymptomJournalAgent`: Deterministic 6-turn slot-filling conversation (`onset`, `duration`, `severity`, `triggers`, `associated`, `currentMedicines`) formatting a structured doctor-visit summary (`createDoctorSummary`).
+  - General Triage Q&A (`useLiveModel: true`): Routes open-ended health queries through OpenRouter (`agentsPrimary` -> `agentsFallback`) with Bangla-only prompt constraints and a safe canned fallback if both fail.
 - Agent Tracing & Telemetry:
-  The OpenAI Agents SDK is configured for OpenRouter in chat-completions mode, and its default OpenAI trace upload is replaced by a custom trace processor. The SDK emits execution traces (agent name, handoffs, tool calls, latency). Every execution is stored in the `agent_traces` table and rendered on an admin-only trace screen in the Android app (backed by an admin-role `GET /api/v1/admin/traces`), directly providing the source evidence and diagram for **Hackathon Proposal Page 8** (Blank Page Challenge) and **Theme 4, Category 11: Agentic AI & Autonomous Systems**.
-- Intake (C): the app captures the photo with `expo-camera` and resizes it to WebP (max 1600px) with `expo-image-manipulator`. A single OpenRouter vision call reads the image directly and returns schema-constrained JSON with per-field confidence plus a transcription of the text it read (there is no separate OCR engine, and no bounding boxes). Validators run: brand match with fuzzy search (`pg_trgm`), the pattern parser, unit and range sanity. The confirm screen shows the photo beside the fields, highlights low confidence, and allows edit, add and remove. Nothing is scheduled before a human confirms. Typed entry with autocomplete is the fallback.
-- Explainer: simple Bangla from a curated `drug_info` table. It must not give dose advice or diagnoses. A numeric guard rejects any output containing a number that is not in the confirmed data, and falls back to a template.
-- Report vault: OpenRouter vision extracts values, units and the range printed on the report. The flag is a plain comparison against that printed range, not our own reference table. Terms are explained from a glossary of about 40 common tests, always ending with a pointer to the doctor.
-- Drug-name search (finder and prescription brand matching): Latin input is fuzzy-matched with `pg_trgm` on `name_en`. Bangla input (for example "নাপা", "সেকলো", "প্যারাসিটামল") is matched against `name_bn` and `bn_aliases`, because trigram matching on Latin names cannot match Bangla script. The seed data includes a few common Bangla spelling variants per drug.
-- Generic finder: same active ingredient, strength and form, sorted by indicative price, with a note that a doctor or pharmacist confirms any substitution. Do not claim bioequivalence or government approval unless the row has a verified source; the UI and README call these "same-ingredient alternatives" with indicative prices.
-- Voice: a Day 1 spike comparing Whisper (API via OpenRouter/OpenAI) and Gemini audio on 10 Bangla recordings. The app records audio with `expo-audio`. The transcript is shown and editable before anything is saved or acted on.
-- Voice schedule queries: the Android voice-query screen records Bangla audio, transcribes it, shows the editable transcript, then sends it to the `TriageAgent`, which hands off to `ScheduleQueryAgent` (read-only tools). The answer is shown as Bangla text and read aloud with `expo-speech` (Android text-to-speech). Nothing is modified by a voice query.
-- Sickness-pattern analytics: inputs are symptom logs and past confirmed prescriptions (each prescription item joined to a curated `therapeutic_class` on `drug_generics`, for example antibiotic, antihistamine, inhaler, antipyretic). Aggregates (counts by month, symptom category and therapeutic class, such as repeated winter antibiotic or inhaler prescriptions) are computed in SQL, a minimum record count is required, and the model only phrases the summary. Tips are chosen from a curated library. The Android Insights screen shows the charts and summary per profile. Demo on labelled synthetic history.
-- Strict Non-LLM Boundaries: Reply codes (`1`, `2`, `3`) **never call an LLM**. They remain 100% deterministic, zero-latency code paths.
+  Every execution is captured via `globalTraceCollector` and persisted into the `agent_traces` table (`30`-day retention) and rendered on an admin-only trace screen in the Android app (`GET /api/v1/admin/traces`), providing evidence for **Hackathon Proposal Page 8** and **Theme 4, Category 11: Agentic AI & Autonomous Systems**.
+- Intake (C): the app captures the photo with `expo-camera` and resizes it to WebP (max 1600px) with `expo-image-manipulator`. `openrouter-vision.ts` + `ocr-extract.ts` send the image to OpenRouter vision, strip markdown code fences / prose wrappers, normalize open-weight `null` fields and meal aliases before `uploadAndParseResponse` Zod validation, retry without `response_format` on `400` parameter rejections, and automatically retry `visionFallback` on failure (`429`, empty output, malformed JSON, `ZodError`). Validators (`intake.ts`) then run: numeric cross-check against `transcribedText`, brand match (`brand-matcher.ts`), and `isValidDosagePattern`. The confirm screen shows the photo beside the fields, highlights low confidence (`< 0.9` in mobile), and lets a person edit, add, remove, or toggle critical medicines before anything schedules.
+- Explainer: simple Bangla from curated `data/drug-info.json`, guarded by `numeric-guard.ts` so any unverified dosage/count falls back to a safe deterministic template.
+- Report vault: `report-vault.ts` reuses `openrouter-vision.ts` (fence/null normalization + `visionFallback` retry) to extract values, units, and the range printed on the report. `determineRangeFlag` compares deterministically against that printed range and returns `'UNKNOWN'` (never `'NORMAL'`) when no range is printed or parseable (e.g. `"-"`). Terms are explained from a 40-test Bangla glossary (`data/glossary.json`), always concluding with a doctor consultation reminder.
+- Drug-name search (finder and prescription brand matching): Latin and Bangla fuzzy/trigram matching over `data/dgda-drugs.json` (`nameEn`, `nameBn`, `bnAliases`); moving to Postgres `pg_trgm` is planned.
+- Generic finder: same active ingredient, strength and form, sorted by indicative price, with a note that a doctor or pharmacist confirms any substitution. Do not claim bioequivalence or government approval unless verified.
+- Voice: Day 1 spike (`docs/voice-spike-evaluation.md`) selected Whisper over Gemini Audio on Bangla conjunct and medical-entity accuracy. `expo-audio` records `.m4a` (`audio/mp4`), `POST /api/v1/voice/transcribe` transcribes via Groq Whisper (`whisper-large-v3-turbo` -> `whisper-large-v3`), and the mobile screen always shows the editable transcript before the user submits anything.
+- Voice schedule queries: Android reads the transcript via `POST /api/v1/voice/query` (read-only `runTriageRouter`), displays Bangla text, and reads it aloud on-device via `expo-speech` (`bn-BD`). Nothing is modified by a voice query.
+- Sickness-pattern analytics: deterministic timeline aggregation and rule-based pattern detection (`sickness-patterns.ts`) over symptom logs and confirmed prescriptions (e.g. repeated respiratory episodes or chronic maintenance), gated behind Premium and paired with curated tips (`data/health-tips.json`).
+- Strict Non-LLM Boundaries: Reply codes (`1`, `2`, `3`, `STOP`, `HELP`) **never call an LLM**. They remain 100% deterministic, zero-latency code paths.
 - Treat prescription and report text as untrusted input: model outputs are schema-bound JSON only, never executed instructions.
 
 ## 8. Applink integration (owner A)
@@ -433,7 +441,7 @@ Risks:
 - OpenAI Agents SDK with OpenRouter: needs chat-completions mode and a custom trace processor, built on Day 0 to 1.
 - pnpm monorepo with Metro: `node-linker=hoisted` in `.npmrc` from Day 0.
 - Bangla text clipping on Android: shared `<Text>` component with explicit lineHeight (about 1.4x) and `includeFontPadding: false`.
-- OpenRouter rate limits or model fallbacks: cache demo outputs, use reliable fallbacks (google/gemini-2.5-flash with qwen/qwen2.5-vl-72b-instruct), and re-check model IDs against the OpenRouter model list before the freeze, synthetic data only, manual fallback.
+- OpenRouter rate limits or model fallbacks: cache demo outputs, normalize open-weight VLM outputs (`openrouter-vision.ts`), configure automatic fallback retries (`particle-ai/particle-1:free` with `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` for vision and `nvidia/nemotron-3.5-super-vl:free` for agents; Groq `whisper-large-v3-turbo` with `whisper-large-v3` for STT), and re-check model IDs against the OpenRouter and Groq model lists before the freeze, synthetic data only, manual fallback.
 - Applink approval or IP problems: mock mode keeps work moving; escalate early via dev.applink.com.bd/contact or +880 1959 97 93 76.
 - Handwriting accuracy: present the confirm screen as deliberate safety design and never quote an accuracy figure.
 - Hosting that sleeps: use the always-on free VM. Free-tier risk: Oracle capacity, card verification and quota changes. Mitigation: start both Oracle and Google Cloud signups on Day 0 and keep whichever works. Verify the current free limits on the provider's pricing page before relying on them.
@@ -490,7 +498,7 @@ flowchart TD
     end
 
     subgraph AI_Pipeline ["AI Agent Swarm & Safety-Bounded Explainer"]
-        OpenRouter["OpenRouter Gateway (Gemini 2.5 Flash / Qwen 2.5 VL)"]
+        OpenRouter["OpenRouter & Groq Gateways (particle-1:free / Nemotron fallback; Groq Whisper STT)"]
         AgentsSDK["OpenAI Agents SDK (@openai/agents Multi-Agent Swarm)"]
         NumericGuard["Deterministic Numeric & Dosage Guard"]
         ReportVault["Report Metric Extractor & Flag Analyzer"]
@@ -591,7 +599,7 @@ sequenceDiagram
     actor User as Patient / Caregiver
     participant App as React Native App (expo-camera)
     participant API as Fastify API
-    participant AI as OpenRouter (Gemini 2.5 Flash / Qwen 2.5 VL)
+    participant AI as OpenRouter (particle-1:free / Nemotron fallback)
     participant Guard as Deterministic Numeric Guard
     participant Engine as Schedule Engine (packages/schedule-engine)
     participant DB as PostgreSQL
@@ -1286,33 +1294,35 @@ Integration checkpoints (all four attend): Day 1 evening (contracts frozen in `p
 
 ### Workstream C: AI Agents, Medical Catalog & Seed Data
 * **Role**: AI Agent Architect & Medical Domain Engineer
-* **Current Status**: **Complete through Day 7** (100% of P0, P1, and P2 Workstream C deliverables implemented, integrated, and verified with 15 test suites and 128 tests).
+* **Current Status**: **Complete through Day 7** (P0, P1, and P2 Workstream C deliverables implemented, integrated, and verified across 17 offline unit test suites / 144 passing tests plus guarded live OpenRouter/Groq suites).
 * **Core Responsibilities & Delivered Architecture**:
-  1. `packages/ai/src/config.ts`: OpenRouter client integration (`baseURL: "https://openrouter.ai/api/v1"`, `OPENROUTER_API_KEY`) with dynamic model selection via `.env` (`OPENROUTER_MODEL`, defaulting to `google/gemini-2.5-flash`), timeout configuration, and spend-conscious token limits.
-  2. `packages/ai/src/vision-intake.ts`: Vision extraction pipeline with automatic model fallback (`google/gemini-2.5-flash` to `qwen/qwen2.5-vl-72b-instruct`), extracting schema-constrained JSON with item-level confidence scoring and raw Bengali OCR transcriptions.
-  3. `packages/ai/src/numeric-guard.ts`: Deterministic numeric safety guard. Extracts and strictly validates dosage numbers, frequency patterns, and quantity counts between AI outputs and confirmed prescriptions, falling back to safe templates whenever an unverified number appears.
-  4. `packages/ai/src/redflag-guard.ts`: Deterministic zero-latency emergency keyword guard intercepting critical red-flag symptoms (chest pain / বুকে ব্যথা, severe breathing difficulty / শ্বাসকষ্ট, hemorrhage / রক্তপাত, stroke / মুখ বেঁকে যাওয়া) and triggering immediate 999 alert guidance prior to any LLM execution.
-  5. `packages/ai/src/brand-matcher.ts`, `explainer.ts`, and `drug-info-explainer.ts`: DGDA-verified drug catalog search supporting Latin trigram (`pg_trgm` on `name_en`) and Bangla script matching (`name_bn`, `bn_aliases`). Non-diagnostic, plain-Bangla drug explanations backed by curated `drug_info` data and protected by the numeric guard.
-  6. `packages/ai/src/report-vault.ts` and `report-explainer.ts`: Diagnostic report vault intake extracting numeric lab values and comparing them directly against printed reference ranges to compute `LOW`, `NORMAL`, or `HIGH` flags without diagnostic hallucination. Accompanied by a 40-test Bangla medical glossary.
-  7. Multi-agent router using **OpenAI Agents SDK (`@openai/agents`)** (`packages/ai/src/agents.ts`, `router.ts`):
-     - `TriageAgent`: Inbound Bangla classifier routing conversational SMS and voice queries.
+  1. `packages/ai/src/config.ts` & `client.ts`: OpenRouter (`baseURL: "https://openrouter.ai/api/v1"`, `OPENROUTER_API_KEY`) and Groq (`baseURL: "https://api.groq.com/openai/v1"`, `GROQ_API_KEY`) OpenAI-compatible client setup with role-specific `.env` overrides (`particle-ai/particle-1:free` default for vision & agents, `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` vision fallback, `nvidia/nemotron-3.5-super-vl:free` agent fallback, and `whisper-large-v3-turbo` -> `whisper-large-v3` for Groq Whisper STT).
+  2. `packages/ai/src/vision/openrouter-vision.ts`, `ocr-extract.ts`, and `intake.ts`: Shared vision extraction helper with markdown-fence/JSON recovery, `null`/alias normalization against `@uposhom/shared` zod contracts, `response_format` `400` retry, automatic primary -> `visionFallback` retry, numeric cross-checks against raw OCR text, DGDA matching, and confidence scoring.
+  3. `packages/ai/src/guards/numeric-guard.ts`: Deterministic numeric safety guard. Extracts and strictly validates dosage numbers, frequency patterns, and quantity counts between AI outputs and confirmed prescriptions, falling back to safe templates whenever an unverified number appears.
+  4. `packages/ai/src/guards/redflag-guard.ts`: Deterministic zero-latency emergency keyword guard intercepting critical red-flag symptoms (chest pain / বুকে ব্যথা, severe breathing difficulty / শ্বাসকষ্ট, hemorrhage / রক্তপাত, stroke / মুখ বেঁকে যাওয়া) and triggering immediate 999 alert guidance prior to any LLM execution.
+  5. `packages/ai/src/matching/brand-matcher.ts`, `explainer/index.ts`, and `drug-info.json`: DGDA-verified drug catalog search supporting Latin trigram matching and Bangla script matching (`nameBn`, `bnAliases`). Non-diagnostic, plain-Bangla drug explanations backed by curated `drug_info` data and protected by the numeric guard.
+  6. `packages/ai/src/vision/report-vault.ts` and `explainer/report-explainer.ts`: Diagnostic report vault intake reusing `openrouter-vision.ts` (fence/null normalization + `visionFallback` retry) and comparing extracted numeric values against printed reference ranges to compute `LOW`, `NORMAL`, `HIGH`, or `'UNKNOWN'` flags (for unprinted/unparseable ranges such as `"-"`). Accompanied by a 40-test Bangla medical glossary.
+  7. Multi-agent router (`packages/ai/src/agents/triage-agent.ts`, `router.ts`) using **OpenAI Agents SDK (`@openai/agents`)** & deterministic intent routing:
+     - `TriageAgent`: Inbound Bangla classifier routing conversational SMS (`apps/api/src/sms/mo.ts`) and voice queries (`apps/api/src/domain/features.ts` with `useLiveModel: true`).
      - `ScheduleQueryAgent`: Read-only schedule query agent equipped with `getTodayDoses` and `getNextDose` tools.
      - `SymptomJournalAgent`: Empathetic slot-filling intake agent gathering symptom onset, duration, severity, and triggers.
      - `EmergencyAgent`: Wraps deterministic emergency interceptor results with urgent care next-steps and 999 hotline guidance.
      - `GenericFinderAgent`: Queries local DGDA data for same-ingredient, strength, and dosage form alternatives.
-     - `DrugExplainerAgent`: Explains medication instructions in plain Bengali from verified drug data.
-     - Agent Tracing & Telemetry: Captures agent steps, handoffs, and tool calls into structured trace objects matching the `agent_traces` table to support the admin UI and Proposal Page 8 diagram.
-  8. `packages/ai/src/symptom-journal.ts` and `doctor-summary.ts`: AI-guided symptom journaling (max 6 conversational turns) producing structured JSON logs and comprehensive clinical summaries (bilingual doctor notes, timeline, current medicines, vitals, red flags, and PDF-ready format).
-  9. `packages/ai/src/sickness-patterns.ts`: Deterministic sickness-pattern analytics analyzing symptom frequency, seasonal clusters (e.g. winter respiratory spikes, monsoon gastrointestinal trends), and repeated therapeutic classes (antibiotics, inhalers, antipyretics), paired with curated non-diagnostic lifestyle guidance.
-  10. `data/`: Curated seed catalog containing 150+ DGDA drugs, 10 partner pharmacies, 30 synthetic prescriptions (printed and handwritten), 5 diagnostic lab reports, and labelled patient histories.
-  11. `docs/voice-spike-evaluation.md`: 1-hour voice spike benchmark evaluating Whisper vs. Gemini audio on 10 Bangla recordings.
-  12. `packages/ai/test/live-openrouter.test.ts`: Live end-to-end agent validation test suite over OpenRouter, safely gated behind `RUN_LIVE_TESTS=1` (`pnpm test:live`) to prevent developer quota burn.
+     - `GENERAL` live fallback: Automatically retries `agentsPrimary` -> `agentsFallback` on failure before returning safe canned Bangla guidance.
+     - Agent Tracing & Telemetry (`traces/trace-logger.ts`): Captures agent steps, handoffs, and tool calls into structured trace objects persisted to `agent_traces` to support the admin UI and Proposal Page 8 diagram.
+  8. `packages/ai/src/journaling/symptom-journal.ts` and `doctor-summary.ts`: Deterministic 6-turn symptom journaling producing structured JSON logs and clinical summaries (`createDoctorSummary`, `renderDoctorSummaryHtml`) with doctor disclaimer.
+  9. `packages/ai/src/analytics/sickness-patterns.ts`: Deterministic sickness-pattern analytics analyzing symptom frequency, seasonal clusters (e.g. winter respiratory spikes), and recurring maintenance prescriptions, paired with curated non-diagnostic tips.
+  10. `packages/ai/src/voice/transcribe.ts`: Groq Whisper Bangla STT (`whisper-large-v3-turbo` -> `whisper-large-v3`) when `GROQ_API_KEY` is set, with OpenRouter audio fallback and fail-fast handling on account `402` balance errors.
+  11. `data/`: Curated seed catalog containing 150+ DGDA drugs, 10 partner pharmacies, 30 synthetic prescriptions (printed and handwritten), 5 diagnostic lab reports, and labelled patient histories.
+  12. `docs/voice-spike-evaluation.md`: Day 1 Bangla STT benchmark plus production Groq Whisper routing update.
+  13. `packages/ai/test/live-openrouter.test.ts`: Live end-to-end agent validation test suite over OpenRouter, safely gated behind `RUN_LIVE_TESTS=1` (`pnpm test:live`) to prevent developer quota burn.
 * **Checkpoint artifacts & Verification**:
-  - `pnpm --filter "@uposhom/ai" test`: 15 test suites and 128 tests passing 100%.
+  - `pnpm --filter "@uposhom/ai" test`: 17 unit test suites and 144 tests passing 100%.
+  - Vision normalization & automatic fallback verified in `test/ocr-extract.test.ts` and `test/ai-fallback.test.ts` (including Groq Whisper primary/fallback routing).
   - Multi-agent handoffs, tool calls, and trace telemetry verified in `test/agents.test.ts` and `test/router.test.ts`.
   - Numeric guard verified across altered dosages and quantities with 100% rejection rate in `test/numeric-guard.test.ts`.
   - Emergency red-flag interceptor verified with 100% detection across 37 test cases in `test/redflag-guard.test.ts`.
-  - Symptom journaling, doctor summary, and sickness patterns verified in `test/symptom-journal.test.ts`, `test/sickness-patterns.test.ts`, and `test/prescriptions-and-reports.test.ts`.
+  - Symptom journaling, doctor summary, report range flags (`HIGH`/`LOW`/`NORMAL`/`UNKNOWN`), and sickness patterns verified in `test/symptom-journal.test.ts`, `test/sickness-patterns.test.ts`, `test/report-vault.test.ts`, and `test/prescriptions-and-reports.test.ts`.
   - Live agent suite verified against OpenRouter via `RUN_LIVE_TESTS=1 node --env-file=.env ./node_modules/vitest/vitest.mjs run packages/ai/test/live-openrouter.test.ts`.
 
 ---

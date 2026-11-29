@@ -34,7 +34,7 @@ a real Applink OTP to the dependent's phone). `MISSING_ON_SERVER` in `src/api/co
 a line there only if a new screen ships before its endpoint does.
 
 The AI endpoints (scans, reports, journal, voice, insights) answer with workstream C's built-in samples
-when the server has no `OPENROUTER_API_KEY`, so they work against `pnpm dev:local` too. If `voice/query`
+when the server has no `OPENROUTER_API_KEY` (or `GROQ_API_KEY` for STT), so they work against `pnpm dev:local` too. If `voice/query`
 fails, the voice screen still answers from today's doses on the phone.
 
 Mock sign-in: any valid mobile number, OTP `12345` (Applink codes are 5 digits). Number endings `1111` / `9999` / `0000` / `5555` show

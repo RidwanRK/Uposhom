@@ -122,7 +122,7 @@ Notes:
 - `APPLINK_APP_ID` and `APPLINK_PASSWORD` arrive by email after Applink approves the application. Add
   them with `nano /opt/uposhom/.env`, then `cd /opt/uposhom && docker compose -f deploy/docker-compose.yml up -d`.
 - `JWT_SECRET` signs access tokens and is mandatory in production (the API refuses to boot without 32+ characters). Changing it logs everyone's access tokens out (refresh tokens survive). On an existing VM add it by hand: `echo "JWT_SECRET=$(openssl rand -hex 32)" >> /opt/uposhom/.env`.
-- Add the other variables from `.env.example` (endpoint URLs, JWT, R2, OpenRouter) when the code needs them.
+- Add the other variables from `.env.example` (endpoint URLs, JWT, R2, OpenRouter, Groq) when the code needs them.
 
 ## 5. Let GitHub Actions deploy
 

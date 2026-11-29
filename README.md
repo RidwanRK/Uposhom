@@ -66,7 +66,7 @@ to `main` redeploys the live VM.
 
 1. **Client Layer:** Android-only app (Bangla-optimized). Pharmacies use a separate Pharmacy account type in the same app. No web portal, no iOS.
 2. **API Gateway & Backend:** Handles auth, Role-Based Access Control (Individual, Family Admin, B2B), and routing.
-3. **AI Pipeline:** Vision-model text extraction and JSON structuring through OpenRouter, multi-agent Bangla assistant (OpenAI Agents SDK), and Bangla Speech-to-Text.
+3. **AI Pipeline:** OpenRouter vision extraction with JSON/null normalization and automatic `visionFallback` retry (prescriptions and lab reports), multi-agent Bangla assistant (`@openai/agents` + `runTriageRouter` with live `agentsFallback` retry), and Groq Whisper Bangla Speech-to-Text.
 4. **Deterministic Rule Engine:** Non-AI TypeScript package plus pg-boss jobs that compute exact reminder timestamps and escalation rules.
 5. **Data & Storage:** PostgreSQL for schedules/users; encrypted Cloudflare R2 object storage for medical scans is planned (not wired yet).
 6. **Applink Telecom APIs:** Carrier integration for OTPs, SMS alerts, and airtime micro-billing (backend only).
@@ -91,6 +91,6 @@ Everything is TypeScript except SQL. The app and the server share zod schemas an
 * **Jobs:** pg-boss on Postgres (reminders, escalation ladder, SMS queue, reconciliation, digests, retention). The consumers currently run inside the API process; `apps/worker` is a placeholder container.
 * **Database:** PostgreSQL 16, self-hosted in Docker on the VM, with Drizzle ORM. No Redis. Drug-name search currently runs a trigram matcher in code over `data/dgda-drugs.json` (Latin names plus Bangla names and aliases); moving it to `pg_trgm` is planned.
 * **Storage:** Cloudflare R2 (encrypted object storage for prescription and report images) is planned and not wired yet: scans are read and their results stored, but the images themselves are not kept.
-* **AI:** `@openai/agents` through OpenRouter (`google/gemini-2.5-flash` for vision and agents, `qwen/qwen2.5-vl-72b-instruct` fallback); Bangla speech-to-text chosen in a Day 1 spike (Whisper or Gemini audio)
+* **AI:** `@openai/agents` + OpenRouter (`particle-ai/particle-1:free` primary with `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free` fallback for prescription/report vision OCR, and `nvidia/nemotron-3.5-super-vl:free` fallback for conversational agents); Groq Whisper (`whisper-large-v3-turbo` primary with `whisper-large-v3` fallback via `GROQ_API_KEY`, or OpenRouter audio fallback) for Bangla speech-to-text
 * **Telecom & Billing:** Applink APIs (OTP, SMS, Subscription, CaaS), called from the backend only
 * **Hosting & CI:** One free always-on VM with a fixed IPv4 (Oracle Cloud Always Free first, Google Cloud e2-micro as the free fallback) running Docker Compose (API, worker, Postgres) behind Caddy. GitHub Actions builds the images into GHCR, deploys over SSH, and builds the APK, which is published as a public GitHub Release asset. Nothing is compiled on the VM.

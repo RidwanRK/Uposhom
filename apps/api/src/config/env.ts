@@ -140,6 +140,12 @@ const envSchema = z
     OPENROUTER_MODEL_VISION_FALLBACK: optionalString,
     OPENROUTER_MODEL_FALLBACK: optionalString,
     OPENROUTER_MODEL_AUDIO: optionalString,
+
+    // Groq Whisper Speech-to-Text configuration
+    GROQ_API_KEY: optionalString,
+    GROQ_BASE_URL: optionalUrl,
+    GROQ_MODEL_AUDIO: optionalString,
+    GROQ_MODEL_AUDIO_FALLBACK: optionalString,
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production' && env.APPLINK_CALLBACK_PATH_KEY.trim() === '') {

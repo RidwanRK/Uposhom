@@ -1,12 +1,15 @@
 /**
- * OpenRouter & Agent Model Configurations
+ * OpenRouter, Groq & Agent Model Configurations
  *
- * Model slug can be controlled via environment variables:
- * - OPENROUTER_MODEL: Primary model slug used across agents & vision (e.g. 'google/gemini-2.5-flash', 'deepseek/deepseek-chat')
+ * Model slugs and gateways can be controlled via environment variables:
+ * - OPENROUTER_MODEL: Primary model slug used across agents & vision
  * - OPENROUTER_MODEL_AGENTS: Specific model slug override for conversational & specialist agents
  * - OPENROUTER_MODEL_VISION: Specific model slug override for prescription and report vision OCR
  * - OPENROUTER_MODEL_VISION_FALLBACK: Fallback model slug for vision OCR
  * - OPENROUTER_MODEL_FALLBACK: Fallback model slug for conversational agents
+ * - OPENROUTER_MODEL_AUDIO: Audio model slug when falling back to OpenRouter STT
+ * - GROQ_API_KEY / GROQ_BASE_URL: Dedicated OpenAI-compatible gateway for Whisper Bangla STT
+ * - GROQ_MODEL_AUDIO / GROQ_MODEL_AUDIO_FALLBACK: Primary and fallback Groq Whisper models
  */
 
 export const AI_CONFIG = {
@@ -16,38 +19,46 @@ export const AI_CONFIG = {
   get openRouterApiKey(): string {
     return process.env.OPENROUTER_API_KEY || '';
   },
+  get groqBaseUrl(): string {
+    return process.env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1';
+  },
+  get groqApiKey(): string {
+    return process.env.GROQ_API_KEY || '';
+  },
   models: {
     get visionPrimary(): string {
       return (
         process.env.OPENROUTER_MODEL_VISION ||
         process.env.OPENROUTER_MODEL ||
-        'google/gemini-2.5-flash'
+        'particle-ai/particle-1:free'
       );
     },
     get visionFallback(): string {
       return (
         process.env.OPENROUTER_MODEL_VISION_FALLBACK ||
-        'qwen/qwen2.5-vl-72b-instruct'
+        'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'
       );
     },
     get agentsPrimary(): string {
       return (
         process.env.OPENROUTER_MODEL_AGENTS ||
         process.env.OPENROUTER_MODEL ||
-        'google/gemini-2.5-flash'
+        'particle-ai/particle-1:free'
       );
     },
     get agentsFallback(): string {
-      return (
-        process.env.OPENROUTER_MODEL_FALLBACK ||
-        'openai/gpt-4o-mini'
-      );
+      return process.env.OPENROUTER_MODEL_FALLBACK || 'nvidia/nemotron-3.5-super-vl:free';
     },
     get audioSTT(): string {
       return (
-        process.env.OPENROUTER_MODEL_AUDIO ||
-        'whisper-1'
+        process.env.OPENROUTER_MODEL_AUDIO || 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'
       );
+    },
+    get groqAudioPrimary(): string {
+      return process.env.GROQ_MODEL_AUDIO || 'whisper-large-v3-turbo';
+    },
+    get groqAudioFallback(): string {
+      return process.env.GROQ_MODEL_AUDIO_FALLBACK || 'whisper-large-v3';
     },
   },
   headers: {
@@ -57,13 +68,17 @@ export const AI_CONFIG = {
 };
 
 export type SupportedModelId =
-  | 'google/gemini-2.5-flash'
-  | 'qwen/qwen2.5-vl-72b-instruct'
-  | 'openai/gpt-4o-mini'
+  | 'particle-ai/particle-1:free'
+  | 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free'
+  | 'nvidia/nemotron-3.5-super-vl:free'
+  | 'whisper-large-v3-turbo'
+  | 'whisper-large-v3'
   | (string & {});
 
 export const SUPPORTED_MODELS: readonly string[] = [
-  'google/gemini-2.5-flash',
-  'qwen/qwen2.5-vl-72b-instruct',
-  'openai/gpt-4o-mini',
+  'particle-ai/particle-1:free',
+  'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
+  'nvidia/nemotron-3.5-super-vl:free',
+  'whisper-large-v3-turbo',
+  'whisper-large-v3',
 ];

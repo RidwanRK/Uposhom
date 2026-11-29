@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const createCompletionMock = vi.fn();
 const createTranscriptionMock = vi.fn();
+const createGroqTranscriptionMock = vi.fn();
 
 vi.mock('../src/client.js', () => ({
   createOpenRouterClient: vi.fn(() => ({
@@ -16,6 +17,13 @@ vi.mock('../src/client.js', () => ({
       },
     },
   })),
+  createGroqClient: vi.fn(() => ({
+    audio: {
+      transcriptions: {
+        create: createGroqTranscriptionMock,
+      },
+    },
+  })),
 }));
 
 import { extractReportVision } from '../src/vision/report-vault.js';
@@ -27,6 +35,9 @@ describe('Report OCR, Live Router Fallback, and Audio Retry Behavior', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    delete process.env.GROQ_API_KEY;
+    delete process.env.GROQ_MODEL_AUDIO;
+    delete process.env.GROQ_MODEL_AUDIO_FALLBACK;
     process.env.OPENROUTER_API_KEY = 'sk-or-test-key';
     process.env.OPENROUTER_MODEL_VISION = 'primary-vl:free';
     process.env.OPENROUTER_MODEL_VISION_FALLBACK = 'fallback-vl:free';
@@ -127,5 +138,34 @@ describe('Report OCR, Live Router Fallback, and Audio Retry Behavior', () => {
       'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free',
     );
     expect(result.transcript).toBe('আমার সকালের নাপা খাওয়ার কথা মনে করিয়ে দিও');
+  });
+
+  it('routes audio to Groq whisper-large-v3-turbo when GROQ_API_KEY is set', async () => {
+    process.env.GROQ_API_KEY = 'gsk_test_groq_key';
+    createGroqTranscriptionMock.mockResolvedValueOnce({
+      text: 'আমার সকালের নাপা খাওয়ার কথা মনে করিয়ে দিও',
+    });
+
+    const result = await transcribeBanglaAudio(Buffer.from([1, 2, 3]));
+    expect(createGroqTranscriptionMock).toHaveBeenCalledTimes(1);
+    expect(createGroqTranscriptionMock.mock.calls[0]?.[0]?.model).toBe('whisper-large-v3-turbo');
+    expect(createGroqTranscriptionMock.mock.calls[0]?.[0]?.language).toBe('bn');
+    expect(createCompletionMock).not.toHaveBeenCalled();
+    expect(result.transcript).toBe('আমার সকালের নাপা খাওয়ার কথা মনে করিয়ে দিও');
+  });
+
+  it('falls back from Groq whisper-large-v3-turbo to whisper-large-v3 on error', async () => {
+    process.env.GROQ_API_KEY = 'gsk_test_groq_key';
+    createGroqTranscriptionMock
+      .mockRejectedValueOnce(Object.assign(new Error('429 Rate limit reached'), { status: 429 }))
+      .mockResolvedValueOnce({
+        text: 'পরবর্তী প্রেসারের ওষুধ কখন খাব?',
+      });
+
+    const result = await transcribeBanglaAudio(Buffer.from([1, 2, 3]));
+    expect(createGroqTranscriptionMock).toHaveBeenCalledTimes(2);
+    expect(createGroqTranscriptionMock.mock.calls[0]?.[0]?.model).toBe('whisper-large-v3-turbo');
+    expect(createGroqTranscriptionMock.mock.calls[1]?.[0]?.model).toBe('whisper-large-v3');
+    expect(result.transcript).toBe('পরবর্তী প্রেসারের ওষুধ কখন খাব?');
   });
 });

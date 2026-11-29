@@ -2,7 +2,8 @@
  * Voice Audio Transcription Module
  *
  * Implements audio transcription for Uposhom voice input (symptom journaling,
- * voice schedule queries) using Whisper API via OpenRouter or direct OpenAI.
+ * voice schedule queries) via Groq Whisper (whisper-large-v3-turbo -> whisper-large-v3)
+ * when GROQ_API_KEY is set, or OpenRouter audio fallback when configured.
  *
  * Strict Non-LLM Boundary: Audio transcription outputs plain text only.
  * The transcript is displayed on the user's mobile screen for visual confirmation
@@ -10,11 +11,12 @@
  */
 
 import { transcribeResponse, type TranscribeResponse } from '@uposhom/shared';
-import { createOpenRouterClient } from '../client.js';
+import { createGroqClient, createOpenRouterClient } from '../client.js';
 import { AI_CONFIG } from '../config.js';
 
 export interface TranscribeOptions {
   apiKey?: string;
+  groqApiKey?: string;
   model?: string;
   language?: string; // defaults to 'bn' (Bangla)
   prompt?: string; // vocabulary biasing prompt (e.g. medical names)
@@ -26,11 +28,69 @@ export const BANGLA_MEDICAL_VOCABULARY_PROMPT =
   'প্যারাসিটামল, ওমিপ্রাজল, এন্টাসিড, প্রেশার, প্রেসার, ডায়াবেটিস, ইনসুলিন, ' +
   'শ্বাসকষ্ট, বুকে ব্যথা, সকাল, দুপুর, রাত, খাবার আগে, খাবার পরে।';
 
+function toAudioFile(audioData: Buffer | Uint8Array | Blob | string): File | Blob {
+  if (typeof audioData === 'string') {
+    const buffer = Buffer.from(audioData.replace(/^data:audio\/\w+;base64,/, ''), 'base64');
+    return new File([buffer], 'audio.m4a', { type: 'audio/m4a' });
+  }
+  if (audioData instanceof Blob) {
+    return audioData;
+  }
+  const arrayBuffer =
+    audioData instanceof Buffer
+      ? audioData.buffer.slice(audioData.byteOffset, audioData.byteOffset + audioData.byteLength)
+      : audioData;
+  return new File([arrayBuffer as ArrayBuffer], 'audio.m4a', { type: 'audio/m4a' });
+}
+
+function toBase64Audio(audioData: Buffer | Uint8Array | Blob | string): string {
+  if (typeof audioData === 'string') return audioData.replace(/^data:audio\/\w+;base64,/, '');
+  if (Buffer.isBuffer(audioData)) return audioData.toString('base64');
+  if (audioData instanceof Uint8Array) return Buffer.from(audioData).toString('base64');
+  return '';
+}
+
+async function transcribeWithGroq(
+  audioData: Buffer | Uint8Array | Blob | string,
+  groqApiKey: string,
+  options: TranscribeOptions,
+): Promise<TranscribeResponse> {
+  const client = createGroqClient(groqApiKey);
+  const candidates = Array.from(
+    new Set([
+      options.model || AI_CONFIG.models.groqAudioPrimary,
+      AI_CONFIG.models.groqAudioFallback,
+    ]),
+  );
+  const file = toAudioFile(audioData);
+
+  let lastError: unknown;
+  for (const model of candidates) {
+    try {
+      const transcription = await client.audio.transcriptions.create({
+        file,
+        model,
+        language: options.language || 'bn',
+        prompt: options.prompt || BANGLA_MEDICAL_VOCABULARY_PROMPT,
+        temperature: 0.0,
+      });
+      const text = transcription.text?.trim() || '';
+      if (!text) throw new Error(`Empty Groq transcription from model ${model}`);
+      return transcribeResponse.parse({ transcript: text });
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  const errMsg = lastError instanceof Error ? lastError.message : String(lastError);
+  throw new Error(`Voice transcription failed (Groq): ${errMsg}`, { cause: lastError });
+}
+
 /**
  * Transcribes Bangla audio input to text.
  * Supports:
- * - Dedicated STT endpoint (Whisper-1 via OpenRouter)
- * - Free multimodal audio fallback (e.g. nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free)
+ * - Groq Whisper STT (whisper-large-v3-turbo primary, whisper-large-v3 fallback) when GROQ_API_KEY is set
+ * - OpenRouter multimodal/Whisper STT fallback when only OPENROUTER_API_KEY is set
  */
 export async function transcribeBanglaAudio(
   audioData: Buffer | Uint8Array | Blob | string,
@@ -39,6 +99,13 @@ export async function transcribeBanglaAudio(
   // If mock transcript is supplied or test environment without live key
   if (options.mockTranscript) {
     return transcribeResponse.parse({ transcript: options.mockTranscript });
+  }
+
+  const explicitGroq =
+    options.groqApiKey || (options.apiKey?.startsWith('gsk_') ? options.apiKey : undefined);
+  const groqApiKey = explicitGroq || process.env.GROQ_API_KEY;
+  if (groqApiKey && !groqApiKey.startsWith('mock-')) {
+    return transcribeWithGroq(audioData, groqApiKey, options);
   }
 
   const apiKey = options.apiKey || process.env.OPENROUTER_API_KEY;
@@ -52,15 +119,8 @@ export async function transcribeBanglaAudio(
   const client = createOpenRouterClient(apiKey);
   const requestedModel = options.model || AI_CONFIG.models.audioSTT;
 
-  const toBase64 = (data: Buffer | Uint8Array | Blob | string): string => {
-    if (typeof data === 'string') return data.replace(/^data:audio\/\w+;base64,/, '');
-    if (Buffer.isBuffer(data)) return data.toString('base64');
-    if (data instanceof Uint8Array) return Buffer.from(data).toString('base64');
-    return '';
-  };
-
   const transcribeViaChat = async (modelSlug: string): Promise<string> => {
-    const base64Audio = toBase64(audioData);
+    const base64Audio = toBase64Audio(audioData);
     const res = await client.chat.completions.create({
       model: modelSlug,
       messages: [
@@ -121,25 +181,8 @@ export async function transcribeBanglaAudio(
   }
 
   try {
-    let filePayload: File | Blob;
-    if (typeof audioData === 'string') {
-      const buffer = Buffer.from(audioData.replace(/^data:audio\/\w+;base64,/, ''), 'base64');
-      filePayload = new File([buffer], 'audio.m4a', { type: 'audio/m4a' });
-    } else if (audioData instanceof Blob) {
-      filePayload = audioData;
-    } else {
-      const arrayBuffer =
-        audioData instanceof Buffer
-          ? audioData.buffer.slice(
-              audioData.byteOffset,
-              audioData.byteOffset + audioData.byteLength,
-            )
-          : audioData;
-      filePayload = new File([arrayBuffer as ArrayBuffer], 'audio.m4a', { type: 'audio/m4a' });
-    }
-
     const transcription = await client.audio.transcriptions.create({
-      file: filePayload,
+      file: toAudioFile(audioData),
       model: requestedModel.includes(':free') ? 'whisper-1' : requestedModel,
       language: options.language || 'bn',
       prompt: options.prompt || BANGLA_MEDICAL_VOCABULARY_PROMPT,

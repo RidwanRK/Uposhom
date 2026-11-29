@@ -20,6 +20,19 @@ export function createOpenRouterClient(apiKey?: string, baseURL?: string): OpenA
 }
 
 /**
+ * Creates an OpenAI SDK client configured for Groq's OpenAI-compatible audio/chat endpoint.
+ */
+export function createGroqClient(apiKey?: string, baseURL?: string): OpenAI {
+  const key = apiKey || process.env.GROQ_API_KEY || AI_CONFIG.groqApiKey || 'mock-groq-key';
+  const url = baseURL || process.env.GROQ_BASE_URL || AI_CONFIG.groqBaseUrl;
+
+  return new OpenAI({
+    apiKey: key,
+    baseURL: url,
+  });
+}
+
+/**
  * Creates an OpenAIProvider instance configured with the OpenRouter client.
  */
 export function createOpenRouterProvider(openaiClient?: OpenAI): OpenAIProvider {

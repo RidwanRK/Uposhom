@@ -1,8 +1,8 @@
 /**
  * OpenRouter Vision OCR Prescription Extractor
  *
- * Primary Model: google/gemini-2.5-flash (or OPENROUTER_MODEL_VISION / OPENROUTER_MODEL)
- * Fallback Model: qwen/qwen2.5-vl-72b-instruct (or OPENROUTER_MODEL_VISION_FALLBACK)
+ * Primary Model: particle-ai/particle-1:free (or OPENROUTER_MODEL_VISION / OPENROUTER_MODEL)
+ * Fallback Model: nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free (or OPENROUTER_MODEL_VISION_FALLBACK)
  *
  * Adheres strictly to the schema in @uposhom/shared (uploadAndParseResponse).
  * Normalizes fenced JSON and null optional fields emitted by open-weight VL models,
