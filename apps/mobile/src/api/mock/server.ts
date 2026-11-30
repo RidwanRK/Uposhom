@@ -45,8 +45,6 @@ interface MockReq {
   body: unknown;
   upload?: { field: string; file: UploadFile; fields?: Record<string, string> };
   token: string | null;
-  /** Live API in use: answer from one shared demo world (a live JWT is not a mock token). */
-  hybrid?: boolean;
 }
 interface MockRes {
   status: number;
@@ -383,13 +381,7 @@ function ensureWorld(msisdn: string, accountType?: 'INDIVIDUAL' | 'PHARMACY'): W
   return w;
 }
 
-function worldFor(token: string | null, hybrid?: boolean): World | null {
-  if (hybrid) {
-    const w = ensureWorld('hybrid-demo');
-    // No quota gating in hybrid mode: the live server owns entitlements, the mock only fills screens.
-    w.tier = 'PREMIUM';
-    return w;
-  }
+function worldFor(token: string | null): World | null {
   if (!token?.startsWith('mock.')) return null;
   const msisdn = token.split('.')[1] ?? '';
   return worlds.get(msisdn) ?? null;
@@ -1155,7 +1147,7 @@ export async function mockRequest(req: MockReq): Promise<MockRes> {
     if (!m) continue;
     let w: World | null = null;
     if (r.auth) {
-      w = worldFor(req.token, req.hybrid);
+      w = worldFor(req.token);
       if (!w) return fail(401, 'UNAUTHORIZED');
     }
     return r.handler(req, m.slice(1), w as World);

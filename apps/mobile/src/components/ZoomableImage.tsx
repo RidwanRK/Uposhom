@@ -8,6 +8,7 @@ import {
   useSimultaneousGestures,
   useTapGesture,
 } from 'react-native-gesture-handler';
+import { useT } from '../i18n';
 import { colors } from '../theme/colors';
 
 /**
@@ -15,6 +16,7 @@ import { colors } from '../theme/colors';
  * with no overlays: the person compares it with the parsed fields by eye.
  */
 export function ZoomableImage({ uri }: { uri: string }) {
+  const t = useT();
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
   const x = useSharedValue(0);
@@ -77,7 +79,7 @@ export function ZoomableImage({ uri }: { uri: string }) {
   }));
 
   return (
-    <View style={styles.frame} accessible accessibilityLabel="প্রেসক্রিপশনের ছবি">
+    <View style={styles.frame} accessible accessibilityLabel={t('a11y.prescriptionImage')}>
       <GestureDetector gesture={gesture}>
         <Animated.View style={[StyleSheet.absoluteFill, style]}>
           <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="contain" />

@@ -219,7 +219,7 @@ uposhom/
 ├── scripts/                         # DevOps, Testing & Mock Utilities
 │   ├── mock-applink.mjs             # Zero-dependency local Applink CPaaS simulation server (copied from the Applink skill's scripts/)
 │   ├── replay-callbacks.sh          # Posts valid, malformed, wrong-app, partial-payment and duplicate callback payloads at our handlers
-│   └── dev-local.mjs                # Starts the mock Applink and the API together for local development
+│   └── web-preview.mjs              # `pnpm web:mock`: the app in a browser on the in-app mock API, no backend
 │
 ├── deploy/                          # Deployment & Container Configuration
 │   ├── docker-compose.yml           # Postgres 16, Fastify API (port bound to 127.0.0.1:3000 for the deploy smoke test; Caddy reaches it on the Docker network), Worker (no Redis: pg-boss runs on Postgres)

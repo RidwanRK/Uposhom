@@ -20,6 +20,7 @@ import {
 import { getNotifee } from '../src/notifications/notifee';
 import { registerPushToken } from '../src/notifications/push';
 import { useSession } from '../src/store/session';
+import { settingsHydrated, useSettings } from '../src/store/settings';
 import { colors } from '../src/theme/colors';
 import { fontFiles } from '../src/theme/fontFiles';
 
@@ -35,17 +36,28 @@ export default function RootLayout() {
   const hydrate = useSession((s) => s.hydrate);
   const token = useSession((s) => s.accessToken);
   const [ready, setReady] = useState(false);
+  // The stored language must be applied before the first screen renders (no Bangla flash for
+  // someone who chose English).
+  const [settingsReady, setSettingsReady] = useState(settingsHydrated);
 
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
 
   useEffect(() => {
-    if ((fontsLoaded || fontError) && hydrated) {
+    if (settingsHydrated()) {
+      setSettingsReady(true);
+      return;
+    }
+    return useSettings.persist.onFinishHydration(() => setSettingsReady(true));
+  }, []);
+
+  useEffect(() => {
+    if ((fontsLoaded || fontError) && hydrated && settingsReady) {
       setReady(true);
       void SplashScreen.hideAsync().catch(() => undefined);
     }
-  }, [fontsLoaded, fontError, hydrated]);
+  }, [fontsLoaded, fontError, hydrated, settingsReady]);
 
   // Foreground notification presses (Taken / Snooze / Skip, or tapping the reminder).
   useEffect(() => {

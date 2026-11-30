@@ -2,6 +2,7 @@ import { ABS } from '../theme/spacing';
 import type { ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH } from '../theme/spacing';
 import { Icon } from './Icon';
@@ -17,6 +18,7 @@ interface Props {
 }
 
 export function BottomSheet({ visible, onClose, title, children, dismissable = true }: Props) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   return (
     <Modal
@@ -30,7 +32,7 @@ export function BottomSheet({ visible, onClose, title, children, dismissable = t
         <Pressable
           style={styles.backdrop}
           onPress={dismissable ? onClose : undefined}
-          accessibilityLabel="বন্ধ করুন"
+          accessibilityLabel={t('a11y.close')}
         />
         <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) + 12 }]}>
           <View style={styles.handle} />
@@ -44,7 +46,7 @@ export function BottomSheet({ visible, onClose, title, children, dismissable = t
                   onPress={onClose}
                   style={styles.close}
                   accessibilityRole="button"
-                  accessibilityLabel="বন্ধ করুন"
+                  accessibilityLabel={t('a11y.close')}
                 >
                   <Icon name="close" size={26} />
                 </Pressable>

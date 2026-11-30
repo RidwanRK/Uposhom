@@ -13,7 +13,7 @@ import { useT } from '../../src/i18n';
 import { colors } from '../../src/theme/colors';
 import { MIN_TOUCH } from '../../src/theme/spacing';
 import { relativeAgoBn } from '../../src/utils/dates';
-import { formAndStrengthBn } from '../../src/utils/drug';
+import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
 import { errorMessage } from '../../src/utils/errors';
 
 /** Pharmacy tab 1: a searchable list of the store's medicines with a large In Stock / Out of Stock toggle. */
@@ -79,12 +79,15 @@ export default function Stock() {
         ) : null}
         {rows.map((r) => {
           const inStock = r.status === 'IN_STOCK';
+          const names = medicineNames(r.nameEn, r.nameBn);
           return (
             <Card key={r.drugId} style={{ gap: 8 }}>
               <View>
-                <Text variant="titleMedium">{r.nameBn}</Text>
+                <Text variant="titleMedium">{names.primary}</Text>
                 <Text variant="bodyMedium">
-                  {r.nameEn} · {formAndStrengthBn(undefined, r.strength)}
+                  {[names.secondary, formAndStrengthBn(undefined, r.strength)]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </Text>
                 {r.updatedAt ? (
                   <Text variant="caption">
@@ -95,7 +98,7 @@ export default function Stock() {
               <Pressable
                 accessibilityRole="switch"
                 accessibilityState={{ checked: inStock }}
-                accessibilityLabel={`${r.nameBn} ${inStock ? t('pharmacy.inStock') : t('pharmacy.outOfStock')}`}
+                accessibilityLabel={`${names.primary} ${inStock ? t('pharmacy.inStock') : t('pharmacy.outOfStock')}`}
                 onPress={() =>
                   toggle.mutate({ drugId: r.drugId, status: inStock ? 'OUT_OF_STOCK' : 'IN_STOCK' })
                 }

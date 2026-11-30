@@ -10,6 +10,7 @@ Requires Node.js 22 and pnpm 9 or newer.
 pnpm install              # whole monorepo (node-linker=hoisted for Metro)
 cp .env.example .env      # placeholders only; real values never go in git
 pnpm dev                  # API on http://localhost:3000, check /healthz
+pnpm web:mock             # every app screen in the browser at http://localhost:8081, mock data, no API calls
 pnpm typecheck && pnpm lint && pnpm test
 ```
 

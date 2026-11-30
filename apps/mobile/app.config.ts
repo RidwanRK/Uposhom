@@ -110,12 +110,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     'expo-notifications',
-    'expo-dev-client',
   ],
   extra: {
     // Our own backend only. Mock mode serves seeded synthetic data until the live endpoints land.
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? '',
     useMock: process.env.EXPO_PUBLIC_USE_MOCK ?? '',
-    mockMissing: process.env.EXPO_PUBLIC_MOCK_MISSING ?? '',
   },
 });

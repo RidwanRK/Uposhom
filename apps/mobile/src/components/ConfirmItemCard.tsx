@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import type { MealRelation } from '@uposhom/shared';
 import { api } from '../api/endpoints';
-import { useT } from '../i18n';
+import { useLang, useT } from '../i18n';
 import type { DraftItem } from '../store/draft';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH } from '../theme/spacing';
@@ -26,12 +26,6 @@ import { Text } from './Text';
 import { TextField } from './TextField';
 
 const FORMS = ['Tablet', 'Capsule', 'Syrup', 'Injection'] as const;
-const FORM_LABEL: Record<(typeof FORMS)[number], string> = {
-  Tablet: 'ট্যাবলেট',
-  Capsule: 'ক্যাপসুল',
-  Syrup: 'সিরাপ',
-  Injection: 'ইনজেকশন',
-};
 
 export interface ItemErrors {
   brand?: boolean;
@@ -56,6 +50,7 @@ interface Props {
  */
 export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Props) {
   const t = useT();
+  const lang = useLang();
   const low = item.confidence < 0.9 && !item.manual;
   const [focused, setFocused] = useState(false);
   const [manualPattern, setManualPattern] = useState(() =>
@@ -176,7 +171,8 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
                 <Text variant="titleMedium">
                   {d.nameEn}{' '}
                   <Text variant="bodyMedium">
-                    {d.nameBn} · {d.generic} {d.strength}
+                    {lang === 'bn' && d.nameBn !== d.nameEn ? `${d.nameBn} · ` : ''}
+                    {d.generic} {d.strength}
                   </Text>
                 </Text>
               </Pressable>
@@ -199,7 +195,7 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
           {FORMS.map((f) => (
             <Chip
               key={f}
-              label={FORM_LABEL[f]}
+              label={t(`confirm.forms.${f}`)}
               selected={item.form.toLowerCase() === f.toLowerCase()}
               onPress={() => onChange({ form: f })}
             />

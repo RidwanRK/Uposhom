@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH } from '../theme/spacing';
 import { Icon } from './Icon';
@@ -18,6 +19,7 @@ interface Props {
 
 /** Stack screen header: 56dp back button, title, optional right action. */
 export function Header({ title, right, onBack, noBack, tone = 'primary' }: Props) {
+  const t = useT();
   const dark = tone === 'primary';
   const fg = dark ? colors.onPrimary : colors.onSurface;
   return (
@@ -31,7 +33,7 @@ export function Header({ title, right, onBack, noBack, tone = 'primary' }: Props
         ) : (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="পেছনে"
+            accessibilityLabel={t('a11y.back')}
             onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))}
             style={styles.btn}
             android_ripple={{ color: 'rgba(255,255,255,0.2)', borderless: true }}

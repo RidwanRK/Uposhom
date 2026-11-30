@@ -10,6 +10,7 @@ import { Header } from '../src/components/Header';
 import { Icon, type IconName } from '../src/components/Icon';
 import { Banner, SectionTitle } from '../src/components/Misc';
 import { Screen } from '../src/components/Screen';
+import { Segmented } from '../src/components/Segmented';
 import { StepUpSheet } from '../src/components/StepUpSheet';
 import { Switch56 } from '../src/components/Switch56';
 import { Text } from '../src/components/Text';
@@ -32,6 +33,8 @@ export default function Settings() {
   const clear = useSession((s) => s.clear);
   const largeText = useSettings((s) => s.largeText);
   const setLargeText = useSettings((s) => s.setLargeText);
+  const language = useSettings((s) => s.language);
+  const setLanguage = useSettings((s) => s.setLanguage);
   const [health, setHealth] = useState<ReminderHealth | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<'signOut' | 'stopSms' | 'delete' | null>(null);
@@ -132,7 +135,27 @@ export default function Settings() {
 
         <SectionTitle>{t('settings.language')}</SectionTitle>
         <Card style={{ gap: 6 }}>
-          <Row icon="translate" label={t('settings.language')} value={t('settings.langValue')} ok />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Icon name="translate" size={24} color="primary" />
+            <Text variant="titleMedium" style={{ flex: 1 }}>
+              {t('settings.languageLabel')}
+            </Text>
+          </View>
+          {/* Each option is written in its own language so it can be found from either one. */}
+          <Segmented
+            options={[
+              { value: 'bn', label: 'বাংলা' },
+              { value: 'en', label: 'English' },
+            ]}
+            value={language}
+            onChange={(lang) => {
+              if (lang === language) return;
+              setLanguage(lang);
+              // Refetch so reminders are rebuilt in the new language and screens pick up new text.
+              void qc.invalidateQueries();
+            }}
+          />
+          <Text variant="caption">{t('settings.languageHint')}</Text>
           <Switch56
             value={largeText}
             onValueChange={setLargeText}

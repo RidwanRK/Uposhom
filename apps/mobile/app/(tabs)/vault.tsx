@@ -14,7 +14,8 @@ import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
 import { qk, useActiveProfile, useTodayDoses } from '../../src/hooks/queries';
 import { usePaymentGate } from '../../src/hooks/usePaymentGate';
-import { useT } from '../../src/i18n';
+import { useLang, useT } from '../../src/i18n';
+import { medicineNames } from '../../src/utils/drug';
 import { colors } from '../../src/theme/colors';
 import { formatShortDateBn } from '../../src/utils/dates';
 import { prepareImage } from '../../src/utils/image';
@@ -68,19 +69,21 @@ export default function Vault() {
 /** Current medicines, as the server's schedule lists them. (No prescription-list endpoint exists yet.) */
 function RxList({ profileId }: { profileId: string | undefined }) {
   const t = useT();
+  const lang = useLang();
   const { data, isLoading, isError, error, refetch } = useTodayDoses(profileId);
   const meds = useMemo(() => {
     const m = new Map<string, { name: string; sub: string; critical: boolean }>();
     for (const d of data?.doses ?? []) {
       if (!m.has(d.medicine))
         m.set(d.medicine, {
-          name: d.medicineBn ?? d.medicine,
+          name: medicineNames(d.medicine, d.medicineBn).primary,
           sub: d.medicine,
           critical: !!d.isCritical,
         });
     }
     return [...m.values()];
-  }, [data]);
+    // lang: names are picked per language, so recompute when it changes.
+  }, [data, lang]);
 
   if (isLoading && !data) return <Loading label={t('common.loading')} />;
   if (isError && !data) return <ErrorState error={error} onRetry={() => void refetch()} />;
