@@ -24,7 +24,7 @@ import type {
   ProfileRecord,
 } from './types.js';
 
-/** In-memory domain store for development (`pnpm dev:local`) and tests. Forgets on restart. */
+/** In-memory domain store for development and tests. Forgets on restart. */
 export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[] } {
   const circles = new Map<string, CircleRecord>();
   const profiles = new Map<string, ProfileRecord>();

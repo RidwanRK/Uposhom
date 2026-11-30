@@ -2,7 +2,7 @@ import type { z } from 'zod';
 import { apiErrorBody, refreshResponse } from '@uposhom/shared';
 import { getLang } from '../i18n/lang';
 import { useSession } from '../store/session';
-import { API_URL, USE_MOCK, isMockedPath } from './config';
+import { API_URL, USE_MOCK } from './config';
 import { mockRequest } from './mock/server';
 
 export class ApiError extends Error {
@@ -70,7 +70,7 @@ interface RawResult {
 async function send(opts: RequestOptions<unknown>, token: string | null): Promise<RawResult> {
   const method = opts.method ?? 'GET';
 
-  if (USE_MOCK || isMockedPath(method, opts.path)) {
+  if (USE_MOCK) {
     return mockRequest({
       method,
       path: opts.path,
@@ -78,8 +78,6 @@ async function send(opts: RequestOptions<unknown>, token: string | null): Promis
       body: opts.body,
       upload: opts.upload,
       token,
-      // Hybrid: a live JWT is not a mock token, so the mock answers from one shared demo world.
-      hybrid: !USE_MOCK,
     });
   }
 

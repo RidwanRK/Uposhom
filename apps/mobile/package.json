@@ -2,17 +2,13 @@
   "name": "@uposhom/mobile",
   "version": "1.0.0",
   "private": true,
-  "description": "Uposhom (উপশম) Android app: Expo development build, Expo Router, NativeWind, TypeScript.",
+  "description": "Uposhom (উপশম) Android app: Expo Router, NativeWind, TypeScript.",
   "main": "index.ts",
   "scripts": {
-    "start": "expo start --dev-client",
-    "android": "expo run:android",
-    "web": "expo start --web",
     "prebuild": "expo prebuild --platform android --no-install",
     "typecheck": "tsc --noEmit",
     "lint": "eslint app src index.ts",
     "test": "vitest run --passWithNoTests",
-    "smoke:live": "tsx scripts/live-smoke.mts",
     "export:check": "expo export --platform android --output-dir dist-check"
   },
   "dependencies": {
@@ -27,7 +23,6 @@
     "expo-build-properties": "~58.0.12",
     "expo-camera": "~58.0.14",
     "expo-constants": "~58.0.16",
-    "expo-dev-client": "~58.0.21",
     "expo-device": "~58.0.5",
     "expo-file-system": "~58.0.14",
     "expo-font": "~58.0.12",
@@ -68,7 +63,6 @@
     "react-dom": "19.3.0",
     "react-native-web": "~0.21.4",
     "tailwindcss": "^3.4.17",
-    "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "vitest": "^5.1.1"
   }
