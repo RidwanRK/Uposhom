@@ -22,6 +22,13 @@ export const authErrorCodes = [
   'RATE_LIMITED',
   'OTP_WRONG', // E1850 (retry on the same session)
   'OTP_EXPIRED', // E1851, E1855 (ask for a new code)
+  'ACCOUNT_EXISTS_FAMILY', // sign-up: the number already holds a family account
+  'ACCOUNT_EXISTS_PHARMACY', // sign-up: the number already holds a pharmacy account
+  'NO_ACCOUNT', // password reset for a number with no account
+  'WRONG_CREDENTIALS', // sign-in: wrong number or password (never says which)
+  'ACCOUNT_LOCKED', // too many wrong passwords: wait retryAfterSeconds
+  'PASSWORD_NOT_SET', // an account from before passwords: set one through the reset flow
+  'WEAK_PASSWORD', // shorter than PASSWORD_MIN_LENGTH
 ] as const;
 export type AuthErrorCode = (typeof authErrorCodes)[number];
 

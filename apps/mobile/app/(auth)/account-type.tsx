@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { Button } from '../../src/components/Button';
 import { Icon, type IconName } from '../../src/components/Icon';
 import { Segmented } from '../../src/components/Segmented';
 import { Screen } from '../../src/components/Screen';
@@ -11,7 +12,10 @@ import { useSettings } from '../../src/store/settings';
 import { colors } from '../../src/theme/colors';
 import { MIN_TOUCH, elevation, radius } from '../../src/theme/spacing';
 
-/** Sign-up step 1: account type. One question per screen. Decides 4 tabs or the pharmacy 3 tabs. */
+/**
+ * Sign-up step 1: account type (one account per number, family OR pharmacy). One question per
+ * screen. Decides 4 tabs or the pharmacy 3 tabs.
+ */
 export default function AccountType() {
   const t = useT();
   const setType = useSession((s) => s.setPendingAccountType);
@@ -19,7 +23,7 @@ export default function AccountType() {
   const setLanguage = useSettings((s) => s.setLanguage);
   const choose = (type: 'INDIVIDUAL' | 'PHARMACY') => {
     setType(type);
-    router.push('/(auth)/phone');
+    router.push('/(auth)/signup');
   };
   return (
     <Screen contentStyle={{ gap: 20, paddingTop: 32 }}>
@@ -54,6 +58,11 @@ export default function AccountType() {
         title={t('auth.accountType.pharmacy')}
         sub={t('auth.accountType.pharmacySub')}
         onPress={() => choose('PHARMACY')}
+      />
+      <Button
+        label={t('auth.signIn.haveAccount')}
+        variant="ghost"
+        onPress={() => router.push('/(auth)/sign-in')}
       />
     </Screen>
   );

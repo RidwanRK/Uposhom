@@ -46,6 +46,11 @@ export function createPostgresStores(pool: Pool, phone: PhoneCrypto): Stores {
     isAdmin: r['is_admin'] as boolean,
     subscriberId: (r['subscriber_id'] as string | null) ?? null,
     applinkSubscriptionStatus: (r['applink_subscription_status'] as string | null) ?? null,
+    name: (r['name'] as string | null) ?? null,
+    // The hash itself never leaves passwordHash().
+    hasPassword: r['password_hash'] != null,
+    failedLogins: (r['failed_logins'] as number | undefined) ?? 0,
+    lockedUntil: date(r['locked_until']),
     createdAt: r['created_at'] as Date,
   });
 
@@ -165,6 +170,60 @@ export function createPostgresStores(pool: Pool, phone: PhoneCrypto): Stores {
           subscriberId,
         ]);
         return rows[0] ? user(rows[0]) : null;
+      },
+      async createAccount(input) {
+        // ON CONFLICT DO NOTHING: two sign-ups racing for one number cannot both create it.
+        const { rows } = await pool.query(
+          `INSERT INTO users
+             (id, msisdn_hash, phone_enc, account_type, subscriber_id, applink_subscription_status,
+              name, password_hash)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           ON CONFLICT (msisdn_hash) DO NOTHING
+           RETURNING *`,
+          [
+            `usr_${randomBytes(6).toString('hex')}`,
+            phone.lookupHash(input.msisdn),
+            phone.encrypt(input.msisdn),
+            input.accountType,
+            input.subscriberId,
+            input.subscriptionStatus,
+            input.name,
+            input.passwordHash,
+          ],
+        );
+        return rows[0] ? user(rows[0]) : null;
+      },
+      async passwordHash(userId) {
+        const { rows } = await pool.query('SELECT password_hash FROM users WHERE id = $1', [
+          userId,
+        ]);
+        return (rows[0]?.['password_hash'] as string | null | undefined) ?? null;
+      },
+      async setPassword(userId, passwordHash) {
+        await pool.query(
+          `UPDATE users SET password_hash = $2, failed_logins = 0, locked_until = NULL
+           WHERE id = $1`,
+          [userId, passwordHash],
+        );
+      },
+      async recordFailedLogin(userId, now, rule) {
+        // One statement, so parallel wrong guesses cannot slip past the limit.
+        const { rows } = await pool.query(
+          `UPDATE users SET
+             failed_logins = CASE WHEN failed_logins + 1 >= $2 THEN 0 ELSE failed_logins + 1 END,
+             locked_until = CASE WHEN failed_logins + 1 >= $2 THEN $3::timestamptz ELSE locked_until END
+           WHERE id = $1
+           RETURNING failed_logins, locked_until`,
+          [userId, rule.limit, new Date(now.getTime() + rule.lockMs)],
+        );
+        const r = rows[0];
+        if (!r || r['failed_logins'] !== 0) return null;
+        return date(r['locked_until']);
+      },
+      async clearFailedLogins(userId) {
+        await pool.query('UPDATE users SET failed_logins = 0 WHERE id = $1 AND failed_logins > 0', [
+          userId,
+        ]);
       },
       async upsertVerified(input) {
         const id = `usr_${randomBytes(6).toString('hex')}`;
@@ -308,6 +367,33 @@ export function createPostgresStores(pool: Pool, phone: PhoneCrypto): Stores {
       },
       async revoke(id, now) {
         await pool.query('UPDATE sessions SET revoked_at = $2 WHERE id = $1', [id, now]);
+      },
+      async revokeAllForUser(userId, now) {
+        await pool.query(
+          'UPDATE sessions SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL',
+          [userId, now],
+        );
+      },
+    },
+
+    devices: {
+      async add(input, now) {
+        await pool.query(
+          `INSERT INTO trusted_devices (id, user_id, token_hash, expires_at, created_at)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [randomUUID(), input.userId, input.tokenHash, input.expiresAt, now],
+        );
+      },
+      async useIfLive(userId, tokenHash, now, extendTo) {
+        const { rowCount } = await pool.query(
+          `UPDATE trusted_devices SET expires_at = $4, last_used_at = $3
+           WHERE token_hash = $2 AND user_id = $1 AND expires_at > $3`,
+          [userId, tokenHash, now, extendTo],
+        );
+        return (rowCount ?? 0) > 0;
+      },
+      async revokeAllForUser(userId) {
+        await pool.query('DELETE FROM trusted_devices WHERE user_id = $1', [userId]);
       },
     },
 

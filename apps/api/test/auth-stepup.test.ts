@@ -40,8 +40,9 @@ const post = (
 ) => a.inject({ method: 'POST', url, payload: payload ?? {}, headers });
 
 async function signIn(a: FastifyInstance, msisdn = MSISDN) {
-  await post(a, '/api/v1/auth/otp/request', { msisdn });
-  const res = await post(a, '/api/v1/auth/otp/verify', { msisdn, otp: '12345' });
+  const form = { msisdn, accountType: 'INDIVIDUAL', name: 'Test', password: 'test-password-1' };
+  await post(a, '/api/v1/auth/signup/request', form);
+  const res = await post(a, '/api/v1/auth/signup/verify', { ...form, otp: '12345' });
   const body = res.json();
   return { token: body.token as string, userId: body.user.id as string };
 }
@@ -192,11 +193,11 @@ describe('step-up OTP', () => {
     expect(await tokens.verifyStepUp(await tokens.signStepUp('usr_1', oneMinuteAgo))).toBe('usr_1');
   });
 
-  it('a sign-up code cannot be spent as a step-up code', async () => {
+  it('a password-reset code cannot be spent as a step-up code', async () => {
     const { app } = await setup();
     const { token } = await signIn(app);
-    // A new SIGN-UP code for the same number replaces any open session...
-    await post(app, '/api/v1/auth/otp/request', { msisdn: MSISDN });
+    // A new PASSWORD-RESET code for the same number replaces any open session...
+    await post(app, '/api/v1/auth/password/reset/request', { msisdn: MSISDN });
     // ...and verifying it as a step-up code must fail.
     const res = await post(app, '/api/v1/auth/step-up/verify', { otp: '12345' }, bearer(token));
     expect(res.statusCode).toBe(410);

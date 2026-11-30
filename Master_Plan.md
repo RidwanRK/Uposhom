@@ -566,8 +566,9 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant Applink as Applink Platform (api.applink.com.bd)
 
-    User->>App: Enter Mobile Number (e.g. 01973579363), sees the opt-in disclosure
-    App->>API: POST /api/v1/auth/otp/request { msisdn }
+    User->>App: Choose Family or Pharmacy, enter name, mobile number (e.g. 01973579363) and password, sees the opt-in disclosure
+    App->>API: POST /api/v1/auth/signup/request { msisdn, accountType, name, password }
+    API->>DB: Refuse if the number already has an account (one per number, family OR pharmacy), before any paid SMS
     API->>API: Rate-limit per number and per IP; record consent; normalize to tel:8801973579363
     API->>Applink: POST /otp/request { applicationId, password, subscriberId } (applicationHash and applicationMetaData optional)
     Applink-->>API: 200 OK { version, statusCode: "S1000", referenceNo, statusDetail }
@@ -575,18 +576,20 @@ sequenceDiagram
     API-->>App: 200 OK { success: true, maskedPhone, expiresInSeconds: 300 }
     
     Note over User,Applink: User receives telco SMS with the OTP (valid 5 minutes)
-    User->>App: Enter OTP code (e.g. "482910")
-    App->>API: POST /api/v1/auth/otp/verify { msisdn, otp }
+    User->>App: Enter OTP code (e.g. "48291")
+    App->>API: POST /api/v1/auth/signup/verify { msisdn, accountType, name, password, otp }
     API->>DB: Load the latest unexpired otp_sessions row for this number, check attempts cap
     API->>Applink: POST /otp/verify { applicationId, password, referenceNo, otp }
     Applink-->>API: 200 OK { version, statusCode: "S1000", subscriptionStatus, statusDetail, subscriberId }
     Note over API,Applink: E1850 re-prompt on the same session, E1851 or E1855 need a new request
     
-    API->>DB: Upsert users (store subscriber_id and subscriptionStatus as returned, opaque) & family_circles
-    API->>API: Generate Uposhom Session JWT (claims: userId, circleId, circle role; no subscriberId)
-    API-->>App: 200 OK { token, user, circle }
-    App->>App: Store JWT in expo-secure-store; seed the expo-sqlite cache
+    API->>DB: Insert users (scrypt password hash; subscriber_id and subscriptionStatus as returned, opaque); trust this device
+    API->>API: Generate Uposhom Session JWT (claims: userId, role; no subscriberId)
+    API-->>App: 200 OK { token, refreshToken, deviceToken, user }
+    App->>App: Store tokens in expo-secure-store; seed the expo-sqlite cache
 ```
+
+Sign-in afterwards is `POST /api/v1/auth/login { msisdn, password, deviceToken? }`. On a phone already proven for that account (a live `deviceToken`) the password is enough and no Applink call is made. On a new phone the password is checked first, then one code goes out (`/otp/request`) and `POST /api/v1/auth/login/verify { msisdn, otp }` finishes it and trusts the phone. Forgot password is `POST /api/v1/auth/password/reset/request { msisdn }` then `POST /api/v1/auth/password/reset/verify { msisdn, otp, password }`, which signs out every other session and device; accounts made before passwords set their first one the same way. Five wrong passwords lock the account for 15 minutes.
 
 ---
 
@@ -943,14 +946,17 @@ The core helper `post(path, body)` injects credentials and validates string type
 
 ### 16.3 Core Application REST API (For the React Native app: Patient, Pharmacy and Admin roles)
 
-#### `POST /api/v1/auth/otp/request`
+#### `POST /api/v1/auth/signup/request`
 - **Request**:
 ```json
 {
-  "msisdn": "01973579363"
+  "msisdn": "01973579363",
+  "accountType": "INDIVIDUAL",
+  "name": "রহিমা বেগম",
+  "password": "at least 8 characters"
 }
 ```
-Rate-limited per number and per IP. Calls Applink `/otp/request` and keeps the returned `referenceNo` server-side in `otp_sessions` (never returned to the app).
+One account per number: a number that already has one (either type) gets `409 ACCOUNT_EXISTS_FAMILY` or `ACCOUNT_EXISTS_PHARMACY` and no SMS is sent. A password under 8 characters gets `422 WEAK_PASSWORD`. Otherwise rate-limited per number and per IP, the sign-up consent is recorded, and Applink `/otp/request` is called; the returned `referenceNo` stays server-side in `otp_sessions`.
 - **Response (200 OK)**:
 ```json
 {
@@ -962,32 +968,40 @@ Rate-limited per number and per IP. Calls Applink `/otp/request` and keeps the r
 
 ---
 
-#### `POST /api/v1/auth/otp/verify`
-- **Request**:
-```json
-{
-  "msisdn": "01973579363",
-  "otp": "482910"
-}
-```
-The server looks up the latest unexpired `otp_sessions` row for this number, enforces the attempt cap, and calls Applink `/otp/verify` with the stored `referenceNo` and this `otp`. The returned `subscriberId` is stored as given and never sent to the app. A wrong code (E1850) returns an error that lets the user retry on the same session. An expired or unknown session (E1851, E1855) asks the app to request a new OTP.
+#### `POST /api/v1/auth/signup/verify`
+- **Request**: the same body plus `"otp": "48291"`.
+
+The server checks the latest unexpired `otp_sessions` row (purpose SIGNUP), enforces the attempt cap, and calls Applink `/otp/verify`. A wrong code (E1850) can be retried on the same session; an expired one (E1851, E1855) needs a new request. The account is then created with a scrypt hash of the password; the returned `subscriberId` is stored as given and never sent to the app.
 - **Response (200 OK)**:
 ```json
 {
   "success": true,
   "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "refreshToken": "opaque, rotating, 90 days",
+  "deviceToken": "opaque, sent with the next sign-in on this phone",
   "user": {
     "id": "usr_9410294",
     "msisdn": "8801973579363",
-    "role": "FAMILY_ADMIN"
+    "role": "FAMILY_ADMIN",
+    "name": "রহিমা বেগম"
   },
-  "circle": {
-    "id": "cir_55102",
-    "tier": "FREE",
-    "memberCount": 1
-  }
+  "circle": null
 }
 ```
+
+---
+
+#### `POST /api/v1/auth/login`
+- **Request**: `{ "msisdn": "01973579363", "password": "...", "deviceToken": "optional" }`
+- **Response (200 OK)**, known phone: the session body above with `"otpRequired": false` (no Applink call).
+- **Response (200 OK)**, new phone: `{ "success": true, "otpRequired": true, "maskedPhone": "019****9363", "expiresInSeconds": 300 }`, then `POST /api/v1/auth/login/verify { msisdn, otp }` returns the session body with a new `deviceToken`.
+- **Errors**: `401 WRONG_CREDENTIALS` (same answer for an unknown number), `423 ACCOUNT_LOCKED` with `retryAfterSeconds` (five wrong passwords lock 15 minutes), `409 PASSWORD_NOT_SET` (an account from before passwords: use the reset flow), `429 RATE_LIMITED` per IP.
+
+---
+
+#### `POST /api/v1/auth/password/reset/request` and `/password/reset/verify`
+- **Request**: `{ "msisdn": "01973579363" }`, then `{ "msisdn": "01973579363", "otp": "48291", "password": "new password" }`.
+- A number with no account gets `404 NO_ACCOUNT` and no SMS. A successful verify sets the password, clears any lockout, revokes every other session and trusted device, and returns the session body with a new `deviceToken`.
 
 ---
 

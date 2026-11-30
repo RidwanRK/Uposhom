@@ -196,4 +196,27 @@ ALTER TABLE consents ADD COLUMN profile_id text;
 CREATE INDEX consents_profile ON consents (profile_id) WHERE profile_id IS NOT NULL;
 `,
   },
+  {
+    id: '0005_password_accounts',
+    sql: `
+-- Password accounts: one per number (msisdn_hash is already UNIQUE), family OR pharmacy. The
+-- SMS code is asked at sign-up, on a new device and for a password reset, never on every sign-in.
+-- Accounts made before this have no password_hash and set one through the reset flow.
+ALTER TABLE users ADD COLUMN name text;
+ALTER TABLE users ADD COLUMN password_hash text;
+ALTER TABLE users ADD COLUMN failed_logins integer NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN locked_until timestamptz;
+
+-- Devices proven with a code. The app holds the token; only its SHA-256 hash is stored.
+CREATE TABLE trusted_devices (
+  id uuid PRIMARY KEY,
+  user_id text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  token_hash text NOT NULL UNIQUE,
+  expires_at timestamptz NOT NULL,
+  last_used_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX trusted_devices_user ON trusted_devices (user_id);
+`,
+  },
 ];

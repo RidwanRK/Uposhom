@@ -58,10 +58,12 @@ export default function Settings() {
 
   const premium = entitlements.data?.tier === 'PREMIUM' || subscription.data?.status === 'ACTIVE';
 
-  const endSession = async () => {
+  const endSession = async (afterDelete = false) => {
     await cache.clear();
+    if (afterDelete) await useSession.getState().forgetAccount();
     await clear();
-    router.replace('/(auth)/account-type');
+    // Signed out: offer this account again (password only). Deleted: back to the start.
+    router.replace(afterDelete ? '/(auth)/account-type' : '/(auth)/sign-in');
   };
 
   const signOut = async () => {
@@ -90,7 +92,7 @@ export default function Settings() {
     setStepUp(false);
     try {
       await api.account.deleteAll(token);
-      await endSession();
+      await endSession(true);
     } catch (e) {
       setMessage(errorMessage(e, t));
     }
