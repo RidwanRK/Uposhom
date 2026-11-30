@@ -4,41 +4,81 @@ import { circleTier } from './common.js';
 export const accountType = z.enum(['INDIVIDUAL', 'PHARMACY']);
 export type AccountType = z.infer<typeof accountType>;
 
-export const otpRequestBody = z.object({ msisdn: z.string() });
+/**
+ * Accounts (one per number: family OR pharmacy). Sign-up is name, phone and password, then the
+ * SMS code. Sign-in is phone and password; the code is only asked on a device the server has not
+ * seen (no deviceToken, or one that does not match). Forgot password is phone, code, new password.
+ */
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 128;
+export const NAME_MAX_LENGTH = 60;
+
+const password = z.string().max(PASSWORD_MAX_LENGTH);
+const name = z.string().trim().min(1).max(NAME_MAX_LENGTH);
+/** Opaque, issued by the server after an OTP check. The app keeps it in secure storage. */
+const deviceToken = z.string().min(16).max(128);
+
+export const signupRequestBody = z.object({
+  msisdn: z.string(),
+  accountType,
+  name,
+  password,
+});
+export const signupVerifyBody = signupRequestBody.extend({ otp: z.string() });
+
+/** Answer to every "send me a code" call (sign-up, new-device sign-in, password reset). */
 export const otpRequestResponse = z.object({
   success: z.boolean(),
   maskedPhone: z.string(),
   expiresInSeconds: z.number(),
 });
 
-export const otpVerifyBody = z.object({
-  msisdn: z.string(),
-  otp: z.string(),
-  /** Proposed addition: only read when the number signs up for the first time. */
-  accountType: accountType.optional(),
-});
-
 export const sessionUser = z.object({
   id: z.string(),
   msisdn: z.string(),
   role: z.enum(['FAMILY_ADMIN', 'PHARMACY_OWNER']),
+  /** Typed at sign-up. Null for accounts made before names were asked. */
+  name: z.string().nullable().optional(),
   /** Proposed addition: the admin flag that unlocks the Agent Traces screen. */
   isAdmin: z.boolean().optional(),
 });
 export type SessionUser = z.infer<typeof sessionUser>;
 
-export const otpVerifyResponse = z.object({
+/** A signed-in session: sign-up verify, sign-in (trusted device or after its code) and reset. */
+export const authSessionResponse = z.object({
   success: z.boolean(),
   token: z.string(),
-  /** Rotating 90-day refresh token (Master Plan section 5). Optional until A confirms the field name. */
+  /** Rotating 90-day refresh token (Master Plan section 5). */
   refreshToken: z.string().optional(),
   user: sessionUser,
+  /** Present when this device was just proven with a code: send it with the next sign-in. */
+  deviceToken: z.string().optional(),
   circle: z
     .object({ id: z.string(), tier: circleTier, memberCount: z.number() })
     .nullable()
     .optional(),
 });
-export type OtpVerifyResponse = z.infer<typeof otpVerifyResponse>;
+export type AuthSessionResponse = z.infer<typeof authSessionResponse>;
+
+export const loginBody = z.object({
+  msisdn: z.string(),
+  password,
+  deviceToken: deviceToken.optional(),
+});
+/** Either a session (known device) or "a code was sent" (new device). */
+export const loginResponse = z.union([
+  authSessionResponse.extend({ otpRequired: z.literal(false) }),
+  otpRequestResponse.extend({ otpRequired: z.literal(true) }),
+]);
+export type LoginResponse = z.infer<typeof loginResponse>;
+export const loginVerifyBody = z.object({ msisdn: z.string(), otp: z.string() });
+
+export const passwordResetRequestBody = z.object({ msisdn: z.string() });
+export const passwordResetVerifyBody = z.object({
+  msisdn: z.string(),
+  otp: z.string(),
+  password,
+});
 
 export const refreshBody = z.object({ refreshToken: z.string() });
 export const refreshResponse = z.object({ token: z.string(), refreshToken: z.string().optional() });

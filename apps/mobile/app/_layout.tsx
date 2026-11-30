@@ -130,13 +130,17 @@ export default function RootLayout() {
   );
 }
 
-/** Signed-out users are always sent to sign-up, whatever screen they were on. */
+/**
+ * Signed-out users are always sent to sign-in (a phone that has signed in before) or to the
+ * start (choose family or pharmacy), whatever screen they were on.
+ */
 function useAuthGate(ready: boolean) {
   const token = useSession((s) => s.accessToken);
+  const saved = useSession((s) => s.savedAccount);
   const segments = useSegments();
   useEffect(() => {
     if (!ready) return;
     const inAuth = segments[0] === '(auth)';
-    if (!token && !inAuth) router.replace('/(auth)/account-type');
-  }, [ready, token, segments]);
+    if (!token && !inAuth) router.replace(saved ? '/(auth)/sign-in' : '/(auth)/account-type');
+  }, [ready, token, saved, segments]);
 }

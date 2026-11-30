@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Test & Build APK
+    name: Test (PR) / Test & Build APK (main)
     runs-on: ubuntu-latest
     env:
       # The deployed API address, from the repository variable API_URL (Settings > Secrets and variables >
@@ -39,6 +39,13 @@ jobs:
         run: |
           if [ -f apps/mobile/app.config.ts ] || [ -f apps/mobile/app.json ] || [ -f apps/mobile/app.config.js ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
+            # Pull requests only typecheck, lint and test (about 2 minutes). The APK is built on main,
+            # on v* tags and on a manual run, where it is published or downloaded.
+            if [ "${{ github.event_name }}" != "pull_request" ]; then
+              echo "build=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::notice::Pull request: checks only, the APK is built after merge to main"
+            fi
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
             echo "::notice::No Expo project in apps/mobile yet, skipping APK build"
@@ -69,7 +76,7 @@ jobs:
           pnpm --filter "@uposhom/mobile" test
 
       - name: Set up JDK 17
-        if: steps.expo.outputs.present == 'true'
+        if: steps.expo.outputs.build == 'true'
         uses: actions/setup-java@v4
         with:
           java-version: '17'
@@ -79,7 +86,7 @@ jobs:
       # Optional Firebase config for caregiver push. Kept out of the repo: store the file as the repository
       # secret GOOGLE_SERVICES_JSON_BASE64 (base64 of google-services.json). Without it the app still builds.
       - name: Restore google-services.json (optional)
-        if: steps.expo.outputs.present == 'true'
+        if: steps.expo.outputs.build == 'true'
         env:
           GOOGLE_SERVICES_B64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
@@ -91,7 +98,7 @@ jobs:
           fi
 
       - name: Generate Native Android Project
-        if: steps.expo.outputs.present == 'true'
+        if: steps.expo.outputs.build == 'true'
         working-directory: apps/mobile
         # Baked into the app at prebuild: the APK talks to the deployed API instead of the in-app mock.
         env:
@@ -100,7 +107,7 @@ jobs:
         run: npx expo prebuild --platform android --no-install
 
       - name: Assemble Release APK
-        if: steps.expo.outputs.present == 'true'
+        if: steps.expo.outputs.build == 'true'
         working-directory: apps/mobile/android
         env:
           EXPO_PUBLIC_API_URL: ${{ vars.API_URL || 'https://uposhom.duckdns.org' }}
@@ -110,18 +117,18 @@ jobs:
           ./gradlew assembleRelease --stacktrace
 
       - name: Rename APK
-        if: steps.expo.outputs.present == 'true'
+        if: steps.expo.outputs.build == 'true'
         run: |
           mkdir -p build-artifacts
           cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk build-artifacts/uposhom-${{ github.sha }}.apk
           cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk build-artifacts/uposhom-latest.apk
 
       - name: Name the tagged APK (v* tags only)
-        if: steps.expo.outputs.present == 'true' && startsWith(github.ref, 'refs/tags/v')
+        if: steps.expo.outputs.build == 'true' && startsWith(github.ref, 'refs/tags/v')
         run: cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk build-artifacts/uposhom-${{ github.ref_name }}.apk
 
       - name: Upload APK Artifact (team convenience, expires, needs GitHub login)
-        if: steps.expo.outputs.present == 'true'
+        if: steps.expo.outputs.build == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: uposhom-apk
@@ -129,7 +136,7 @@ jobs:
           retention-days: 30
 
       - name: Publish APK to a public GitHub Release
-        if: steps.expo.outputs.present == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+        if: steps.expo.outputs.build == 'true' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'apk-latest' }}

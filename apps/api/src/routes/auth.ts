@@ -1,15 +1,20 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import {
-  otpRequestBody,
+  authSessionResponse,
+  loginBody,
+  loginResponse,
+  loginVerifyBody,
   otpRequestResponse,
-  otpVerifyBody,
-  otpVerifyResponse,
+  passwordResetRequestBody,
+  passwordResetVerifyBody,
   refreshBody,
   refreshResponse,
   stepUpVerifyBody,
+  signupRequestBody,
+  signupVerifyBody,
   stepUpVerifyResponse,
 } from '@uposhom/shared';
-import { AuthError, type OtpService } from '../auth/otp-service.js';
+import { AuthError, type OtpService, type VerifiedSession } from '../auth/otp-service.js';
 
 function sendError(reply: FastifyReply, err: AuthError): FastifyReply {
   return reply.code(err.httpStatus).send({
@@ -21,7 +26,29 @@ function sendError(reply: FastifyReply, err: AuthError): FastifyReply {
   });
 }
 
-/** /api/v1/auth: OTP sign-up, step-up, refresh and logout. Applink is never called on a login path. */
+/** What the app receives for a signed-in session. Never the subscriberId or the password hash. */
+function sessionBody(session: VerifiedSession) {
+  return authSessionResponse.parse({
+    success: true,
+    token: session.token,
+    refreshToken: session.refreshToken,
+    user: {
+      id: session.user.id,
+      msisdn: session.user.msisdn,
+      role: session.role,
+      name: session.user.name,
+      ...(session.user.isAdmin ? { isAdmin: true } : {}),
+    },
+    ...(session.deviceToken ? { deviceToken: session.deviceToken } : {}),
+    // The family circle is created by the domain service (workstream B), not here.
+    circle: null,
+  });
+}
+
+/**
+ * /api/v1/auth: password accounts (sign-up, sign-in, reset), step-up, refresh and logout. Applink
+ * is called only to send or check a code: at sign-up, on a new device and for a reset.
+ */
 export function authRoutes(otp: OtpService) {
   return async function register(app: FastifyInstance): Promise<void> {
     app.setErrorHandler((err: unknown, _req, reply) => {
@@ -30,32 +57,56 @@ export function authRoutes(otp: OtpService) {
       return reply.code(500).send({ success: false, error: { code: 'SERVICE_TROUBLE' } });
     });
 
-    app.post('/otp/request', async (req, reply) => {
-      const body = otpRequestBody.safeParse(req.body);
+    // Sign-up: name, phone and password, then the SMS code. One account per number.
+    app.post('/signup/request', async (req, reply) => {
+      const body = signupRequestBody.safeParse(req.body);
       if (!body.success) throw new AuthError('INVALID_INPUT', 400);
-      const res = await otp.requestOtp({ msisdn: body.data.msisdn, ip: req.ip });
+      const res = await otp.requestSignup({ ...body.data, ip: req.ip });
       return reply.send(otpRequestResponse.parse({ success: true, ...res }));
     });
 
-    app.post('/otp/verify', async (req, reply) => {
-      const body = otpVerifyBody.safeParse(req.body);
+    app.post('/signup/verify', async (req, reply) => {
+      const body = signupVerifyBody.safeParse(req.body);
       if (!body.success) throw new AuthError('INVALID_INPUT', 400);
-      const session = await otp.verifyOtp(body.data);
-      return reply.send(
-        otpVerifyResponse.parse({
-          success: true,
-          token: session.token,
-          refreshToken: session.refreshToken,
-          user: {
-            id: session.user.id,
-            msisdn: session.user.msisdn,
-            role: session.role,
-            ...(session.user.isAdmin ? { isAdmin: true } : {}),
-          },
-          // The family circle is created by the domain service (workstream B), not here.
-          circle: null,
-        }),
-      );
+      return reply.send(sessionBody(await otp.verifySignup(body.data)));
+    });
+
+    // Sign-in: phone and password; a code only on a device not proven before.
+    app.post('/login', async (req, reply) => {
+      const body = loginBody.safeParse(req.body);
+      if (!body.success) throw new AuthError('INVALID_INPUT', 400);
+      const res = await otp.login({ ...body.data, ip: req.ip });
+      if (res.otpRequired) {
+        return reply.send(
+          loginResponse.parse({
+            success: true,
+            otpRequired: true,
+            maskedPhone: res.maskedPhone,
+            expiresInSeconds: res.expiresInSeconds,
+          }),
+        );
+      }
+      return reply.send(loginResponse.parse({ ...sessionBody(res), otpRequired: false }));
+    });
+
+    app.post('/login/verify', async (req, reply) => {
+      const body = loginVerifyBody.safeParse(req.body);
+      if (!body.success) throw new AuthError('INVALID_INPUT', 400);
+      return reply.send(sessionBody(await otp.verifyLogin(body.data)));
+    });
+
+    // Forgot password (and first password for accounts made before passwords).
+    app.post('/password/reset/request', async (req, reply) => {
+      const body = passwordResetRequestBody.safeParse(req.body);
+      if (!body.success) throw new AuthError('INVALID_INPUT', 400);
+      const res = await otp.requestPasswordReset({ msisdn: body.data.msisdn, ip: req.ip });
+      return reply.send(otpRequestResponse.parse({ success: true, ...res }));
+    });
+
+    app.post('/password/reset/verify', async (req, reply) => {
+      const body = passwordResetVerifyBody.safeParse(req.body);
+      if (!body.success) throw new AuthError('INVALID_INPUT', 400);
+      return reply.send(sessionBody(await otp.verifyPasswordReset(body.data)));
     });
 
     // Step-up: re-prove the phone before a sensitive action. The code goes to the signed-in

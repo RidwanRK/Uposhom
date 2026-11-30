@@ -15,6 +15,14 @@ export type ApiErrorCode =
   | 'INVALID_REFRESH'
   | 'UNAUTHENTICATED'
   | 'STEP_UP_REQUIRED'
+  // accounts and passwords
+  | 'ACCOUNT_EXISTS_FAMILY'
+  | 'ACCOUNT_EXISTS_PHARMACY'
+  | 'NO_ACCOUNT'
+  | 'WRONG_CREDENTIALS'
+  | 'ACCOUNT_LOCKED'
+  | 'PASSWORD_NOT_SET'
+  | 'WEAK_PASSWORD'
   // billing
   | 'CONSENT_REQUIRED'
   | 'NOT_REGISTERED'

@@ -42,8 +42,14 @@ describe.skipIf(!url)('OTP sign-up on the Postgres stores', () => {
       a.inject({ method: 'POST', url: `/api/v1/auth/${p}`, payload });
 
     const a = make();
-    expect((await post(a, 'otp/request', { msisdn: '01959979376' })).statusCode).toBe(200);
-    const ver = await post(a, 'otp/verify', { msisdn: '01959979376', otp: '12345' });
+    const form = {
+      msisdn: '01959979376',
+      accountType: 'INDIVIDUAL',
+      name: 'Test',
+      password: 'test-password-1',
+    };
+    expect((await post(a, 'signup/request', form)).statusCode).toBe(200);
+    const ver = await post(a, 'signup/verify', { ...form, otp: '12345' });
     expect(ver.statusCode).toBe(200);
     const body = ver.json();
     expect(body.user.msisdn).toBe('8801959979376');
@@ -57,6 +63,16 @@ describe.skipIf(!url)('OTP sign-up on the Postgres stores', () => {
 
     const rows = JSON.stringify((await pool.query('SELECT * FROM users')).rows);
     expect(rows).not.toContain('1959979376');
+    expect(rows).not.toContain('test-password-1'); // only the scrypt hash is stored
+    expect(rows).toContain('scrypt$');
+
+    // A restart also keeps the password and the remembered device.
+    const login = await post(b, 'login', {
+      msisdn: '01959979376',
+      password: 'test-password-1',
+      deviceToken: body.deviceToken,
+    });
+    expect(login.json().otpRequired).toBe(false);
     expect(await mock.badRequests()).toEqual([]);
     await b.close();
   });
@@ -95,13 +111,24 @@ describe.skipIf(!url)('OTP sign-up on the Postgres stores', () => {
 
     await app.inject({
       method: 'POST',
-      url: '/api/v1/auth/otp/request',
-      payload: { msisdn: '01811111111' },
+      url: '/api/v1/auth/signup/request',
+      payload: {
+        msisdn: '01811111111',
+        accountType: 'INDIVIDUAL',
+        name: 'Test',
+        password: 'test-password-1',
+      },
     });
     const signUp = await app.inject({
       method: 'POST',
-      url: '/api/v1/auth/otp/verify',
-      payload: { msisdn: '01811111111', otp: '12345' },
+      url: '/api/v1/auth/signup/verify',
+      payload: {
+        msisdn: '01811111111',
+        accountType: 'INDIVIDUAL',
+        name: 'Test',
+        password: 'test-password-1',
+        otp: '12345',
+      },
     });
     const { token, user } = signUp.json();
 

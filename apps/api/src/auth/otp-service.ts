@@ -4,7 +4,10 @@ import {
   normalizeBdMsisdn,
   type ApplinkClient,
 } from '@uposhom/applink-client';
+import { createHash, randomBytes } from 'node:crypto';
+import { PASSWORD_MIN_LENGTH } from '@uposhom/shared';
 import { ApiError } from '../errors.js';
+import { burnPasswordCheck, hashPassword, verifyPassword } from './passwords.js';
 import type { AccountType, OtpPurpose, Stores, UserRecord } from '../stores/types.js';
 import { REFRESH_TOKEN_TTL_MS, hashRefreshToken, type Role, type TokenService } from './tokens.js';
 
@@ -24,6 +27,19 @@ export const LIMITS = {
   perNumberDaily: { limit: 10, windowMs: 24 * 60 * 60 * 1000 },
   perIp: { limit: 10, windowMs: 10 * 60 * 1000 },
 } as const;
+
+/** A device proven with a code skips the code at sign-in for this long (renewed on each use). */
+export const TRUSTED_DEVICE_TTL_MS = 180 * 24 * 60 * 60 * 1000;
+
+/** Wrong passwords lock the account; the IP limit slows guessing across many numbers. */
+export const LOGIN_LIMITS = {
+  lock: { limit: 5, lockMs: 15 * 60 * 1000 },
+  perIp: { limit: 30, windowMs: 15 * 60 * 1000 },
+} as const;
+
+export function hashDeviceToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
 
 /** Kept as an alias: the OTP flow predates the shared ApiError. */
 export const AuthError = ApiError;
@@ -70,6 +86,8 @@ export interface VerifiedSession {
   role: Role;
   token: string;
   refreshToken: string;
+  /** Set when this device was just proven with a code: the app keeps it for the next sign-in. */
+  deviceToken?: string;
 }
 
 export function maskMsisdn(msisdn: string): string {
@@ -81,7 +99,7 @@ export function maskMsisdn(msisdn: string): string {
 export function createOtpService(deps: OtpServiceDeps) {
   const now = deps.now ?? (() => new Date());
 
-  /** Rate limits, consent (sign-up only), Applink request, and the stored session. */
+  /** Rate limits, consent (sign-up only), Applink request, and the stored OTP session. */
   async function sendOtp(
     msisdn: string,
     ip: string,
@@ -187,42 +205,213 @@ export function createOtpService(deps: OtpServiceDeps) {
     return verified;
   }
 
-  async function requestOtp(input: { msisdn: string; ip: string }): Promise<{
-    maskedPhone: string;
-    expiresInSeconds: number;
-  }> {
+  /** Keeps the admin flag in line with ADMIN_MSISDNS. Only a proven number can pick it up. */
+  async function syncAdmin(user: UserRecord): Promise<UserRecord> {
+    if (!deps.adminMsisdns) return user;
+    const isAdmin = deps.adminMsisdns.has(user.msisdn);
+    if (isAdmin === user.isAdmin) return user;
+    await deps.stores.users.setAdmin(user.id, isAdmin);
+    return { ...user, isAdmin };
+  }
+
+  function checkPassword(password: string): void {
+    if (password.length < PASSWORD_MIN_LENGTH) throw new AuthError('WEAK_PASSWORD', 422);
+  }
+
+  function accountExists(user: UserRecord): AuthError {
+    return new AuthError(
+      user.accountType === 'PHARMACY' ? 'ACCOUNT_EXISTS_PHARMACY' : 'ACCOUNT_EXISTS_FAMILY',
+      409,
+    );
+  }
+
+  /** Remembers this device for TRUSTED_DEVICE_TTL_MS. Returns the token for the app to keep. */
+  async function trustDevice(userId: string): Promise<string> {
+    const token = randomBytes(32).toString('base64url');
+    const t = now();
+    await deps.stores.devices.add(
+      {
+        userId,
+        tokenHash: hashDeviceToken(token),
+        expiresAt: new Date(t.getTime() + TRUSTED_DEVICE_TTL_MS),
+      },
+      t,
+    );
+    return token;
+  }
+
+  /** The code went to the number we know; whoever answered must be the subscriber we know. */
+  function sameSubscriber(user: UserRecord, verified: { subscriberId?: string | undefined }) {
+    if (user.subscriberId && verified.subscriberId && verified.subscriberId !== user.subscriberId) {
+      throw new AuthError('OTP_WRONG', 401);
+    }
+  }
+
+  /**
+   * Sign-up, step 1: checks the form, refuses a number that already has an account (one per number,
+   * family OR pharmacy) before any paid SMS, then sends the code.
+   */
+  async function requestSignup(input: {
+    msisdn: string;
+    accountType: AccountType;
+    name: string;
+    password: string;
+    ip: string;
+  }): Promise<{ maskedPhone: string; expiresInSeconds: number }> {
     const msisdn = normalizeBdMsisdn(input.msisdn);
     if (!msisdn) throw new AuthError('NUMBER_NOT_ACCEPTED', 422);
+    checkPassword(input.password);
+    const existing = await deps.stores.users.findByMsisdn(msisdn);
+    if (existing) throw accountExists(existing);
     return sendOtp(msisdn, input.ip, 'SIGNUP');
   }
 
-  async function verifyOtp(input: {
+  /** Sign-up, step 2: the code, then the account. The app sends the form again with the code. */
+  async function verifySignup(input: {
     msisdn: string;
     otp: string;
-    accountType?: AccountType | undefined;
+    accountType: AccountType;
+    name: string;
+    password: string;
   }): Promise<VerifiedSession> {
     const msisdn = normalizeBdMsisdn(input.msisdn);
     if (!msisdn || !OTP_FORMAT.test(input.otp)) throw new AuthError('INVALID_INPUT', 400);
+    checkPassword(input.password);
+    const existing = await deps.stores.users.findByMsisdn(msisdn);
+    if (existing) throw accountExists(existing);
 
     const verified = await checkOtp(msisdn, input.otp, 'SIGNUP');
-
     // subscriberId and subscriptionStatus are stored exactly as returned and treated as opaque.
-    let user = await deps.stores.users.upsertVerified({
+    const created = await deps.stores.users.createAccount({
       msisdn,
-      accountType: input.accountType ?? 'INDIVIDUAL',
+      accountType: input.accountType,
+      name: input.name.trim(),
+      passwordHash: await hashPassword(input.password),
       subscriberId: verified.subscriberId ?? null,
       subscriptionStatus: verified.subscriptionStatus ?? null,
     });
-    // The admin flag follows ADMIN_MSISDNS when it is configured. Only an OTP-verified number can
-    // pick it up, and the token carries it, so it changes at the next sign-in.
-    if (deps.adminMsisdns) {
-      const isAdmin = deps.adminMsisdns.has(msisdn);
-      if (isAdmin !== user.isAdmin) {
-        await deps.stores.users.setAdmin(user.id, isAdmin);
-        user = { ...user, isAdmin };
-      }
+    if (!created) {
+      // Another sign-up for this number won the race.
+      const winner = await deps.stores.users.findByMsisdn(msisdn);
+      throw winner ? accountExists(winner) : new AuthError('SERVICE_TROUBLE', 503);
     }
-    return issueSession(user);
+    const user = await syncAdmin(created);
+    return { ...(await issueSession(user)), deviceToken: await trustDevice(user.id) };
+  }
+
+  /**
+   * Sign-in: phone and password. On a device proven before (a live deviceToken for this account)
+   * that is enough; otherwise a code goes to the number and verifyLogin finishes it. Wrong
+   * passwords lock the account for a while; the answer never says whether the number exists.
+   */
+  async function login(input: {
+    msisdn: string;
+    password: string;
+    deviceToken?: string | undefined;
+    ip: string;
+  }): Promise<
+    | (VerifiedSession & { otpRequired: false })
+    | { otpRequired: true; maskedPhone: string; expiresInSeconds: number }
+  > {
+    const t = now();
+    const ipHit = await deps.stores.rateLimit.hit(
+      `login:ip:${input.ip}`,
+      LOGIN_LIMITS.perIp.limit,
+      LOGIN_LIMITS.perIp.windowMs,
+      t,
+    );
+    if (!ipHit.allowed) throw new AuthError('RATE_LIMITED', 429, ipHit.retryAfterSeconds);
+
+    const msisdn = normalizeBdMsisdn(input.msisdn);
+    const found = msisdn ? await deps.stores.users.findByMsisdn(msisdn) : null;
+    if (!found) {
+      await burnPasswordCheck(input.password);
+      throw new AuthError('WRONG_CREDENTIALS', 401);
+    }
+    const locked = (until: Date) =>
+      new AuthError(
+        'ACCOUNT_LOCKED',
+        423,
+        Math.max(1, Math.ceil((until.getTime() - t.getTime()) / 1000)),
+      );
+    if (found.lockedUntil && found.lockedUntil > t) throw locked(found.lockedUntil);
+
+    const stored = await deps.stores.users.passwordHash(found.id);
+    if (!stored) throw new AuthError('PASSWORD_NOT_SET', 409);
+    if (!(await verifyPassword(input.password, stored))) {
+      const lockedUntil = await deps.stores.users.recordFailedLogin(found.id, t, LOGIN_LIMITS.lock);
+      if (lockedUntil) throw locked(lockedUntil);
+      throw new AuthError('WRONG_CREDENTIALS', 401);
+    }
+    await deps.stores.users.clearFailedLogins(found.id);
+
+    if (
+      input.deviceToken &&
+      (await deps.stores.devices.useIfLive(
+        found.id,
+        hashDeviceToken(input.deviceToken),
+        t,
+        new Date(t.getTime() + TRUSTED_DEVICE_TTL_MS),
+      ))
+    ) {
+      const user = await syncAdmin(found);
+      return { ...(await issueSession(user)), otpRequired: false };
+    }
+    const sent = await sendOtp(found.msisdn, input.ip, 'LOGIN');
+    return { ...sent, otpRequired: true };
+  }
+
+  /** Sign-in on a new device, step 2. The code exists only after a correct password. */
+  async function verifyLogin(input: { msisdn: string; otp: string }): Promise<VerifiedSession> {
+    const msisdn = normalizeBdMsisdn(input.msisdn);
+    if (!msisdn || !OTP_FORMAT.test(input.otp)) throw new AuthError('INVALID_INPUT', 400);
+    const found = await deps.stores.users.findByMsisdn(msisdn);
+    if (!found) throw new AuthError('OTP_EXPIRED', 410);
+    const verified = await checkOtp(msisdn, input.otp, 'LOGIN');
+    sameSubscriber(found, verified);
+    const user = await syncAdmin(found);
+    return { ...(await issueSession(user)), deviceToken: await trustDevice(user.id) };
+  }
+
+  /**
+   * Forgot password, step 1. Also how an account from before passwords sets its first one. A
+   * number with no account gets NO_ACCOUNT rather than a paid SMS.
+   */
+  async function requestPasswordReset(input: { msisdn: string; ip: string }) {
+    const msisdn = normalizeBdMsisdn(input.msisdn);
+    if (!msisdn) throw new AuthError('NUMBER_NOT_ACCEPTED', 422);
+    const found = await deps.stores.users.findByMsisdn(msisdn);
+    if (!found) throw new AuthError('NO_ACCOUNT', 404);
+    return sendOtp(msisdn, input.ip, 'PASSWORD_RESET');
+  }
+
+  /**
+   * Forgot password, step 2: the code and the new password. Every other session and remembered
+   * device is signed out; this device is signed in and remembered.
+   */
+  async function verifyPasswordReset(input: {
+    msisdn: string;
+    otp: string;
+    password: string;
+  }): Promise<VerifiedSession> {
+    const msisdn = normalizeBdMsisdn(input.msisdn);
+    if (!msisdn || !OTP_FORMAT.test(input.otp)) throw new AuthError('INVALID_INPUT', 400);
+    checkPassword(input.password);
+    const found = await deps.stores.users.findByMsisdn(msisdn);
+    if (!found) throw new AuthError('OTP_EXPIRED', 410);
+    const verified = await checkOtp(msisdn, input.otp, 'PASSWORD_RESET');
+    sameSubscriber(found, verified);
+
+    await deps.stores.users.setPassword(found.id, await hashPassword(input.password));
+    await deps.stores.sessions.revokeAllForUser(found.id, now());
+    await deps.stores.devices.revokeAllForUser(found.id);
+    const user = await syncAdmin({
+      ...found,
+      hasPassword: true,
+      failedLogins: 0,
+      lockedUntil: null,
+    });
+    return { ...(await issueSession(user)), deviceToken: await trustDevice(user.id) };
   }
 
   /** A fresh code for the signed-in user's own number, before a sensitive action. */
@@ -354,8 +543,12 @@ export function createOtpService(deps: OtpServiceDeps) {
   }
 
   return {
-    requestOtp,
-    verifyOtp,
+    requestSignup,
+    verifySignup,
+    login,
+    verifyLogin,
+    requestPasswordReset,
+    verifyPasswordReset,
     requestStepUp,
     verifyStepUp,
     requestSubscription,
