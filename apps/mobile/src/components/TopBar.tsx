@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -6,156 +7,129 @@ import { useT } from '../i18n';
 import { useActiveProfile, useAlerts } from '../hooks/queries';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH, radius } from '../theme/spacing';
-import { toBn } from '../utils/bangla';
 import { BottomSheet } from './BottomSheet';
-import { Icon, type IconName } from './Icon';
+import { ContourLines, Wave } from './Decor';
+import { Icon } from './Icon';
+import { IconButton } from './IconButton';
 import { Avatar } from './Misc';
 import { Text } from './Text';
 
-/** UPOSHOM top app bar (design.md section 5): dependent switcher, mic, bell with count, scan camera. */
+/**
+ * UPOSHOM top app bar (design.md section 5): dependent switcher, mic, bell with count, scan camera.
+ * A green panel with sand contour lines and a curved lower edge.
+ */
 export function TopBar() {
   const t = useT();
   const { profile, profiles, setActive } = useActiveProfile();
   const { data } = useAlerts();
   const [open, setOpen] = useState(false);
   const unread = (data?.alerts ?? []).filter((a) => !a.acknowledged).length;
+  const canSwitch = profiles.length > 1;
 
   return (
-    <SafeAreaView edges={['top']} style={styles.bar}>
-      <View style={styles.row}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('topBar.switcher')}
-          onPress={() => profiles.length > 1 && setOpen(true)}
-          style={styles.switcher}
-        >
-          <Avatar emoji={profile?.avatar} size={36} />
-          <Text
-            variant="titleMedium"
-            style={{ color: colors.onPrimary, flexShrink: 1 }}
-            numberOfLines={1}
-          >
-            {profile?.name ?? '…'}
-          </Text>
-          {profiles.length > 1 ? <Icon name="chevron-down" size={22} color="onPrimary" /> : null}
-        </Pressable>
-        <View style={{ flex: 1 }} />
-        <IconBtn icon="microphone" label={t('topBar.mic')} onPress={() => router.push('/voice')} />
-        <IconBtn
-          icon="bell-outline"
-          label={t('topBar.bell')}
-          badge={unread}
-          onPress={() => router.push('/alerts')}
-        />
-        <IconBtn
-          icon="camera-outline"
-          label={t('topBar.scan')}
-          onPress={() => router.push('/scan')}
-        />
+    <View style={styles.wrap}>
+      <StatusBar style="light" />
+      <View style={styles.green}>
+        <ContourLines opacity={0.22} />
+        <SafeAreaView edges={['top']}>
+          <View style={styles.row}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('topBar.switcher')}
+              accessibilityState={{ disabled: !canSwitch }}
+              onPress={() => canSwitch && setOpen(true)}
+              style={styles.switcher}
+            >
+              <Avatar emoji={profile?.avatar} size={44} ring />
+              <Text
+                variant="titleMedium"
+                style={{ color: colors.onPrimary, flexShrink: 1 }}
+                numberOfLines={1}
+              >
+                {profile?.name ?? '…'}
+              </Text>
+              {canSwitch ? <Icon name="chevron-down" size={22} color="onPrimary" /> : null}
+            </Pressable>
+            <View style={{ flex: 1 }} />
+            <IconButton
+              tone="glass"
+              icon="microphone-outline"
+              label={t('topBar.mic')}
+              onPress={() => router.push('/voice')}
+            />
+            <IconButton
+              tone="glass"
+              icon="bell-outline"
+              label={t('topBar.bell')}
+              badge={unread}
+              onPress={() => router.push('/alerts')}
+            />
+            <IconButton
+              tone="glass"
+              icon="camera-outline"
+              label={t('topBar.scan')}
+              onPress={() => router.push('/scan')}
+            />
+          </View>
+        </SafeAreaView>
       </View>
+      <Wave />
 
       <BottomSheet visible={open} onClose={() => setOpen(false)} title={t('topBar.switcherTitle')}>
-        {profiles.map((p) => (
-          <Pressable
-            key={p.id}
-            accessibilityRole="button"
-            onPress={() => {
-              setActive(p.id);
-              setOpen(false);
-            }}
-            style={[
-              styles.option,
-              p.id === profile?.id && { backgroundColor: colors.primaryContainer },
-            ]}
-          >
-            <Avatar emoji={p.avatar} />
-            <Text variant="titleMedium" style={{ flex: 1 }}>
-              {p.name}
-            </Text>
-            {p.id === profile?.id ? <Icon name="check-circle" size={26} color="primary" /> : null}
-          </Pressable>
-        ))}
+        {profiles.map((p) => {
+          const current = p.id === profile?.id;
+          return (
+            <Pressable
+              key={p.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected: current }}
+              onPress={() => {
+                setActive(p.id);
+                setOpen(false);
+              }}
+              style={[styles.option, current && styles.optionOn]}
+            >
+              <Avatar emoji={p.avatar} />
+              <Text variant="titleMedium" style={{ flex: 1 }}>
+                {p.name}
+              </Text>
+              {current ? <Icon name="check-circle" size={26} color="primary" /> : null}
+            </Pressable>
+          );
+        })}
       </BottomSheet>
-    </SafeAreaView>
-  );
-}
-
-function IconBtn({
-  icon,
-  label,
-  onPress,
-  badge,
-}: {
-  icon: IconName;
-  label: string;
-  onPress: () => void;
-  badge?: number;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={styles.iconBtn}
-      android_ripple={{ color: 'rgba(255,255,255,0.25)', borderless: true }}
-    >
-      <Icon name={icon} size={26} color="onPrimary" />
-      {badge ? (
-        <View style={styles.badge}>
-          <Text
-            variant="caption"
-            style={{ color: colors.onError, fontSize: 11, lineHeight: 14, fontWeight: '700' }}
-          >
-            {toBn(badge > 9 ? '9+' : badge)}
-          </Text>
-        </View>
-      ) : null}
-    </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: { backgroundColor: colors.primary },
+  wrap: { backgroundColor: colors.background },
+  green: { backgroundColor: colors.primary, overflow: 'hidden' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 8,
+    paddingLeft: 14,
+    paddingRight: 8,
+    paddingTop: 6,
     minHeight: MIN_TOUCH + 8,
-    gap: 2,
   },
   switcher: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
     minHeight: MIN_TOUCH,
-    paddingHorizontal: 8,
     flexShrink: 1,
-    maxWidth: '58%',
-  },
-  iconBtn: {
-    width: MIN_TOUCH - 6,
-    height: MIN_TOUCH,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badge: {
-    position: 'absolute',
-    top: 6,
-    right: 2,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: colors.emergency,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 3,
+    maxWidth: '55%',
   },
   option: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    minHeight: MIN_TOUCH,
+    minHeight: MIN_TOUCH + 8,
     padding: 10,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
+    borderWidth: 1.5,
+    borderColor: colors.outlineSoft,
   },
+  optionOn: { backgroundColor: colors.mintTint, borderColor: colors.primary },
 });

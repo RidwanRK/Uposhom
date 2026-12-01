@@ -1,24 +1,35 @@
 import { View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
-import { colors } from '../theme/colors';
+import { colors, tints } from '../theme/colors';
 import { elevation, radius } from '../theme/spacing';
 
+type Tone =
+  'surface' | 'mint' | 'container' | 'amber' | 'danger' | 'sand' | 'sky' | 'peach' | 'lilac';
+
 interface Props extends ViewProps {
-  tone?: 'surface' | 'mint' | 'container' | 'amber' | 'danger';
+  tone?: Tone;
   /** Border colour override (used for confidence highlighting). */
   borderColor?: string;
   style?: StyleProp<ViewStyle>;
 }
 
-const TONES = {
+const TONES: Record<Tone, string> = {
   surface: colors.surface,
   mint: colors.mintTint,
   container: colors.primaryContainer,
-  amber: '#FFF1E6',
-  danger: '#FDECEA',
-} as const;
+  amber: colors.amberSoft,
+  danger: colors.dangerSoft,
+  sand: colors.sandSoft,
+  sky: tints.sky.bg,
+  peach: tints.peach.bg,
+  lilac: tints.lilac.bg,
+};
 
-/** 16dp rounded card with the 2dp subtle elevation from design.md 6.1. */
+/**
+ * 20dp rounded card. White cards float on a soft shadow with a hairline edge; tinted cards sit flat
+ * on the page like pastel tiles.
+ */
 export function Card({ tone = 'surface', borderColor, style, ...rest }: Props) {
+  const white = tone === 'surface';
   return (
     <View
       {...rest}
@@ -27,10 +38,10 @@ export function Card({ tone = 'surface', borderColor, style, ...rest }: Props) {
           backgroundColor: TONES[tone],
           borderRadius: radius.lg,
           padding: 16,
-          borderWidth: borderColor ? 2 : 1,
-          borderColor: borderColor ?? colors.surfaceVariant,
+          borderWidth: borderColor ? 2 : white ? 1 : 0,
+          borderColor: borderColor ?? colors.outlineSoft,
         },
-        elevation.card,
+        white ? elevation.card : null,
         style,
       ]}
     />

@@ -18,13 +18,7 @@ export const typography = {
   headlineLarge: { ...base, fontFamily: fonts.bold, fontSize: 28, lineHeight: 38 },
   headlineMedium: { ...base, fontFamily: fonts.semibold, fontSize: 22, lineHeight: 30 },
   headlineSmall: { ...base, fontFamily: fonts.semibold, fontSize: 20, lineHeight: 28 },
-  titleLarge: {
-    ...base,
-    fontFamily: fonts.semibold,
-    fontSize: 18,
-    lineHeight: 26,
-    color: colors.primary,
-  },
+  titleLarge: { ...base, fontFamily: fonts.bold, fontSize: 19, lineHeight: 27 },
   titleMedium: { ...base, fontFamily: fonts.semibold, fontSize: 16, lineHeight: 23 },
   bodyLarge: { ...base, fontFamily: fonts.regular, fontSize: 16, lineHeight: 24 },
   bodyMedium: {

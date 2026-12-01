@@ -8,7 +8,8 @@ import { Button } from '../src/components/Button';
 import { Card } from '../src/components/Card';
 import { Header } from '../src/components/Header';
 import { Icon, type IconName } from '../src/components/Icon';
-import { Banner, SectionTitle } from '../src/components/Misc';
+import { Badge } from '../src/components/Chip';
+import { Banner, IconTile, SectionTitle } from '../src/components/Misc';
 import { Screen } from '../src/components/Screen';
 import { Segmented } from '../src/components/Segmented';
 import { StepUpSheet } from '../src/components/StepUpSheet';
@@ -20,7 +21,7 @@ import { useT } from '../src/i18n';
 import { getReminderHealth, type ReminderHealth } from '../src/notifications/reminders';
 import { useSession } from '../src/store/session';
 import { useSettings } from '../src/store/settings';
-import { colors } from '../src/theme/colors';
+import { colors, type TintName } from '../src/theme/colors';
 import { MIN_TOUCH } from '../src/theme/spacing';
 import { toBn } from '../src/utils/bangla';
 import { errorMessage } from '../src/utils/errors';
@@ -110,9 +111,10 @@ export default function Settings() {
         <Card style={{ gap: 6 }}>
           <Row
             icon="bell-outline"
+            tint="sun"
             label={t('settings.notifications')}
             value={notifOk == null ? '—' : notifOk ? t('settings.granted') : t('settings.denied')}
-            ok={!!notifOk}
+            ok={notifOk}
           />
           <Button
             label={t('settings.fixBattery')}
@@ -137,8 +139,10 @@ export default function Settings() {
 
         <SectionTitle>{t('settings.language')}</SectionTitle>
         <Card style={{ gap: 6 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <Icon name="translate" size={24} color="primary" />
+          <View
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: MIN_TOUCH }}
+          >
+            <IconTile icon="translate" tint="sky" size={44} />
             <Text variant="titleMedium" style={{ flex: 1 }}>
               {t('settings.languageLabel')}
             </Text>
@@ -168,10 +172,11 @@ export default function Settings() {
         <SectionTitle>{t('settings.subscription')}</SectionTitle>
         <Card style={{ gap: 10 }}>
           <Row
-            icon="star-circle-outline"
+            icon="crown-outline"
+            tint="peach"
             label={t('settings.plan')}
             value={premium ? t('settings.planPremium') : t('settings.planFree')}
-            ok={premium}
+            ok={premium ? true : null}
           />
           <Button
             label={premium ? t('premium.cancel') : t('common.premiumTake')}
@@ -212,28 +217,37 @@ export default function Settings() {
         </Card>
 
         <SectionTitle>{t('settings.help')}</SectionTitle>
-        <Card style={{ gap: 2 }}>
+        <Card style={{ paddingVertical: 6 }}>
           <LinkRow
             icon="lifebuoy"
+            tint="mint"
             label={t('settings.support')}
             onPress={() => router.push('/legal/support')}
           />
+          <Divider />
           <LinkRow
             icon="file-document-outline"
+            tint="sky"
             label={t('settings.terms')}
             onPress={() => router.push('/legal/terms')}
           />
+          <Divider />
           <LinkRow
             icon="shield-lock-outline"
+            tint="lilac"
             label={t('settings.privacyPolicy')}
             onPress={() => router.push('/legal/privacy')}
           />
           {user?.isAdmin ? (
-            <LinkRow
-              icon="console"
-              label={t('settings.developer')}
-              onPress={() => router.push('/admin/traces')}
-            />
+            <>
+              <Divider />
+              <LinkRow
+                icon="console"
+                tint="sun"
+                label={t('settings.developer')}
+                onPress={() => router.push('/admin/traces')}
+              />
+            </>
           ) : null}
         </Card>
 
@@ -290,40 +304,57 @@ export default function Settings() {
 
 function Row({
   icon,
+  tint,
   label,
   value,
   ok,
 }: {
   icon: IconName;
+  tint: TintName;
   label: string;
   value: string;
-  ok?: boolean;
+  /** true: green, false: amber warning, null or undefined: neutral grey. */
+  ok?: boolean | null;
 }) {
   return (
-    <View style={{ minHeight: MIN_TOUCH, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      <Icon name={icon} size={24} color="primary" />
+    <View style={{ minHeight: MIN_TOUCH, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <IconTile icon={icon} tint={tint} size={44} />
       <Text variant="titleMedium" style={{ flex: 1 }}>
         {label}
       </Text>
-      <Text variant="titleMedium" style={{ color: ok ? colors.taken : colors.tertiary }}>
-        {value}
-      </Text>
+      <View>
+        <Badge label={value} tone={ok == null ? 'gray' : ok ? 'green' : 'amber'} />
+      </View>
     </View>
   );
 }
 
-function LinkRow({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+function LinkRow({
+  icon,
+  tint,
+  label,
+  onPress,
+}: {
+  icon: IconName;
+  tint: TintName;
+  label: string;
+  onPress: () => void;
+}) {
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={{ minHeight: MIN_TOUCH, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+      style={{ minHeight: MIN_TOUCH + 4, flexDirection: 'row', alignItems: 'center', gap: 12 }}
     >
-      <Icon name={icon} size={24} color="primary" />
+      <IconTile icon={icon} tint={tint} size={44} />
       <Text variant="titleMedium" style={{ flex: 1 }}>
         {label}
       </Text>
       <Icon name="chevron-right" size={24} color="onSurfaceVariant" />
     </Pressable>
   );
+}
+
+function Divider() {
+  return <View style={{ height: 1, backgroundColor: colors.outlineSoft, marginLeft: 56 }} />;
 }

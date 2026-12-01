@@ -7,21 +7,21 @@ import { Button } from '../src/components/Button';
 import { Card } from '../src/components/Card';
 import { Badge } from '../src/components/Chip';
 import { Header } from '../src/components/Header';
-import { Icon, type IconName } from '../src/components/Icon';
-import { Banner, EmptyState, ErrorState, Loading } from '../src/components/Misc';
+import { type IconName } from '../src/components/Icon';
+import { Banner, EmptyState, ErrorState, IconTile, Loading } from '../src/components/Misc';
 import { Text } from '../src/components/Text';
 import { qk, useAlerts } from '../src/hooks/queries';
 import { useT } from '../src/i18n';
-import { colors } from '../src/theme/colors';
+import { colors, type TintName } from '../src/theme/colors';
 import { durationBn, formatTimeBn, relativeAgoBn } from '../src/utils/dates';
 import { errorMessage } from '../src/utils/errors';
 
-const ICONS: Record<AlertItem['type'], IconName> = {
-  MISSED_DOSE: 'alert-circle',
-  REFILL_DUE: 'package-variant',
-  FOLLOW_UP: 'calendar-clock',
-  WEEKLY_DIGEST: 'chart-line',
-  SMS_FAILURE: 'message-alert-outline',
+const ICONS: Record<AlertItem['type'], { icon: IconName; tint: TintName }> = {
+  MISSED_DOSE: { icon: 'alert-circle-outline', tint: 'peach' },
+  REFILL_DUE: { icon: 'package-variant', tint: 'sun' },
+  FOLLOW_UP: { icon: 'calendar-clock', tint: 'sky' },
+  WEEKLY_DIGEST: { icon: 'chart-line', tint: 'mint' },
+  SMS_FAILURE: { icon: 'message-alert-outline', tint: 'rose' },
 };
 
 /**
@@ -55,7 +55,7 @@ export default function Alerts() {
       <Header title={t('alerts.title')} />
       <ScrollView
         style={{ flex: 1, backgroundColor: colors.background }}
-        contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 32 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, gap: 14, paddingBottom: 32 }}
         refreshControl={
           <RefreshControl
             refreshing={isRefetching}
@@ -84,12 +84,8 @@ export default function Alerts() {
                 done ? { opacity: 0.6, backgroundColor: colors.surfaceVariant } : null,
               ]}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <Icon
-                  name={ICONS[a.type]}
-                  size={28}
-                  color={done ? 'skip' : missed ? 'tertiary' : 'primary'}
-                />
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <IconTile icon={ICONS[a.type].icon} tint={ICONS[a.type].tint} />
                 <View style={{ flex: 1 }}>
                   <Text variant="titleMedium">{a.title}</Text>
                   <Text variant="caption">

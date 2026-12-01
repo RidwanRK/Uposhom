@@ -99,9 +99,9 @@ export default function BatterySetup() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View
                 style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 22,
+                  width: 48,
+                  height: 48,
+                  borderRadius: 16,
                   backgroundColor: s.ok ? colors.taken : colors.primaryContainer,
                   alignItems: 'center',
                   justifyContent: 'center',

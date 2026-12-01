@@ -12,6 +12,7 @@ import {
   Disclaimer,
   EmptyState,
   ErrorState,
+  IconTile,
   Loading,
   SectionTitle,
 } from '../../src/components/Misc';
@@ -53,10 +54,14 @@ export default function Explore() {
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
-      <Text variant="headlineMedium" accessibilityRole="header">
-        {t('explore.heading')}
-      </Text>
+      <View style={{ gap: 2 }}>
+        <Text variant="headlineMedium" accessibilityRole="header">
+          {t('explore.heading')}
+        </Text>
+        <Text variant="bodyMedium">{t('explore.subtitle')}</Text>
+      </View>
       <TextField
+        icon="magnify"
         value={q}
         onChangeText={(v) => {
           setQ(v);
@@ -79,6 +84,7 @@ export default function Explore() {
             {search.data?.results.map((d) => (
               <Pressable key={d.id} accessibilityRole="button" onPress={() => setSelected(d)}>
                 <Card style={styles.result}>
+                  <IconTile icon="pill" tint="mint" />
                   <View style={{ flex: 1 }}>
                     <Text variant="titleMedium">{medicineNames(d.nameEn, d.nameBn).primary}</Text>
                     <Text variant="bodyMedium">
@@ -136,13 +142,20 @@ function DrugCard({ drug, saving }: { drug: DrugBrand; saving?: number | null })
   const t = useT();
   const names = medicineNames(drug.nameEn, drug.nameBn);
   return (
-    <Card style={{ gap: 6 }} borderColor={saving ? colors.taken : undefined}>
-      <Text variant="titleMedium">
-        {names.primary} ({drug.manufacturer})
-      </Text>
-      <Text variant="bodyMedium">
-        {[names.secondary, formAndStrengthBn(drug.form, drug.strength)].filter(Boolean).join(' · ')}
-      </Text>
+    <Card style={{ gap: 8 }} borderColor={saving ? colors.taken : undefined}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <IconTile icon="pill" tint={saving ? 'mint' : 'sky'} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text variant="titleMedium">
+            {names.primary} ({drug.manufacturer})
+          </Text>
+          <Text variant="bodyMedium">
+            {[names.secondary, formAndStrengthBn(drug.form, drug.strength)]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
+        </View>
+      </View>
       <Text variant="bodyLarge">
         {t('explore.price')} ({t('explore.indicative')}):{' '}
         <Text variant="titleMedium">
@@ -220,16 +233,13 @@ function Pharmacies({ drugId }: { drugId?: string }) {
           {t('explore.locationDenied')}
         </Text>
       ) : null}
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        <View style={{ flex: 1 }}>
-          <TextField
-            value={area}
-            onChangeText={setArea}
-            placeholder={t('explore.areaPlaceholder')}
-            accessibilityLabel={t('explore.findArea')}
-          />
-        </View>
-      </View>
+      <TextField
+        icon="map-marker-outline"
+        value={area}
+        onChangeText={setArea}
+        placeholder={t('explore.areaPlaceholder')}
+        accessibilityLabel={t('explore.findArea')}
+      />
       {!coords ? (
         <Button
           label={t('explore.useLocation')}
@@ -256,19 +266,27 @@ function Pharmacies({ drugId }: { drugId?: string }) {
 function PharmacyCard({ p }: { p: NearbyPharmacy }) {
   const t = useT();
   return (
-    <Card style={{ gap: 8 }} borderColor={p.isPartner ? colors.primary : undefined}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <Text variant="titleMedium" style={{ flex: 1 }}>
-          {p.name}
-        </Text>
-        {p.isPartner ? (
-          <Badge tone="primary" icon="check-decagram" label={`${t('explore.partner')} (Partner)`} />
-        ) : null}
+    <Card style={{ gap: 10 }} borderColor={p.isPartner ? colors.primary : undefined}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <IconTile icon="storefront-outline" tint="peach" />
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text variant="titleMedium">{p.name}</Text>
+          {p.isPartner ? (
+            <Badge
+              tone="primary"
+              icon="check-decagram"
+              label={`${t('explore.partner')} (Partner)`}
+            />
+          ) : null}
+        </View>
       </View>
-      <Text variant="bodyMedium">
-        {p.address}
-        {p.distanceKm != null ? ` · ${toBn(p.distanceKm)} ${t('explore.km')}` : ''}
-      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6 }}>
+        <Icon name="map-marker-outline" size={20} color="onSurfaceVariant" />
+        <Text variant="bodyMedium" style={{ flex: 1 }}>
+          {p.address}
+          {p.distanceKm != null ? ` · ${toBn(p.distanceKm)} ${t('explore.km')}` : ''}
+        </Text>
+      </View>
       {p.stockStatus ? (
         <View style={{ gap: 2 }}>
           <Text
@@ -300,6 +318,6 @@ function PharmacyCard({ p }: { p: NearbyPharmacy }) {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, gap: 14, paddingBottom: 32 },
-  result: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  content: { paddingHorizontal: 20, paddingTop: 4, gap: 16, paddingBottom: 32 },
+  result: { flexDirection: 'row', alignItems: 'center', gap: 12 },
 });

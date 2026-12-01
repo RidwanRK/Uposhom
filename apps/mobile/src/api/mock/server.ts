@@ -3,9 +3,11 @@
  * screen before A, B and C ship the live endpoints. It returns exactly the shapes in
  * packages/shared and is switched off by setting EXPO_PUBLIC_API_URL (see src/api/config.ts).
  *
- * Demo accounts (the SMS code is always 12345; data resets on reload):
+ * Demo accounts (sign-in takes any number and any password, with no code step; the SMS code for
+ * sign-up and reset is always 12345; data resets on reload):
+ *   sign in with any number    Family account, Free tier, one profile
  *   sign up with any number    new Family or Pharmacy account, Free tier, one profile
- *   01700000099 / demo1234     demo admin: Premium, 3 profiles, alerts, agent traces
+ *   01700000099                demo admin: Premium, 3 profiles, alerts, agent traces
  *   numbers ending 1111        "number not accepted" (E1317)
  *   numbers ending 9999        "number blocked" (E1342)
  *   numbers ending 0000        "not on the test list" (E1343)
@@ -514,17 +516,17 @@ route('POST', '/auth/signup/verify', false, async (req) => {
   return ok(session(msisdn, { trustDevice: true }));
 });
 
+// Sign-in is not checked in the mock: any number and any password go straight in, with no code
+// step. A number with no account yet gets a family account on the spot. (The live server checks the
+// password and sends a code on a new device; sign-up and reset still show the code screen here.)
 route('POST', '/auth/login', false, async (req) => {
   const b = bodyOf<{ msisdn: string; password: string; deviceToken?: string }>(req);
   const msisdn = local(b.msisdn);
   await sleep(400);
-  const acct = accounts.get(msisdn);
-  if (!acct || acct.password !== b.password) return fail(401, 'WRONG_CREDENTIALS');
-  if (b.deviceToken && deviceTokens.get(b.deviceToken) === msisdn) {
-    return ok({ ...session(msisdn, { trustDevice: false }), otpRequired: false });
+  if (!accounts.has(msisdn)) {
+    accounts.set(msisdn, { password: b.password ?? '', name: null, accountType: 'INDIVIDUAL' });
   }
-  const sent = await sendCode(msisdn, 'LOGIN');
-  return sent.status === 200 ? ok({ ...(sent.json as object), otpRequired: true }) : sent;
+  return ok({ ...session(msisdn, { trustDevice: true }), otpRequired: false });
 });
 
 route('POST', '/auth/login/verify', false, async (req) => {

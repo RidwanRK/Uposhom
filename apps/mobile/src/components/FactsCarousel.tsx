@@ -10,7 +10,7 @@ import { TIPS } from '../data/tips';
 import { useLang, useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { toBn } from '../utils/bangla';
-import { Icon } from './Icon';
+import { IconTile } from './Misc';
 import { Text } from './Text';
 
 const INTERVAL_MS = 6000;
@@ -65,7 +65,7 @@ export function FactsCarousel() {
       accessibilityLabel={t('tips.title')}
     >
       <View style={styles.header}>
-        <Icon name="lightbulb-on-outline" size={20} color="primary" />
+        <IconTile icon="lightbulb-on-outline" tint="sun" size={40} />
         <Text variant="titleLarge" style={{ flex: 1 }}>
           {t('tips.title')}
         </Text>
@@ -106,20 +106,20 @@ export function FactsCarousel() {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.mintTint,
-    borderRadius: 16,
+    backgroundColor: colors.sandSoft,
+    borderRadius: 20,
     paddingVertical: 14,
     borderWidth: 1,
-    borderColor: colors.surfaceVariant,
+    borderColor: '#F3E2C4',
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
     paddingHorizontal: 16,
-    paddingBottom: 8,
+    paddingBottom: 10,
   },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingTop: 6 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.outline },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#E6CFA6' },
   dotOn: { width: 20, backgroundColor: colors.primary },
 });

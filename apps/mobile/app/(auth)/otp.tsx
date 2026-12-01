@@ -6,6 +6,7 @@ import { Button } from '../../src/components/Button';
 import { Header } from '../../src/components/Header';
 import { Screen } from '../../src/components/Screen';
 import { Text } from '../../src/components/Text';
+import { Halo } from '../../src/components/Misc';
 import { OtpBoxes } from '../../src/components/OtpBoxes';
 import { useT } from '../../src/i18n';
 import { useSession, type PendingAuth } from '../../src/store/session';
@@ -131,17 +132,20 @@ export default function Otp() {
 
   return (
     <>
-      <Header title={t('auth.otp.title')} tone="plain" />
+      <Header title={t('auth.otp.title')} />
       <Screen edges={['bottom']} contentStyle={{ gap: 20 }}>
-        <View style={{ gap: 4 }}>
-          <Text variant="bodyLarge" color="onSurfaceVariant">
+        <View style={{ alignItems: 'center', gap: 6 }}>
+          <Halo icon="message-lock-outline" tint="sky" size={120} />
+          <Text variant="bodyLarge" color="onSurfaceVariant" style={{ marginTop: 8 }}>
             {t('auth.otp.sentTo')}
           </Text>
           <Text variant="headlineSmall" color="onSurface">
             {toBn(masked ?? '')}
           </Text>
         </View>
-        <Text variant="titleMedium">{t('auth.otp.label')}</Text>
+        <Text variant="titleMedium" style={{ textAlign: 'center' }}>
+          {t('auth.otp.label')}
+        </Text>
         <OtpBoxes
           label={t('auth.otp.label')}
           value={otp}
