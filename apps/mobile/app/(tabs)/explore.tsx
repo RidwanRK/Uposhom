@@ -159,8 +159,12 @@ function DrugCard({ drug, saving }: { drug: DrugBrand; saving?: number | null })
       <Text variant="bodyLarge">
         {t('explore.price')} ({t('explore.indicative')}):{' '}
         <Text variant="titleMedium">
-          {formatMoneyBn(drug.indicativePrice)}
-          {t('explore.perPiece')}
+          {/* 0 means the catalogue has no price. Solid forms are priced per piece; liquids,
+              injections and the like per container (bottle, vial), so no unit is shown for them. */}
+          {drug.indicativePrice > 0 ? formatMoneyBn(drug.indicativePrice) : '—'}
+          {drug.indicativePrice > 0 && /^(tablet|capsule)/i.test(drug.form)
+            ? t('explore.perPiece')
+            : ''}
         </Text>
       </Text>
       {saving ? (

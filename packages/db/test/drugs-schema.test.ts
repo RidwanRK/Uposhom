@@ -28,16 +28,20 @@ describe('Database Drug Tables Schema & Medical Seed Catalog', () => {
   it('loads and structures seed data across all 5 medical tables', () => {
     const data = getMedicalSeedData();
 
-    // Verified DGDA drug records
-    expect(data.generics.length).toBeGreaterThanOrEqual(20);
-    expect(data.brands.length).toBeGreaterThanOrEqual(150);
+    // Imported catalogue (data/dgda-drugs.json, `pnpm drugs:import`) with the curated entries in it
+    expect(data.generics.length).toBeGreaterThanOrEqual(1000);
+    expect(data.brands.length).toBeGreaterThanOrEqual(20000);
+    expect(data.brands.filter((b) => b.verified).length).toBeGreaterThanOrEqual(150);
 
-    // Relational integrity: every brand must link to a valid genericId
+    // Relational integrity: every brand must link to a valid genericId. A price of 0 means unknown.
     const genericIdSet = new Set(data.generics.map((g) => g.id));
     for (const brand of data.brands) {
       expect(genericIdSet.has(brand.genericId)).toBe(true);
-      expect(brand.indicativePrice).toBeGreaterThan(0);
+      expect(brand.indicativePrice).toBeGreaterThanOrEqual(0);
     }
+    expect(data.brands.filter((b) => b.indicativePrice > 0).length).toBeGreaterThan(
+      data.brands.length * 0.99,
+    );
 
     // Curated drug info
     expect(data.drugInfo.length).toBeGreaterThanOrEqual(10);
