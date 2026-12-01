@@ -1,3 +1,4 @@
+import { getLang } from '../i18n/lang';
 import { formatTimeBn } from './dates';
 import { toBn } from './bangla';
 
@@ -24,16 +25,23 @@ export function answerScheduleQuestion(
   const pending = doses
     .filter((d) => OPEN.has(d.status))
     .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
-  const name = (d: AnswerDose) => d.medicineBn ?? d.medicine;
+  const en = getLang() === 'en';
+  const name = (d: AnswerDose) => (en ? d.medicine : (d.medicineBn ?? d.medicine));
+  const noneLeft = en ? 'No more medicines left today.' : 'আজ আর কোনো ওষুধ বাকি নেই।';
 
-  if (/বাকি/.test(text)) {
-    if (pending.length === 0) return 'আজ আর কোনো ওষুধ বাকি নেই।';
-    return `আজ আর ${toBn(pending.length)}টি ওষুধ বাকি আছে। ${pending.map((d) => `${formatTimeBn(d.dueAt)} ${name(d)}`).join(', ')}।`;
+  if (/বাকি|\bleft\b|remaining/i.test(text)) {
+    if (pending.length === 0) return noneLeft;
+    const list = pending.map((d) => `${formatTimeBn(d.dueAt)} ${name(d)}`).join(', ');
+    return en
+      ? `${pending.length} more ${pending.length === 1 ? 'medicine' : 'medicines'} left today: ${list}.`
+      : `আজ আর ${toBn(pending.length)}টি ওষুধ বাকি আছে। ${list}।`;
   }
 
   // "Next": the earliest still-open dose that is due now or later (a dose up to 45 minutes late still counts).
   const next =
     pending.find((d) => new Date(d.dueAt).getTime() >= now - 45 * 60 * 1000) ?? pending[0];
-  if (!next) return 'আজ আর কোনো ওষুধ বাকি নেই।';
+  if (!next) return noneLeft;
+  // The server's instructions text is Bangla, so English leaves it out.
+  if (en) return `Next medicine at ${formatTimeBn(next.dueAt)}: ${name(next)}.`;
   return `পরের ওষুধ ${formatTimeBn(next.dueAt)}। ${name(next)}${next.instructions ? ` ${next.instructions}` : ''}।`;
 }

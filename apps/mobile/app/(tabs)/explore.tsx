@@ -17,11 +17,11 @@ import {
 } from '../../src/components/Misc';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
-import { useT } from '../../src/i18n';
+import { useLang, useT } from '../../src/i18n';
 import { colors } from '../../src/theme/colors';
 import { toBn } from '../../src/utils/bangla';
 import { relativeAgoBn } from '../../src/utils/dates';
-import { formAndStrengthBn, savingPercent } from '../../src/utils/drug';
+import { formAndStrengthBn, medicineNames, savingPercent } from '../../src/utils/drug';
 import { formatMoneyBn } from '../../src/utils/bangla';
 
 function useDebounced<T>(value: T, ms: number): T {
@@ -80,9 +80,11 @@ export default function Explore() {
               <Pressable key={d.id} accessibilityRole="button" onPress={() => setSelected(d)}>
                 <Card style={styles.result}>
                   <View style={{ flex: 1 }}>
-                    <Text variant="titleMedium">{d.nameBn}</Text>
+                    <Text variant="titleMedium">{medicineNames(d.nameEn, d.nameBn).primary}</Text>
                     <Text variant="bodyMedium">
-                      {d.nameEn} · {d.generic}
+                      {[medicineNames(d.nameEn, d.nameBn).secondary, d.generic]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </Text>
                     <Text variant="caption">{formAndStrengthBn(d.form, d.strength)}</Text>
                   </View>
@@ -103,6 +105,7 @@ export default function Explore() {
 
 function Comparison({ drug }: { drug: DrugBrand }) {
   const t = useT();
+  const lang = useLang();
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['generics', drug.id],
     queryFn: () => api.drugs.generics(drug.nameEn),
@@ -123,20 +126,22 @@ function Comparison({ drug }: { drug: DrugBrand }) {
         const pct = a.savingPercent ?? savingPercent(original.indicativePrice, a.indicativePrice);
         return <DrugCard key={a.id} drug={a} saving={pct} />;
       })}
-      <Disclaimer text={data.note ?? t('explore.advisory')} />
+      {/* The server's note is in Bangla; English uses the same advice from the dictionary. */}
+      <Disclaimer text={(lang === 'bn' ? data.note : undefined) ?? t('explore.advisory')} />
     </View>
   );
 }
 
 function DrugCard({ drug, saving }: { drug: DrugBrand; saving?: number | null }) {
   const t = useT();
+  const names = medicineNames(drug.nameEn, drug.nameBn);
   return (
     <Card style={{ gap: 6 }} borderColor={saving ? colors.taken : undefined}>
       <Text variant="titleMedium">
-        {drug.nameEn} ({drug.manufacturer})
+        {names.primary} ({drug.manufacturer})
       </Text>
       <Text variant="bodyMedium">
-        {drug.nameBn} · {formAndStrengthBn(drug.form, drug.strength)}
+        {[names.secondary, formAndStrengthBn(drug.form, drug.strength)].filter(Boolean).join(' · ')}
       </Text>
       <Text variant="bodyLarge">
         {t('explore.price')} ({t('explore.indicative')}):{' '}

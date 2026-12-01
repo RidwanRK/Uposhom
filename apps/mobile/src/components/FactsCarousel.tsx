@@ -7,7 +7,7 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import { TIPS } from '../data/tips';
-import { useT } from '../i18n';
+import { useLang, useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { toBn } from '../utils/bangla';
 import { Icon } from './Icon';
@@ -22,6 +22,7 @@ const INTERVAL_MS = 6000;
  */
 export function FactsCarousel() {
   const t = useT();
+  const lang = useLang();
   const listRef = useRef<FlatList>(null);
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
@@ -76,6 +77,7 @@ export function FactsCarousel() {
         <FlatList
           ref={listRef}
           data={TIPS}
+          extraData={lang}
           keyExtractor={(i) => i.id}
           horizontal
           pagingEnabled
@@ -87,7 +89,7 @@ export function FactsCarousel() {
           renderItem={({ item }) => (
             <View style={{ width: width - 0, paddingHorizontal: 16, paddingBottom: 6 }}>
               <Text variant="bodyLarge" color="onSurface" style={{ minHeight: 72 }}>
-                {item.text}
+                {lang === 'en' ? item.textEn : item.text}
               </Text>
             </View>
           )}

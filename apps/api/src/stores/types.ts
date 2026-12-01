@@ -16,6 +16,14 @@ export interface UserRecord {
   /** Exactly as Applink returned it from OTP verify: opaque, possibly masked. Never client-visible. */
   subscriberId: string | null;
   applinkSubscriptionStatus: string | null;
+  /** Typed at sign-up. Null for accounts made before names were asked. */
+  name: string | null;
+  /** False for accounts made before passwords: they set one through the reset flow. */
+  hasPassword: boolean;
+  /** Wrong passwords since the last success or lockout. */
+  failedLogins: number;
+  /** Sign-in is refused until then. */
+  lockedUntil: Date | null;
   createdAt: Date;
 }
 
@@ -32,7 +40,36 @@ export interface UserStore {
    * entry is kept on purpose so the number is never messaged again.
    */
   erase(userId: string): Promise<void>;
-  /** Insert or update by msisdn. `accountType` is only applied on insert. */
+  /**
+   * Creates a password account after the sign-up code was verified. One account per number: returns
+   * null, and changes nothing, when the number already has one (of either type).
+   */
+  createAccount(input: {
+    msisdn: string;
+    accountType: AccountType;
+    name: string;
+    passwordHash: string;
+    subscriberId: string | null;
+    subscriptionStatus: string | null;
+  }): Promise<UserRecord | null>;
+  /** The stored scrypt hash, or null when no password is set. Never leaves the auth service. */
+  passwordHash(userId: string): Promise<string | null>;
+  /** Sets (or replaces) the password and clears any lockout. */
+  setPassword(userId: string, passwordHash: string): Promise<void>;
+  /**
+   * Counts a wrong password. On the `limit`-th one in a row the account locks until now + lockMs
+   * and the count restarts. Returns the lock time when this call locked it, else null.
+   */
+  recordFailedLogin(
+    userId: string,
+    now: Date,
+    rule: { limit: number; lockMs: number },
+  ): Promise<Date | null>;
+  clearFailedLogins(userId: string): Promise<void>;
+  /**
+   * Insert or update by msisdn, with no password. `accountType` is only applied on insert. Seeds
+   * accounts in tests; accounts made this way set a password through the reset flow.
+   */
   upsertVerified(input: {
     msisdn: string;
     accountType: AccountType;
@@ -43,7 +80,8 @@ export interface UserStore {
   setAdmin(userId: string, isAdmin: boolean): Promise<void>;
 }
 
-export type OtpPurpose = 'SIGNUP' | 'STEP_UP' | 'FAMILY_LINK' | 'SUBSCRIBE';
+export type OtpPurpose =
+  'SIGNUP' | 'LOGIN' | 'PASSWORD_RESET' | 'STEP_UP' | 'FAMILY_LINK' | 'SUBSCRIBE';
 
 export interface OtpSessionRecord {
   id: string;
@@ -127,6 +165,20 @@ export interface SessionStore {
   /** Atomically replaces the refresh hash if the session is still live. Returns false otherwise. */
   rotate(id: string, oldHash: string, newHash: string, expiresAt: Date): Promise<boolean>;
   revoke(id: string, now: Date): Promise<void>;
+  /** Signs the user out everywhere (after a password reset). */
+  revokeAllForUser(userId: string, now: Date): Promise<void>;
+}
+
+/**
+ * Devices proven with an SMS code. Sign-in on one of them needs only the password. The app holds
+ * the token; we keep its SHA-256 hash.
+ */
+export interface TrustedDeviceStore {
+  add(input: { userId: string; tokenHash: string; expiresAt: Date }, now: Date): Promise<void>;
+  /** True when the token is this user's and unexpired; it is then extended to `extendTo`. */
+  useIfLive(userId: string, tokenHash: string, now: Date, extendTo: Date): Promise<boolean>;
+  /** Forgets every device of the user (after a password reset). */
+  revokeAllForUser(userId: string): Promise<void>;
 }
 
 export interface DedupeStore {
@@ -350,6 +402,7 @@ export interface Stores {
   otpSessions: OtpSessionStore;
   consents: ConsentStore;
   sessions: SessionStore;
+  devices: TrustedDeviceStore;
   dedupe: DedupeStore;
   smsLog: SmsLogStore;
   subscriptions: SubscriptionStore;

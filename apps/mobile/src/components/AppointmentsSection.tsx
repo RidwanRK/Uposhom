@@ -86,7 +86,13 @@ export function AppointmentsSection({
             accessibilityLabel={t('appointments.name')}
           />
           <Text variant="titleMedium">{t('appointments.inDays')}</Text>
-          <Stepper value={days} onChange={setDays} min={1} max={180} label={`${toBn(days)} দিন`} />
+          <Stepper
+            value={days}
+            onChange={setDays}
+            min={1}
+            max={180}
+            label={t('common.days', { n: toBn(days) })}
+          />
           <TimeStepper label={t('appointments.time')} value={time} onChange={setTime} />
           {message ? <Banner icon="information-outline" tone="mint" text={message} /> : null}
           <Button

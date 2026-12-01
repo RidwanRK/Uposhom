@@ -11,7 +11,7 @@ import { createPhoneCrypto } from './security/phone-crypto.js';
 import { createPostgresStores } from './stores/postgres.js';
 
 async function main(): Promise<void> {
-  // Load repo-root .env for local runs (`pnpm dev`, `pnpm dev:local`) without overwriting
+  // Load repo-root .env for local runs (`pnpm dev`) without overwriting
   // explicit shell, proxy, or container environment variables.
   for (const envPath of ['.env', '../../.env']) {
     if (fs.existsSync(envPath)) {

@@ -1,7 +1,6 @@
-import { useLocalSearchParams, router } from 'expo-router';
+import { Redirect, useLocalSearchParams, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { ApiError } from '../../src/api/client';
 import { api } from '../../src/api/endpoints';
 import { Button } from '../../src/components/Button';
 import { Header } from '../../src/components/Header';
@@ -9,25 +8,63 @@ import { Screen } from '../../src/components/Screen';
 import { Text } from '../../src/components/Text';
 import { OtpBoxes } from '../../src/components/OtpBoxes';
 import { useT } from '../../src/i18n';
-import { useSession } from '../../src/store/session';
+import { useSession, type PendingAuth } from '../../src/store/session';
+import { authErrorCode, authErrorText, isAccountExists } from '../../src/utils/authErrors';
 import { toBn, toLatinDigits, pad2 } from '../../src/utils/bangla';
-import { errorMessage } from '../../src/utils/errors';
 import { isOtpComplete } from '../../src/utils/otp';
 
-/** Sign-up step 3: the 5-digit SMS code, a 5-minute countdown, resend after it. */
+/** Checks the code for whatever is waiting: a sign-up, a new-device sign-in or a reset. */
+function verifyPending(p: PendingAuth, otp: string) {
+  switch (p.mode) {
+    case 'signup':
+      return api.auth.verifySignup(
+        { msisdn: p.msisdn, accountType: p.accountType, name: p.name, password: p.password },
+        otp,
+      );
+    case 'login':
+      return api.auth.verifyLogin(p.msisdn, otp);
+    case 'reset':
+      return api.auth.verifyPasswordReset(p.msisdn, otp, p.password);
+  }
+}
+
+/** Asks for a fresh code the same way the first one was asked. */
+async function resendPending(p: PendingAuth): Promise<number> {
+  switch (p.mode) {
+    case 'signup':
+      return (
+        await api.auth.requestSignup({
+          msisdn: p.msisdn,
+          accountType: p.accountType,
+          name: p.name,
+          password: p.password,
+        })
+      ).expiresInSeconds;
+    case 'login': {
+      const r = await api.auth.login(p.msisdn, p.password);
+      return r.otpRequired ? r.expiresInSeconds : 300;
+    }
+    case 'reset':
+      return (await api.auth.requestPasswordReset(p.msisdn)).expiresInSeconds;
+  }
+}
+
+/**
+ * The 5-digit SMS code, a 5-minute countdown, resend after it. Used for sign-up, for the first
+ * sign-in on a new phone and for a password reset; the form waiting for it is in pendingAuth.
+ */
 export default function Otp() {
   const t = useT();
-  const { msisdn, masked, expiresAt } = useLocalSearchParams<{
-    msisdn: string;
+  const { masked, expiresAt } = useLocalSearchParams<{
     masked?: string;
     expiresAt?: string;
   }>();
+  const pending = useSession((s) => s.pendingAuth);
   const [deadline, setDeadline] = useState(Number(expiresAt) || Date.now() + 300000);
   const [left, setLeft] = useState(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
   const [otp, setOtp] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const accountType = useSession((s) => s.pendingAccountType);
   const setSession = useSession((s) => s.setSession);
 
   useEffect(() => {
@@ -38,26 +75,36 @@ export default function Otp() {
     return () => clearInterval(id);
   }, [deadline]);
 
+  if (!pending) return <Redirect href="/" />;
+
   const verify = async () => {
-    if (!msisdn) return;
     setBusy(true);
     setError(null);
     try {
-      const r = await api.auth.verifyOtp(msisdn, toLatinDigits(otp), accountType ?? undefined);
-      await setSession({ token: r.token, refreshToken: r.refreshToken, user: r.user });
+      const r = await verifyPending(pending, toLatinDigits(otp));
+      await setSession({
+        token: r.token,
+        refreshToken: r.refreshToken,
+        user: r.user,
+        ...(r.deviceToken ? { deviceToken: r.deviceToken } : {}),
+      });
       // The first-run permissions and battery steps follow; index.tsx routes there.
       router.replace('/');
     } catch (e) {
-      const code = e instanceof ApiError ? e.code : 'SERVICE_TROUBLE';
+      const code = authErrorCode(e);
       if (code === 'OTP_WRONG') {
         setError(t('auth.otp.wrong'));
         setOtp('');
       } else if (code === 'OTP_EXPIRED') {
         setError(t('auth.otp.expired'));
         setLeft(0);
+      } else if (isAccountExists(code)) {
+        // The number got an account while the code was on its way: sign in instead.
+        setError(authErrorText(e, t));
+        router.replace({ pathname: '/(auth)/sign-in', params: { msisdn: pending.msisdn } });
       } else {
         // Too many tries, the service being down, and so on: say which, in plain Bangla.
-        setError(errorMessage(e, t));
+        setError(authErrorText(e, t));
       }
     } finally {
       setBusy(false);
@@ -65,17 +112,15 @@ export default function Otp() {
   };
 
   const resend = async () => {
-    if (!msisdn) return;
     setBusy(true);
     setError(null);
     try {
-      const r = await api.auth.requestOtp(msisdn);
-      const d = Date.now() + r.expiresInSeconds * 1000;
-      setDeadline(d);
-      setLeft(r.expiresInSeconds);
+      const seconds = await resendPending(pending);
+      setDeadline(Date.now() + seconds * 1000);
+      setLeft(seconds);
       setOtp('');
-    } catch {
-      setError(t('common.noConnection'));
+    } catch (e) {
+      setError(authErrorText(e, t));
     } finally {
       setBusy(false);
     }

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   accountSettings,
   alertsResponse,
+  authSessionResponse,
   appointment,
   appointmentsResponse,
   caasInitiateResponse,
@@ -15,10 +16,10 @@ import {
   genericsResponse,
   insightsResponse,
   journalResponse,
+  loginResponse,
   myPharmacyResponse,
   okResponse,
   otpRequestResponse,
-  otpVerifyResponse,
   pharmaciesResponse,
   profile,
   reportDetail,
@@ -43,23 +44,65 @@ import {
 } from '@uposhom/shared';
 import { request, type UploadFile } from './client';
 
+export interface SignupForm {
+  msisdn: string;
+  accountType: AccountType;
+  name: string;
+  password: string;
+}
+
 /** One typed function per endpoint, all validated with the zod schemas from packages/shared. */
 export const api = {
   auth: {
-    requestOtp: (msisdn: string) =>
+    /** Sign-up step 1: the form. Sends the SMS code unless the number already has an account. */
+    requestSignup: (form: SignupForm) =>
       request({
         method: 'POST',
-        path: '/auth/otp/request',
+        path: '/auth/signup/request',
+        body: form,
+        schema: otpRequestResponse,
+        anon: true,
+      }),
+    /** Sign-up step 2: the same form plus the code. Creates the account and signs in. */
+    verifySignup: (form: SignupForm, otp: string) =>
+      request({
+        method: 'POST',
+        path: '/auth/signup/verify',
+        body: { ...form, otp },
+        schema: authSessionResponse,
+        anon: true,
+      }),
+    /** Password sign-in. A known device gets a session; a new one gets a code (otpRequired). */
+    login: (msisdn: string, password: string, deviceToken?: string) =>
+      request({
+        method: 'POST',
+        path: '/auth/login',
+        body: { msisdn, password, ...(deviceToken ? { deviceToken } : {}) },
+        schema: loginResponse,
+        anon: true,
+      }),
+    verifyLogin: (msisdn: string, otp: string) =>
+      request({
+        method: 'POST',
+        path: '/auth/login/verify',
+        body: { msisdn, otp },
+        schema: authSessionResponse,
+        anon: true,
+      }),
+    requestPasswordReset: (msisdn: string) =>
+      request({
+        method: 'POST',
+        path: '/auth/password/reset/request',
         body: { msisdn },
         schema: otpRequestResponse,
         anon: true,
       }),
-    verifyOtp: (msisdn: string, otp: string, accountType?: AccountType) =>
+    verifyPasswordReset: (msisdn: string, otp: string, password: string) =>
       request({
         method: 'POST',
-        path: '/auth/otp/verify',
-        body: { msisdn, otp, accountType },
-        schema: otpVerifyResponse,
+        path: '/auth/password/reset/verify',
+        body: { msisdn, otp, password },
+        schema: authSessionResponse,
         anon: true,
       }),
     /** The server revokes the session by its refresh token. */

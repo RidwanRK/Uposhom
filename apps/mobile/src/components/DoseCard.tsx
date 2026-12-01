@@ -16,10 +16,10 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import type { Dose } from '@uposhom/shared';
-import { useT } from '../i18n';
+import { useLang, useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH, elevation, radius } from '../theme/spacing';
-import { formAndStrengthBn } from '../utils/drug';
+import { formAndStrengthBn, medicineNames } from '../utils/drug';
 import { formatTimeBn } from '../utils/dates';
 import { Button } from './Button';
 import { Badge } from './Chip';
@@ -40,6 +40,7 @@ const DONE = new Set<Dose['status']>(['TAKEN', 'TAKEN_LATE', 'SKIPPED', 'MISSED'
 
 export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: Props) {
   const t = useT();
+  const lang = useLang();
   const done = DONE.has(dose.status);
   const swipeEnabled = canAct && !done;
 
@@ -107,7 +108,8 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
     opacity: interpolate(tx.value, [0, 12], [0, 1], Extrapolation.CLAMP),
   }));
 
-  const name = dose.medicineBn ?? dose.medicine;
+  const names = medicineNames(dose.medicine, dose.medicineBn);
+  const name = names.primary;
   const mealLabel =
     dose.mealRelation === 'AC'
       ? t('dose.mealAC')
@@ -115,7 +117,10 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
         ? t('dose.mealPC')
         : dose.mealRelation === 'WITH_MEAL'
           ? t('dose.mealWith')
-          : dose.instructions;
+          : // The server's instructions text is Bangla; English shows the plain label instead.
+            lang === 'bn'
+            ? dose.instructions
+            : t('dose.mealNone');
   const badge = formAndStrengthBn(dose.form, dose.strength ?? dose.medicine.replace(/^[^\d]*/, ''));
   const borderColor = overdue
     ? colors.tertiary
@@ -158,7 +163,7 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
             </View>
 
             <Text variant="headlineSmall">{name}</Text>
-            {dose.medicineBn ? <Text variant="bodyMedium">({dose.medicine})</Text> : null}
+            {names.secondary ? <Text variant="bodyMedium">({names.secondary})</Text> : null}
             {badge ? <Text variant="bodyMedium">{badge}</Text> : null}
 
             <View style={styles.chips}>
@@ -170,11 +175,7 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
                 </View>
               ) : null}
               {dose.isCritical ? (
-                <Badge
-                  tone="amber"
-                  icon="alert-circle"
-                  label={`${t('dose.critical')} (Critical)`}
-                />
+                <Badge tone="amber" icon="alert-circle" label={t('dose.criticalBadge')} />
               ) : null}
             </View>
 

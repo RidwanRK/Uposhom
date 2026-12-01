@@ -41,7 +41,8 @@ export default function Voice() {
   const speak = (s: string) => {
     try {
       void Speech.stop();
-      Speech.speak(s, { language: 'bn-BD', rate: 0.9 });
+      // Read in the language the text is written in (server answers can still be Bangla).
+      Speech.speak(s, { language: /[ঀ-৿]/.test(s) ? 'bn-BD' : 'en-US', rate: 0.9 });
     } catch {
       // text-to-speech is best effort; the answer is also shown on screen
     }

@@ -104,7 +104,9 @@ export default function Alerts() {
                   {a.dueAt ? (
                     <Text variant="bodyMedium">
                       {t('alerts.due')}: {formatTimeBn(a.dueAt)}
-                      {a.overdueMinutes != null ? ` · ${durationBn(a.overdueMinutes)} দেরি` : ''}
+                      {a.overdueMinutes != null
+                        ? ` · ${t('alerts.late', { d: durationBn(a.overdueMinutes) })}`
+                        : ''}
                     </Text>
                   ) : null}
                 </View>

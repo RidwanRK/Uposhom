@@ -158,6 +158,106 @@ export function storesContract(label: string, make: () => Promise<StoresUnderTes
         expect((await s.sessions.findByRefreshHash(winner))?.revokedAt).not.toBeNull();
       }));
 
+    it('accounts: one per number, password hash kept apart, lockout counts and clears', () =>
+      withStores(async (s) => {
+        const m = msisdn();
+        const base = {
+          msisdn: m,
+          name: 'রহিম',
+          passwordHash: 'scrypt$15$8$1$salt$hash',
+          subscriberId: uniq('tel:880'),
+          subscriptionStatus: 'REGISTERED',
+        };
+        const a = await s.users.createAccount({ ...base, accountType: 'PHARMACY' });
+        expect(a).toMatchObject({
+          msisdn: m,
+          accountType: 'PHARMACY',
+          name: 'রহিম',
+          hasPassword: true,
+          failedLogins: 0,
+          lockedUntil: null,
+        });
+        expect(JSON.stringify(a)).not.toContain('scrypt');
+        expect(await s.users.passwordHash(a!.id)).toBe(base.passwordHash);
+
+        // The same number again, of either type, creates nothing and changes nothing.
+        expect(await s.users.createAccount({ ...base, accountType: 'PHARMACY' })).toBeNull();
+        expect(
+          await s.users.createAccount({ ...base, accountType: 'INDIVIDUAL', name: 'x' }),
+        ).toBeNull();
+        expect((await s.users.findByMsisdn(m))?.accountType).toBe('PHARMACY');
+
+        // Two sign-ups racing for one number: exactly one wins.
+        const m2 = msisdn();
+        const raced = await Promise.all(
+          ['INDIVIDUAL', 'PHARMACY'].map((accountType) =>
+            s.users.createAccount({
+              ...base,
+              msisdn: m2,
+              subscriberId: uniq('tel:880'),
+              accountType: accountType as 'INDIVIDUAL' | 'PHARMACY',
+            }),
+          ),
+        );
+        expect(raced.filter(Boolean)).toHaveLength(1);
+
+        const rule = { limit: 3, lockMs: 60_000 };
+        expect(await s.users.recordFailedLogin(a!.id, at(0), rule)).toBeNull();
+        expect(await s.users.recordFailedLogin(a!.id, at(1), rule)).toBeNull();
+        expect((await s.users.findById(a!.id))?.failedLogins).toBe(2);
+        await s.users.clearFailedLogins(a!.id);
+        expect((await s.users.findById(a!.id))?.failedLogins).toBe(0);
+        for (let i = 0; i < 2; i++) await s.users.recordFailedLogin(a!.id, at(2), rule);
+        const locked = await s.users.recordFailedLogin(a!.id, at(3), rule);
+        expect(locked?.getTime()).toBe(at(63).getTime());
+        const after = await s.users.findById(a!.id);
+        expect(after?.lockedUntil?.getTime()).toBe(at(63).getTime());
+        expect(after?.failedLogins).toBe(0);
+
+        // A new password clears the lockout. A seeded account has none until it sets one.
+        await s.users.setPassword(a!.id, 'scrypt$15$8$1$salt$new');
+        const reset = await s.users.findById(a!.id);
+        expect(reset).toMatchObject({ lockedUntil: null, failedLogins: 0, hasPassword: true });
+        expect(await s.users.passwordHash(a!.id)).toBe('scrypt$15$8$1$salt$new');
+        const seeded = await user(s);
+        expect(seeded.hasPassword).toBe(false);
+        expect(await s.users.passwordHash(seeded.id)).toBeNull();
+      }));
+
+    it('trusted devices: bound to one user, expire, extend on use, revoked together', () =>
+      withStores(async (s) => {
+        const u = await user(s);
+        const other = await user(s);
+        const h1 = uniq('dev');
+        const h2 = uniq('dev');
+        await s.devices.add({ userId: u.id, tokenHash: h1, expiresAt: at(100) }, at(0));
+        await s.devices.add({ userId: u.id, tokenHash: h2, expiresAt: at(100) }, at(0));
+
+        expect(await s.devices.useIfLive(other.id, h1, at(1), at(500))).toBe(false);
+        expect(await s.devices.useIfLive(u.id, 'unknown', at(1), at(500))).toBe(false);
+        expect(await s.devices.useIfLive(u.id, h1, at(50), at(500))).toBe(true);
+        // Extended to 500, so still live at 200; h2 was not used and has expired.
+        expect(await s.devices.useIfLive(u.id, h1, at(200), at(600))).toBe(true);
+        expect(await s.devices.useIfLive(u.id, h2, at(200), at(600))).toBe(false);
+
+        await s.devices.revokeAllForUser(u.id);
+        expect(await s.devices.useIfLive(u.id, h1, at(201), at(700))).toBe(false);
+      }));
+
+    it('sessions: revokeAllForUser signs out every session of that user only', () =>
+      withStores(async (s) => {
+        const u = await user(s);
+        const other = await user(s);
+        const h = [uniq('r'), uniq('r'), uniq('r')];
+        await s.sessions.create({ userId: u.id, refreshHash: h[0]!, expiresAt: at(1000) });
+        await s.sessions.create({ userId: u.id, refreshHash: h[1]!, expiresAt: at(1000) });
+        await s.sessions.create({ userId: other.id, refreshHash: h[2]!, expiresAt: at(1000) });
+        await s.sessions.revokeAllForUser(u.id, at(5));
+        expect((await s.sessions.findByRefreshHash(h[0]!))?.revokedAt).not.toBeNull();
+        expect((await s.sessions.findByRefreshHash(h[1]!))?.revokedAt).not.toBeNull();
+        expect((await s.sessions.findByRefreshHash(h[2]!))?.revokedAt).toBeNull();
+      }));
+
     it('dedupe: a key is first seen exactly once, even under concurrency', () =>
       withStores(async (s) => {
         const key = uniq('k');

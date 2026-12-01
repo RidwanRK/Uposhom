@@ -148,7 +148,7 @@ describe('SMS Q&A caps', () => {
 });
 
 describe('admins from ADMIN_MSISDNS', () => {
-  it('a listed number gets the admin flag at OTP sign-in and can read the traces', async () => {
+  it('a listed number gets the admin flag at sign-up and can read the traces', async () => {
     const h = await domainHarness({
       applink: {
         requestOtp: async () => ok({ referenceNo: 'ref-1' }),
@@ -156,15 +156,17 @@ describe('admins from ADMIN_MSISDNS', () => {
       },
       config: { ADMIN_MSISDNS: ['8801959979376'] },
     });
-    await h.app.inject({
-      method: 'POST',
-      url: '/api/v1/auth/otp/request',
-      payload: { msisdn: '01959979376' },
-    });
+    const form = {
+      msisdn: '01959979376',
+      accountType: 'INDIVIDUAL',
+      name: 'Test',
+      password: 'test-password-1',
+    };
+    await h.app.inject({ method: 'POST', url: '/api/v1/auth/signup/request', payload: form });
     const ver = await h.app.inject({
       method: 'POST',
-      url: '/api/v1/auth/otp/verify',
-      payload: { msisdn: '01959979376', otp: '12345' },
+      url: '/api/v1/auth/signup/verify',
+      payload: { ...form, otp: '12345' },
     });
     expect(ver.json().user.isAdmin).toBe(true);
     const traces = await h.app.inject({
@@ -186,15 +188,16 @@ describe('admins from ADMIN_MSISDNS', () => {
     });
     const user = await h.addUser(SUB);
     await h.stores.users.setAdmin(user.id, true);
+    // An account from before passwords sets its first one through the reset flow.
     await h.app.inject({
       method: 'POST',
-      url: '/api/v1/auth/otp/request',
+      url: '/api/v1/auth/password/reset/request',
       payload: { msisdn: '01959979376' },
     });
     const ver = await h.app.inject({
       method: 'POST',
-      url: '/api/v1/auth/otp/verify',
-      payload: { msisdn: '01959979376', otp: '12345' },
+      url: '/api/v1/auth/password/reset/verify',
+      payload: { msisdn: '01959979376', otp: '12345', password: 'test-password-1' },
     });
     expect(ver.json().user.isAdmin).toBeUndefined();
     expect((await h.stores.users.findById(user.id))?.isAdmin).toBe(false);

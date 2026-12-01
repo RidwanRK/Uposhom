@@ -20,6 +20,7 @@ import {
 import { getNotifee } from '../src/notifications/notifee';
 import { registerPushToken } from '../src/notifications/push';
 import { useSession } from '../src/store/session';
+import { settingsHydrated, useSettings } from '../src/store/settings';
 import { colors } from '../src/theme/colors';
 import { fontFiles } from '../src/theme/fontFiles';
 
@@ -35,17 +36,28 @@ export default function RootLayout() {
   const hydrate = useSession((s) => s.hydrate);
   const token = useSession((s) => s.accessToken);
   const [ready, setReady] = useState(false);
+  // The stored language must be applied before the first screen renders (no Bangla flash for
+  // someone who chose English).
+  const [settingsReady, setSettingsReady] = useState(settingsHydrated);
 
   useEffect(() => {
     void hydrate();
   }, [hydrate]);
 
   useEffect(() => {
-    if ((fontsLoaded || fontError) && hydrated) {
+    if (settingsHydrated()) {
+      setSettingsReady(true);
+      return;
+    }
+    return useSettings.persist.onFinishHydration(() => setSettingsReady(true));
+  }, []);
+
+  useEffect(() => {
+    if ((fontsLoaded || fontError) && hydrated && settingsReady) {
       setReady(true);
       void SplashScreen.hideAsync().catch(() => undefined);
     }
-  }, [fontsLoaded, fontError, hydrated]);
+  }, [fontsLoaded, fontError, hydrated, settingsReady]);
 
   // Foreground notification presses (Taken / Snooze / Skip, or tapping the reminder).
   useEffect(() => {
@@ -118,13 +130,17 @@ export default function RootLayout() {
   );
 }
 
-/** Signed-out users are always sent to sign-up, whatever screen they were on. */
+/**
+ * Signed-out users are always sent to sign-in (a phone that has signed in before) or to the
+ * start (choose family or pharmacy), whatever screen they were on.
+ */
 function useAuthGate(ready: boolean) {
   const token = useSession((s) => s.accessToken);
+  const saved = useSession((s) => s.savedAccount);
   const segments = useSegments();
   useEffect(() => {
     if (!ready) return;
     const inAuth = segments[0] === '(auth)';
-    if (!token && !inAuth) router.replace('/(auth)/account-type');
-  }, [ready, token, segments]);
+    if (!token && !inAuth) router.replace(saved ? '/(auth)/sign-in' : '/(auth)/account-type');
+  }, [ready, token, saved, segments]);
 }

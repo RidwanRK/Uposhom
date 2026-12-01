@@ -1,3 +1,4 @@
+import { getLang } from '../i18n/lang';
 import { toBn, toLatinDigits } from './bangla';
 
 /**
@@ -26,9 +27,10 @@ export function normalizePattern(input: string): PatternResult {
   return { valid: true, canonical: parts.join('+'), slots: parts.length };
 }
 
-/** '1+0+1' to '১+০+১' for display. */
+/** '1+0+1' to '১+০+১' for display (unchanged in English). */
 export function displayPattern(canonical: string): string {
-  return canonical === 'SOS' ? 'প্রয়োজনে (SOS)' : toBn(canonical);
+  if (canonical === 'SOS') return getLang() === 'en' ? 'As needed (SOS)' : 'প্রয়োজনে (SOS)';
+  return toBn(canonical);
 }
 
 /** Quick-pick chips (design.md 6.3). */
@@ -44,8 +46,12 @@ export const PATTERN_CHIPS = [
 
 export const DURATION_STEPS = [3, 5, 7, 10, 14, 21, 30] as const;
 
-/** '৭ দিন', '১৪ দিন', '১ মাস' */
+/** '৭ দিন', '১৪ দিন', '১ মাস' / '7 days', '1 month' */
 export function durationLabelBn(days: number): string {
-  if (days > 0 && days % 30 === 0) return `${toBn(days / 30)} মাস`;
-  return `${toBn(days)} দিন`;
+  const en = getLang() === 'en';
+  if (days > 0 && days % 30 === 0) {
+    const m = days / 30;
+    return en ? `${m} ${m === 1 ? 'month' : 'months'}` : `${toBn(m)} মাস`;
+  }
+  return en ? `${days} ${days === 1 ? 'day' : 'days'}` : `${toBn(days)} দিন`;
 }

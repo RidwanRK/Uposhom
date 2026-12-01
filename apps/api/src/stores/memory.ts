@@ -29,10 +29,31 @@ export function createMemoryStores(): Stores {
   }[] = [];
   const usage = new Map<string, number>();
   const sessions = new Map<string, SessionRecord>();
+  const passwords = new Map<string, string>(); // userId -> scrypt hash
+  const devices = new Map<string, { userId: string; expiresAt: Date }>(); // tokenHash -> device
   const seen = new Map<string, number>();
   const hits = new Map<string, number[]>();
   const smsLog = new Map<string, SmsLogRecord>();
   const suppressed = new Map<string, SuppressionReason>();
+
+  const newUser = (input: {
+    msisdn: string;
+    accountType: UserRecord['accountType'];
+    subscriberId: string | null;
+    subscriptionStatus: string | null;
+  }): UserRecord => ({
+    id: `usr_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
+    msisdn: input.msisdn,
+    accountType: input.accountType,
+    isAdmin: false,
+    subscriberId: input.subscriberId,
+    applinkSubscriptionStatus: input.subscriptionStatus,
+    name: null,
+    hasPassword: false,
+    failedLogins: 0,
+    lockedUntil: null,
+    createdAt: new Date(),
+  });
 
   return {
     users: {
@@ -72,10 +93,45 @@ export function createMemoryStores(): Stores {
           if (entitlements[i]?.userId === userId) entitlements.splice(i, 1);
         }
         for (const k of [...usage.keys()]) if (k.startsWith(`${userId}|`)) usage.delete(k);
+        for (const [h, d] of devices) if (d.userId === userId) devices.delete(h);
+        passwords.delete(userId);
         users.delete(userId);
       },
       async findBySubscriberId(subscriberId) {
         return [...users.values()].find((u) => u.subscriberId === subscriberId) ?? null;
+      },
+      async createAccount(input) {
+        if ([...users.values()].some((u) => u.msisdn === input.msisdn)) return null;
+        const user = newUser(input);
+        user.name = input.name;
+        user.hasPassword = true;
+        users.set(user.id, user);
+        passwords.set(user.id, input.passwordHash);
+        return user;
+      },
+      async passwordHash(userId) {
+        return passwords.get(userId) ?? null;
+      },
+      async setPassword(userId, passwordHash) {
+        const user = users.get(userId);
+        if (!user) return;
+        passwords.set(userId, passwordHash);
+        user.hasPassword = true;
+        user.failedLogins = 0;
+        user.lockedUntil = null;
+      },
+      async recordFailedLogin(userId, now, rule) {
+        const user = users.get(userId);
+        if (!user) return null;
+        user.failedLogins += 1;
+        if (user.failedLogins < rule.limit) return null;
+        user.failedLogins = 0;
+        user.lockedUntil = new Date(now.getTime() + rule.lockMs);
+        return user.lockedUntil;
+      },
+      async clearFailedLogins(userId) {
+        const user = users.get(userId);
+        if (user) user.failedLogins = 0;
       },
       async upsertVerified(input) {
         const existing = [...users.values()].find((u) => u.msisdn === input.msisdn);
@@ -85,15 +141,7 @@ export function createMemoryStores(): Stores {
             input.subscriptionStatus ?? existing.applinkSubscriptionStatus;
           return existing;
         }
-        const user: UserRecord = {
-          id: `usr_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
-          msisdn: input.msisdn,
-          accountType: input.accountType,
-          isAdmin: false,
-          subscriberId: input.subscriberId,
-          applinkSubscriptionStatus: input.subscriptionStatus,
-          createdAt: new Date(),
-        };
+        const user = newUser(input);
         users.set(user.id, user);
         return user;
       },
@@ -183,6 +231,26 @@ export function createMemoryStores(): Stores {
       async revoke(id, now) {
         const s = sessions.get(id);
         if (s) s.revokedAt = now;
+      },
+      async revokeAllForUser(userId, now) {
+        for (const s of sessions.values()) {
+          if (s.userId === userId && s.revokedAt === null) s.revokedAt = now;
+        }
+      },
+    },
+
+    devices: {
+      async add(input) {
+        devices.set(input.tokenHash, { userId: input.userId, expiresAt: input.expiresAt });
+      },
+      async useIfLive(userId, tokenHash, now, extendTo) {
+        const d = devices.get(tokenHash);
+        if (!d || d.userId !== userId || d.expiresAt <= now) return false;
+        d.expiresAt = extendTo;
+        return true;
+      },
+      async revokeAllForUser(userId) {
+        for (const [h, d] of devices) if (d.userId === userId) devices.delete(h);
       },
     },
 

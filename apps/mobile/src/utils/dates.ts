@@ -1,3 +1,4 @@
+import { getLang } from '../i18n/lang';
 import { bucketOfHour, formatClockBn, pad2, toBn, type Bucket } from './bangla';
 
 /** Bangladesh has no daylight saving: Asia/Dhaka is always UTC+6. */
@@ -26,6 +27,25 @@ export const BN_MONTHS = [
   'নভেম্বর',
   'ডিসেম্বর',
 ];
+const EN_WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const EN_MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/** Weekday and month names in the app language. */
+const weekdays = () => (getLang() === 'en' ? EN_WEEKDAYS : BN_WEEKDAYS);
+const months = () => (getLang() === 'en' ? EN_MONTHS : BN_MONTHS);
 
 export interface DhakaParts {
   year: number;
@@ -56,19 +76,19 @@ export function dhakaDateKey(input: Date | string | number): string {
   return `${p.year}-${pad2(p.month)}-${pad2(p.day)}`;
 }
 
-/** 'শনিবার, ২১ নভেম্বর ২০২৬' */
+/** 'শনিবার, ২১ নভেম্বর ২০২৬' / 'Saturday, 21 November 2026' */
 export function formatDateBn(input: Date | string | number): string {
   const p = dhakaParts(input);
-  return `${BN_WEEKDAYS[p.weekday]}, ${toBn(p.day)} ${BN_MONTHS[p.month - 1]} ${toBn(p.year)}`;
+  return `${weekdays()[p.weekday]}, ${toBn(p.day)} ${months()[p.month - 1]} ${toBn(p.year)}`;
 }
 
-/** '২১ নভেম্বর ২০২৬' */
+/** '২১ নভেম্বর ২০২৬' / '21 November 2026' */
 export function formatShortDateBn(input: Date | string | number): string {
   const p = dhakaParts(input);
-  return `${toBn(p.day)} ${BN_MONTHS[p.month - 1]} ${toBn(p.year)}`;
+  return `${toBn(p.day)} ${months()[p.month - 1]} ${toBn(p.year)}`;
 }
 
-/** 'সকাল ০৮:৩০' for an ISO instant. */
+/** 'সকাল ০৮:৩০' / '8:30 AM' for an ISO instant. */
 export function formatTimeBn(input: Date | string | number): string {
   const p = dhakaParts(input);
   return formatClockBn(p.hour, p.minute);
@@ -78,13 +98,13 @@ export function bucketOfInstant(input: Date | string | number): Bucket {
   return bucketOfHour(dhakaParts(input).hour);
 }
 
-/** '2026-11' to 'নভেম্বর ২০২৬' */
+/** '2026-11' to 'নভেম্বর ২০২৬' / 'November 2026' */
 export function formatMonthKeyBn(key: string): string {
   const [y = '0', m = '1'] = key.split('-');
-  return `${BN_MONTHS[Number(m) - 1] ?? ''} ${toBn(y)}`;
+  return `${months()[Number(m) - 1] ?? ''} ${toBn(y)}`;
 }
 
-/** 'আপডেট: ২ ঘণ্টা আগে' style relative time. */
+/** '২ ঘণ্টা আগে' / '2 hours ago' style relative time. */
 export function relativeAgoBn(
   input: Date | string | number,
   now: Date | number = Date.now(),
@@ -93,17 +113,24 @@ export function relativeAgoBn(
     0,
     Math.round((new Date(now).getTime() - new Date(input).getTime()) / 60000),
   );
-  if (diffMin < 1) return 'এইমাত্র';
-  if (diffMin < 60) return `${toBn(diffMin)} মিনিট আগে`;
+  const en = getLang() === 'en';
+  if (diffMin < 1) return en ? 'just now' : 'এইমাত্র';
+  if (diffMin < 60) return en ? `${diffMin} min ago` : `${toBn(diffMin)} মিনিট আগে`;
   const hours = Math.floor(diffMin / 60);
-  if (hours < 24) return `${toBn(hours)} ঘণ্টা আগে`;
-  return `${toBn(Math.floor(hours / 24))} দিন আগে`;
+  if (hours < 24) return en ? `${hours} ${plural(hours, 'hour')} ago` : `${toBn(hours)} ঘণ্টা আগে`;
+  const days = Math.floor(hours / 24);
+  return en ? `${days} ${plural(days, 'day')} ago` : `${toBn(days)} দিন আগে`;
 }
 
-/** 'xx মিনিট' / 'x ঘণ্টা y মিনিট' for an overdue duration. */
+const plural = (n: number, word: string) => (n === 1 ? word : `${word}s`);
+
+/** 'xx মিনিট' / 'x ঘণ্টা y মিনিট' (English: '45 min', '2 h 10 min') for an overdue duration. */
 export function durationBn(minutes: number): string {
-  if (minutes < 60) return `${toBn(minutes)} মিনিট`;
+  const en = getLang() === 'en';
+  const min = (n: number) => (en ? `${n} min` : `${toBn(n)} মিনিট`);
+  const hr = (n: number) => (en ? `${n} h` : `${toBn(n)} ঘণ্টা`);
+  if (minutes < 60) return min(minutes);
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  return m === 0 ? `${toBn(h)} ঘণ্টা` : `${toBn(h)} ঘণ্টা ${toBn(m)} মিনিট`;
+  return m === 0 ? hr(h) : `${hr(h)} ${min(m)}`;
 }

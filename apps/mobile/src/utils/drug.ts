@@ -1,3 +1,4 @@
+import { getLang } from '../i18n/lang';
 import { toBn } from './bangla';
 
 const FORM_BN: Record<string, string> = {
@@ -13,15 +14,17 @@ const FORM_BN: Record<string, string> = {
   sachet: 'স্যাশে',
 };
 
-/** 'Tablet' to 'ট্যাবলেট'. Unknown forms pass through. */
+/** 'Tablet' to 'ট্যাবলেট' in Bangla; unchanged in English. Unknown forms pass through. */
 export function formStrengthFormBn(form: string | undefined): string {
   if (!form) return '';
+  if (getLang() === 'en') return form;
   return FORM_BN[form.toLowerCase().trim()] ?? form;
 }
 
-/** '500mg+65mg' to '৫০০+৬৫ মি.গ্রা.', '20mg' to '২০ মি.গ্রা.', '5ml' to '৫ মি.লি.' */
+/** '500mg+65mg' to '৫০০+৬৫ মি.গ্রা.' in Bangla; unchanged ('500mg+65mg') in English. */
 export function strengthBn(strength: string | undefined): string {
   if (!strength) return '';
+  if (getLang() === 'en') return strength;
   const units = [...new Set(strength.toLowerCase().match(/mg|mcg|ml|g|iu/g) ?? [])];
   const numbers = strength.replace(/(mg|mcg|ml|iu|g)/gi, '').replace(/\s+/g, '');
   const unit =
@@ -36,9 +39,25 @@ export function strengthBn(strength: string | undefined): string {
   return `${toBn(numbers)}${unit ? ` ${unit}` : ''}`;
 }
 
-/** 'ট্যাবলেট • ৫০০+৬৫ মি.গ্রা.' (design.md 6.1 form and strength badge). */
+/** 'ট্যাবলেট • ৫০০+৬৫ মি.গ্রা.' / 'Tablet • 500mg+65mg' (design.md 6.1 form and strength badge). */
 export function formAndStrengthBn(form: string | undefined, strength: string | undefined): string {
   return [formStrengthFormBn(form), strengthBn(strength)].filter(Boolean).join(' • ');
+}
+
+export interface MedicineNames {
+  /** The name to show large. */
+  primary: string;
+  /** Shown smaller under it, when there is one. */
+  secondary?: string;
+}
+
+/**
+ * How a medicine's name is shown. Bangla: the Bangla name, with the English name (as printed on the
+ * strip) underneath. English: the English name only.
+ */
+export function medicineNames(nameEn: string, nameBn?: string | null): MedicineNames {
+  if (getLang() === 'en' || !nameBn || nameBn === nameEn) return { primary: nameEn };
+  return { primary: nameBn, secondary: nameEn };
 }
 
 /** Savings between two indicative prices, rounded; null if not cheaper. Never claims bioequivalence. */

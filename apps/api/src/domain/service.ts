@@ -85,7 +85,9 @@ export interface DomainServiceDeps {
   /** From A's user store: the user whose number has this opaque subscriber id. */
   findUserIdBySubscriber: (subscriberId: string) => Promise<string | null>;
   /** From A's user store. `msisdn` is normalised, 8801XXXXXXXXX. */
-  findUser: (userId: string) => Promise<{ id: string; msisdn: string; isAdmin: boolean } | null>;
+  findUser: (
+    userId: string,
+  ) => Promise<{ id: string; msisdn: string; isAdmin: boolean; name?: string | null } | null>;
   findUserIdByMsisdn: (msisdn: string) => Promise<string | null>;
   /** A's keyed lookup hash of a normalised number (security/phone-crypto.ts). */
   phoneKey: (msisdn: string) => string;
@@ -252,11 +254,13 @@ export function createDomainService(deps: DomainServiceDeps) {
     if (found) return found;
     const now = deps.now();
     const circle = { id: newId('cir'), ownerUserId: userId, createdAt: now };
+    // The name typed at sign-up; accounts from before names were asked keep "আমি" (me).
+    const ownName = (await deps.findUser(userId))?.name?.trim();
     const self: ProfileRecord = {
       id: newId('prf'),
       circleId: circle.id,
       userId,
-      name: 'আমি',
+      name: ownName || 'আমি',
       relationship: 'SELF',
       age: null,
       allergies: null,

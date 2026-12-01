@@ -1,6 +1,7 @@
 import { ABS } from '../theme/spacing';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
+import { useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { formatPercentBn, toBn } from '../utils/bangla';
 import { Text } from './Text';
@@ -12,8 +13,10 @@ interface Props {
   label?: string;
 }
 
-/** Circular adherence progress (design.md 6.1): '৮৫% সম্পন্ন'. */
-export function AdherenceRing({ percent, size = 76, label = 'সম্পন্ন' }: Props) {
+/** Circular adherence progress (design.md 6.1): '৮৫% সম্পন্ন' / '85% Done'. */
+export function AdherenceRing({ percent, size = 76, label: labelProp }: Props) {
+  const t = useT();
+  const label = labelProp ?? t('home.adherence');
   const stroke = 9;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
@@ -23,7 +26,9 @@ export function AdherenceRing({ percent, size = 76, label = 'সম্পন্�
       style={{ width: size, height: size }}
       accessible
       accessibilityLabel={
-        percent == null ? 'এখনো কোনো ডোজ বাকি পড়েনি' : `${toBn(Math.round(p))} শতাংশ ${label}`
+        percent == null
+          ? t('a11y.adherenceNone')
+          : t('a11y.adherencePercent', { n: toBn(Math.round(p)), label })
       }
     >
       <Svg width={size} height={size}>

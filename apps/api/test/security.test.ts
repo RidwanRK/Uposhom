@@ -177,6 +177,7 @@ describe('PII and secrets never reach the logs', () => {
     const CORR = 'CORR-SECRET-5520';
     const PASSWORD = 'APPLINK-PASSWORD-SECRET-9911';
     const MESSAGE = 'my private symptom text 7741';
+    const USER_PASSWORD = 'USER-PASSWORD-SECRET-4410';
 
     const applink = fakeApplink({
       requestOtp: async () => ok({ referenceNo: REF }),
@@ -195,18 +196,30 @@ describe('PII and secrets never reach the logs', () => {
     const json = (res: { json: () => unknown }) => res.json() as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
     // Sign-up, step-up, subscribe, pay, and the callbacks that follow.
+    const SIGNUP_FORM = {
+      msisdn: MSISDN_LOCAL,
+      accountType: 'INDIVIDUAL',
+      name: 'Test',
+      password: USER_PASSWORD,
+    };
     await h.app.inject({
       method: 'POST',
-      url: '/api/v1/auth/otp/request',
-      payload: { msisdn: MSISDN_LOCAL },
+      url: '/api/v1/auth/signup/request',
+      payload: SIGNUP_FORM,
     });
     const verified = json(
       await h.app.inject({
         method: 'POST',
-        url: '/api/v1/auth/otp/verify',
-        payload: { msisdn: MSISDN_LOCAL, otp: OTP },
+        url: '/api/v1/auth/signup/verify',
+        payload: { ...SIGNUP_FORM, otp: OTP },
       }),
     );
+    // A sign-in on a new device, so the login path is in the logs too.
+    await h.app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { msisdn: MSISDN_LOCAL, password: USER_PASSWORD },
+    });
     const bearer = { authorization: `Bearer ${verified['token']}` };
     await h.app.inject({
       method: 'POST',
@@ -307,6 +320,7 @@ describe('PII and secrets never reach the logs', () => {
       'international number': MSISDN_INTL,
       'subscriber id': SUBSCRIBER,
       'otp code': OTP,
+      'user password': USER_PASSWORD,
       referenceNo: REF,
       requestCorrelator: CORR,
       'applink password': PASSWORD,

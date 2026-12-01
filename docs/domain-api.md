@@ -1,7 +1,7 @@
 # Domain API (workstream B)
 
 What the app can call for circles, prescriptions, doses, reminders and caregivers. Shapes are the
-zod schemas in `packages/shared`; run it locally with `pnpm dev:local` (see `local-backend.md`).
+zod schemas in `packages/shared`.
 All paths are under `/api/v1` and need a signed-in user.
 
 ## Circle and profiles
