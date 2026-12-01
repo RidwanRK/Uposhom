@@ -21,20 +21,40 @@ export const MAX_VERIFY_ATTEMPTS = 5;
 export const OTP_DIGITS = 5;
 const OTP_FORMAT = new RegExp(`^\\d{${OTP_DIGITS}}$`);
 
-/** OTP requests are paid SMS: without these limits the endpoint is an SMS-bombing tool. */
-export const LIMITS = {
-  perNumber: { limit: 3, windowMs: 10 * 60 * 1000 },
-  perNumberDaily: { limit: 10, windowMs: 24 * 60 * 60 * 1000 },
-  perIp: { limit: 10, windowMs: 10 * 60 * 1000 },
-} as const;
+/**
+ * How many codes and sign-ins are allowed before the server answers RATE_LIMITED. OTP requests
+ * are paid SMS, so some cap keeps the endpoint from being an SMS-bombing tool; the defaults are
+ * loose enough for a team testing on one Wi-Fi. Each count can be changed from the server's .env
+ * (OTP_LIMIT_*, LOGIN_LIMIT_PER_IP), and AUTH_RATE_LIMITS=off turns them all off.
+ */
+export interface AuthRateLimits {
+  /** Codes per number in 10 minutes. */
+  otpPerNumber: number;
+  /** Codes per number in 24 hours. */
+  otpPerNumberDaily: number;
+  /** Codes per IP address in 10 minutes (everyone on one Wi-Fi shares an address). */
+  otpPerIp: number;
+  /** Sign-in attempts per IP address in 15 minutes. */
+  loginPerIp: number;
+}
+
+export const DEFAULT_AUTH_RATE_LIMITS: AuthRateLimits = {
+  otpPerNumber: 10,
+  otpPerNumberDaily: 50,
+  otpPerIp: 60,
+  loginPerIp: 200,
+};
+
+const OTP_WINDOW_MS = 10 * 60 * 1000;
+const OTP_DAILY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const LOGIN_IP_WINDOW_MS = 15 * 60 * 1000;
 
 /** A device proven with a code skips the code at sign-in for this long (renewed on each use). */
 export const TRUSTED_DEVICE_TTL_MS = 180 * 24 * 60 * 60 * 1000;
 
-/** Wrong passwords lock the account; the IP limit slows guessing across many numbers. */
+/** Wrong passwords lock the account. Not affected by AUTH_RATE_LIMITS: it protects the account. */
 export const LOGIN_LIMITS = {
   lock: { limit: 5, lockMs: 15 * 60 * 1000 },
-  perIp: { limit: 30, windowMs: 15 * 60 * 1000 },
 } as const;
 
 export function hashDeviceToken(token: string): string {
@@ -79,6 +99,8 @@ export interface OtpServiceDeps {
    * leaves the flag as it is in the database.
    */
   adminMsisdns?: ReadonlySet<string>;
+  /** Overrides for DEFAULT_AUTH_RATE_LIMITS, or false to switch the code and sign-in caps off. */
+  rateLimits?: Partial<AuthRateLimits> | false;
 }
 
 export interface VerifiedSession {
@@ -98,6 +120,8 @@ export function maskMsisdn(msisdn: string): string {
 
 export function createOtpService(deps: OtpServiceDeps) {
   const now = deps.now ?? (() => new Date());
+  const limits =
+    deps.rateLimits === false ? null : { ...DEFAULT_AUTH_RATE_LIMITS, ...deps.rateLimits };
 
   /** Rate limits, consent (sign-up only), Applink request, and the stored OTP session. */
   async function sendOtp(
@@ -109,14 +133,16 @@ export function createOtpService(deps: OtpServiceDeps) {
     if (!deps.applink) throw new AuthError('SERVICE_TROUBLE', 503);
 
     const t = now();
-    const checks = [
-      [`otp:num:${msisdn}`, LIMITS.perNumber],
-      [`otp:day:${msisdn}`, LIMITS.perNumberDaily],
-      [`otp:ip:${ip}`, LIMITS.perIp],
-    ] as const;
-    for (const [key, rule] of checks) {
-      const res = await deps.stores.rateLimit.hit(key, rule.limit, rule.windowMs, t);
-      if (!res.allowed) throw new AuthError('RATE_LIMITED', 429, res.retryAfterSeconds);
+    if (limits) {
+      const checks = [
+        [`otp:num:${msisdn}`, limits.otpPerNumber, OTP_WINDOW_MS],
+        [`otp:day:${msisdn}`, limits.otpPerNumberDaily, OTP_DAILY_WINDOW_MS],
+        [`otp:ip:${ip}`, limits.otpPerIp, OTP_WINDOW_MS],
+      ] as const;
+      for (const [key, limit, windowMs] of checks) {
+        const res = await deps.stores.rateLimit.hit(key, limit, windowMs, t);
+        if (!res.allowed) throw new AuthError('RATE_LIMITED', 429, res.retryAfterSeconds);
+      }
     }
 
     // The consent row is written before the request: verify activates an Applink subscription,
@@ -314,13 +340,15 @@ export function createOtpService(deps: OtpServiceDeps) {
     | { otpRequired: true; maskedPhone: string; expiresInSeconds: number }
   > {
     const t = now();
-    const ipHit = await deps.stores.rateLimit.hit(
-      `login:ip:${input.ip}`,
-      LOGIN_LIMITS.perIp.limit,
-      LOGIN_LIMITS.perIp.windowMs,
-      t,
-    );
-    if (!ipHit.allowed) throw new AuthError('RATE_LIMITED', 429, ipHit.retryAfterSeconds);
+    if (limits) {
+      const ipHit = await deps.stores.rateLimit.hit(
+        `login:ip:${input.ip}`,
+        limits.loginPerIp,
+        LOGIN_IP_WINDOW_MS,
+        t,
+      );
+      if (!ipHit.allowed) throw new AuthError('RATE_LIMITED', 429, ipHit.retryAfterSeconds);
+    }
 
     const msisdn = normalizeBdMsisdn(input.msisdn);
     const found = msisdn ? await deps.stores.users.findByMsisdn(msisdn) : null;

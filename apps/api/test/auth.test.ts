@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTokenService } from '../src/auth/tokens.js';
-import { buildApp } from '../src/app.js';
+import { buildApp, type AppConfig } from '../src/app.js';
+import { DEFAULT_AUTH_RATE_LIMITS } from '../src/auth/otp-service.js';
 import { createMemoryStores } from '../src/stores/memory.js';
 import { startMockApplink, type MockApplink } from './helpers.js';
 
@@ -21,10 +22,11 @@ function app(
     applink?: ReturnType<MockApplink['client']> | undefined;
     now?: () => Date;
     stores?: ReturnType<typeof createMemoryStores>;
+    config?: Partial<AppConfig>;
   } = {},
 ) {
   return buildApp(
-    { NODE_ENV: 'test', JWT_SECRET: SECRET },
+    { NODE_ENV: 'test', JWT_SECRET: SECRET, ...opts.config },
     {
       stores: opts.stores ?? createMemoryStores(),
       applink: 'applink' in opts ? opts.applink : mock.client(),
@@ -158,7 +160,7 @@ describe('Sign-up: name, phone, password, then the SMS code', () => {
 
   it('rate-limits OTP requests per number', async () => {
     const a = app();
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < DEFAULT_AUTH_RATE_LIMITS.otpPerNumber; i++) {
       expect((await post(a, '/api/v1/auth/signup/request', FORM, `10.0.1.${i}`)).statusCode).toBe(
         200,
       );
@@ -171,7 +173,7 @@ describe('Sign-up: name, phone, password, then the SMS code', () => {
   });
 
   it('rate-limits OTP requests per IP', async () => {
-    const a = app();
+    const a = app({ config: { OTP_LIMIT_PER_IP: 10 } });
     let last = 200;
     for (let i = 0; i < 11; i++) {
       last = (
@@ -184,6 +186,26 @@ describe('Sign-up: name, phone, password, then the SMS code', () => {
       ).statusCode;
     }
     expect(last).toBe(429);
+    await a.close();
+  });
+
+  it('takes the per-number cap from OTP_LIMIT_PER_NUMBER', async () => {
+    const a = app({ config: { OTP_LIMIT_PER_NUMBER: 2 } });
+    for (let i = 0; i < 2; i++) {
+      expect((await post(a, '/api/v1/auth/signup/request', FORM, `10.0.2.${i}`)).statusCode).toBe(
+        200,
+      );
+    }
+    expect((await post(a, '/api/v1/auth/signup/request', FORM, '10.0.2.99')).statusCode).toBe(429);
+    await a.close();
+  });
+
+  it('sends codes without a cap when AUTH_RATE_LIMITS=off', async () => {
+    const a = app({ config: { AUTH_RATE_LIMITS: 'off' } });
+    for (let i = 0; i < DEFAULT_AUTH_RATE_LIMITS.otpPerNumber + 5; i++) {
+      const res = await post(a, '/api/v1/auth/signup/request', FORM, '10.0.3.1');
+      expect(res.statusCode, res.body).toBe(200);
+    }
     await a.close();
   });
 

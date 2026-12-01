@@ -39,6 +39,11 @@ export type AppConfig = Pick<Config, 'NODE_ENV'> &
       | 'SUPPORT_PHONE'
       | 'JWT_SECRET'
       | 'ADMIN_MSISDNS'
+      | 'AUTH_RATE_LIMITS'
+      | 'OTP_LIMIT_PER_NUMBER'
+      | 'OTP_LIMIT_PER_NUMBER_DAILY'
+      | 'OTP_LIMIT_PER_IP'
+      | 'LOGIN_LIMIT_PER_IP'
       | 'APPLINK_OTP_REQUEST_URL'
       | 'APPLINK_OTP_VERIFY_URL'
       | 'APPLINK_SMS_SEND_URL'
@@ -178,6 +183,17 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}): FastifyInstance
     log: { warn: (obj, msg) => app.log.warn(obj, msg) },
     ...(config.ADMIN_MSISDNS ? { adminMsisdns: new Set(config.ADMIN_MSISDNS) } : {}),
     ...(deps.now ? { now: deps.now } : {}),
+    rateLimits:
+      config.AUTH_RATE_LIMITS === 'off'
+        ? false
+        : {
+            ...(config.OTP_LIMIT_PER_NUMBER ? { otpPerNumber: config.OTP_LIMIT_PER_NUMBER } : {}),
+            ...(config.OTP_LIMIT_PER_NUMBER_DAILY
+              ? { otpPerNumberDaily: config.OTP_LIMIT_PER_NUMBER_DAILY }
+              : {}),
+            ...(config.OTP_LIMIT_PER_IP ? { otpPerIp: config.OTP_LIMIT_PER_IP } : {}),
+            ...(config.LOGIN_LIMIT_PER_IP ? { loginPerIp: config.LOGIN_LIMIT_PER_IP } : {}),
+          },
   });
   domainHooks.attach(app, {
     stores,

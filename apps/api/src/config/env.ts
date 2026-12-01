@@ -30,6 +30,11 @@ const optionalCount = z.preprocess(
   z.coerce.number().int().min(0).optional(),
 );
 
+const optionalPositiveCount = z.preprocess(
+  (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+  z.coerce.number().int().min(1).optional(),
+);
+
 const optionalString = z.preprocess(
   (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
   z.string().min(1).optional(),
@@ -102,6 +107,18 @@ const envSchema = z
         })
         .optional(),
     ),
+
+    // Caps on sign-in codes and sign-in attempts (RATE_LIMITED, "too many attempts"). Each count
+    // overrides a default in src/auth/otp-service.ts; `off` switches them all off, for testing.
+    // Codes are paid SMS, so keep them on once real users arrive. The 5-wrong-password lock stays.
+    AUTH_RATE_LIMITS: z.preprocess(
+      (v) => (typeof v === 'string' ? v.trim().toLowerCase() || undefined : v),
+      z.enum(['on', 'off']).default('on'),
+    ),
+    OTP_LIMIT_PER_NUMBER: optionalPositiveCount, // codes per number, 10 minutes
+    OTP_LIMIT_PER_NUMBER_DAILY: optionalPositiveCount, // codes per number, 24 hours
+    OTP_LIMIT_PER_IP: optionalPositiveCount, // codes per IP address, 10 minutes
+    LOGIN_LIMIT_PER_IP: optionalPositiveCount, // sign-in attempts per IP address, 15 minutes
 
     // HMAC secret for access tokens (at least 32 characters). Mandatory in production.
     JWT_SECRET: optionalString,
