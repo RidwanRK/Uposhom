@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 import { useT } from '../i18n';
-import { colors, tints, type TintName } from '../theme/colors';
+import { colors, tints, type TintName, themedStyles } from '../theme/colors';
 import { MIN_TOUCH, radius } from '../theme/spacing';
 import { ApiError } from '../api/client';
 import { Button } from './Button';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
+import { useTheme } from '../theme/useTheme';
 
 /** Soft info banner (battery setup nudge, offline notice, results of an action). */
 export function Banner({
@@ -22,15 +23,16 @@ export function Banner({
   onAction?: () => void;
   tone?: 'amber' | 'mint';
 }) {
+  useTheme();
   const amber = tone === 'amber';
-  const fg = amber ? colors.tertiary : colors.primary;
+  const fg = amber ? colors.tertiary : colors.accent;
   return (
     <View
       style={[
         styles.banner,
         {
           backgroundColor: amber ? colors.amberSoft : colors.mintTint,
-          borderColor: amber ? '#F6CDB2' : '#BFE3D3',
+          borderColor: colors.outlineSoft,
         },
       ]}
     >
@@ -52,6 +54,7 @@ export function Banner({
 }
 
 export function Disclaimer({ text }: { text: string }) {
+  useTheme();
   return (
     <View style={styles.disclaimer}>
       <Icon name="information-outline" size={18} color="onSurfaceVariant" />
@@ -72,6 +75,7 @@ export function Halo({
   tint?: TintName;
   size?: number;
 }) {
+  useTheme();
   const c = tints[tint];
   const inner = Math.round(size * 0.72);
   return (
@@ -104,6 +108,7 @@ export function EmptyState({
   actionLabel?: string;
   onAction?: () => void;
 }) {
+  useTheme();
   return (
     <View style={styles.empty}>
       <Halo icon={icon} tint="mint" />
@@ -118,6 +123,7 @@ export function EmptyState({
 }
 
 export function Loading({ label }: { label?: string }) {
+  useTheme();
   return (
     <View style={styles.empty} accessibilityLiveRegion="polite">
       <ActivityIndicator size="large" color={colors.primary} />
@@ -127,6 +133,7 @@ export function Loading({ label }: { label?: string }) {
 }
 
 export function ErrorState({ error, onRetry }: { error?: unknown; onRetry?: () => void }) {
+  useTheme();
   const t = useT();
   const offline = error instanceof ApiError && error.isNetwork;
   return (
@@ -143,6 +150,7 @@ export function ErrorState({ error, onRetry }: { error?: unknown; onRetry?: () =
 }
 
 export function SectionTitle({ children, right }: { children: string; right?: ReactNode }) {
+  useTheme();
   return (
     <View style={styles.sectionTitle}>
       <Text variant="titleLarge" accessibilityRole="header" style={{ flexShrink: 1 }}>
@@ -167,6 +175,7 @@ export function Stepper({
   max?: number;
   label: string;
 }) {
+  useTheme();
   const t = useT();
   return (
     <View style={styles.stepper} accessibilityRole="adjustable" accessibilityLabel={label}>
@@ -178,7 +187,7 @@ export function Stepper({
         style={[styles.stepBtn, value <= min && { opacity: 0.35 }]}
       >
         <View style={styles.stepDot}>
-          <Icon name="minus" size={24} color="primary" />
+          <Icon name="minus" size={24} color="accent" />
         </View>
       </Pressable>
       <View style={{ flex: 1, alignItems: 'center' }}>
@@ -192,25 +201,43 @@ export function Stepper({
         style={[styles.stepBtn, value >= max && { opacity: 0.35 }]}
       >
         <View style={styles.stepDot}>
-          <Icon name="plus" size={24} color="primary" />
+          <Icon name="plus" size={24} color="accent" />
         </View>
       </Pressable>
     </View>
   );
 }
 
+/** First letter of a name, keeping a Bangla consonant together with its vowel signs. */
+function initialOf(name?: string): string {
+  const n = (name ?? '').trim();
+  if (!n) return '';
+  const chars = Array.from(n);
+  let out = chars[0] ?? '';
+  for (const ch of chars.slice(1)) {
+    const c = ch.codePointAt(0) ?? 0;
+    // Bengali vowel signs, candrabindu, anusvara, visarga and nukta follow their consonant.
+    if ((c >= 0x09be && c <= 0x09cc) || (c >= 0x0981 && c <= 0x0983) || c === 0x09bc) out += ch;
+    else break;
+  }
+  return out.toUpperCase();
+}
+
+/** A round monogram (the person's initial on a soft lime tint); a person icon when there is no name. */
 export function Avatar({
-  emoji,
+  name,
   size = 52,
   ring,
   bg = colors.primaryContainer,
 }: {
-  emoji?: string;
+  name?: string;
   size?: number;
-  /** White ring, for avatars on a coloured background. */
+  /** A lime ring, for the person currently selected. */
   ring?: boolean;
   bg?: string;
 }) {
+  useTheme();
+  const initial = initialOf(name);
   return (
     <View
       style={{
@@ -220,13 +247,25 @@ export function Avatar({
         backgroundColor: bg,
         alignItems: 'center',
         justifyContent: 'center',
-        borderWidth: ring ? 2.5 : 0,
-        borderColor: colors.surface,
+        borderWidth: ring ? 2 : 0,
+        borderColor: colors.primary,
       }}
+      importantForAccessibility="no-hide-descendants"
     >
-      <Text variant="headlineSmall" style={{ fontSize: size * 0.5, lineHeight: size * 0.7 }}>
-        {emoji ?? '🙂'}
-      </Text>
+      {initial ? (
+        <Text
+          variant="titleLarge"
+          style={{
+            color: colors.onPrimaryContainer,
+            fontSize: size * 0.42,
+            lineHeight: size * 0.6,
+          }}
+        >
+          {initial}
+        </Text>
+      ) : (
+        <Icon name="account-outline" size={size * 0.52} color="onPrimaryContainer" />
+      )}
     </View>
   );
 }
@@ -241,6 +280,7 @@ export function IconTile({
   tint?: TintName;
   size?: number;
 }) {
+  useTheme();
   const c = tints[tint];
   return (
     <View
@@ -267,49 +307,80 @@ function usePressed() {
   };
 }
 
-/** Quick action: a big pastel icon tile with a short label under it (Home grid). */
+type TileLayout = 'tall' | 'compact' | 'wide';
+
+/**
+ * Quick action card for the Home grid. `featured` is the solid lime card (the main action);
+ * the others are surface cards with a round icon. `tall` and `compact` stack the icon over the
+ * label; `wide` lays them in a row with an arrow.
+ */
 export function ActionTile({
   icon,
   label,
-  tint,
   onPress,
+  featured,
+  layout = 'compact',
 }: {
   icon: IconName;
   label: string;
-  tint: TintName;
   onPress: () => void;
+  featured?: boolean;
+  layout?: TileLayout;
+  /** Older callers passed a tint; tiles are now lime or neutral, so it is ignored. */
+  tint?: TintName;
 }) {
+  useTheme();
   const { pressed, handlers } = usePressed();
+  const fg = featured ? colors.onPrimary : colors.onSurface;
+  const wide = layout === 'wide';
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
       {...handlers}
-      style={[styles.actionTile, pressed && styles.pressed]}
+      style={[
+        styles.tile,
+        featured ? styles.tileLime : styles.tileSurface,
+        layout === 'tall' && styles.tileTall,
+        layout === 'compact' && styles.tileCompact,
+        wide && styles.tileWide,
+        pressed && styles.pressed,
+      ]}
     >
-      <View style={[styles.actionIcon, { backgroundColor: tints[tint].bg }]}>
-        <Icon name={icon} size={30} color={tints[tint].fg} />
+      <View
+        style={[
+          styles.tileIcon,
+          { backgroundColor: featured ? 'rgba(20,26,10,0.12)' : colors.surfaceVariant },
+        ]}
+      >
+        <Icon name={icon} size={24} color={featured ? colors.onPrimary : colors.accent} />
       </View>
-      <Text variant="bodyMedium" color="onSurface" style={styles.actionLabel} numberOfLines={2}>
+      <Text
+        variant="titleMedium"
+        style={{ color: fg, flex: wide ? 1 : undefined }}
+        numberOfLines={3}
+      >
         {label}
       </Text>
+      {wide ? <Icon name="arrow-top-right" size={22} color="onSurfaceVariant" /> : null}
     </Pressable>
   );
 }
 
-/** A wide pastel card with an icon and a label (two side by side, as in the Vault). */
+/** A wide card with a round icon and a label (two side by side, as in the Vault). */
 export function ActionCard({
   icon,
   label,
-  tint,
   onPress,
 }: {
   icon: IconName;
   label: string;
-  tint: TintName;
   onPress: () => void;
+  /** Older callers passed a tint; cards are now neutral, so it is ignored. */
+  tint?: TintName;
 }) {
+  useTheme();
   const { pressed, handlers } = usePressed();
   return (
     <Pressable
@@ -317,10 +388,10 @@ export function ActionCard({
       accessibilityLabel={label}
       onPress={onPress}
       {...handlers}
-      style={[styles.actionCard, { backgroundColor: tints[tint].bg }, pressed && styles.pressed]}
+      style={[styles.actionCard, pressed && styles.pressed]}
     >
       <View style={styles.actionCardIcon}>
-        <Icon name={icon} size={26} color={tints[tint].fg} />
+        <Icon name={icon} size={24} color="accent" />
       </View>
       <Text variant="titleMedium" style={{ flex: 1 }} numberOfLines={2}>
         {label}
@@ -329,7 +400,7 @@ export function ActionCard({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -387,31 +458,38 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionTile: { flex: 1, alignItems: 'center', gap: 8, minHeight: MIN_TOUCH, paddingVertical: 4 },
-  actionIcon: {
-    width: 64,
-    height: 64,
+  tile: { borderRadius: radius.xl, padding: 16, gap: 12 },
+  tileSurface: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.outlineSoft },
+  tileLime: { backgroundColor: colors.primary },
+  tileTall: { flex: 1.15, minHeight: 212, justifyContent: 'space-between' },
+  tileCompact: { flex: 1, minHeight: 100, justifyContent: 'space-between' },
+  tileWide: { flexDirection: 'row', alignItems: 'center', minHeight: 72, paddingVertical: 12 },
+  tileIcon: {
+    width: 44,
+    height: 44,
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionLabel: { textAlign: 'center', fontWeight: '600' },
   actionCard: {
     flex: 1,
     minHeight: 76,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     padding: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.outlineSoft,
   },
   actionCardIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    backgroundColor: colors.surface,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.surfaceVariant,
     alignItems: 'center',
     justifyContent: 'center',
   },
   pressed: { opacity: 0.85, transform: [{ scale: 0.97 }] },
-});
+}));

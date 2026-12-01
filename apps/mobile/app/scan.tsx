@@ -30,13 +30,15 @@ import { useActiveProfile } from '../src/hooks/queries';
 import { usePaymentGate } from '../src/hooks/usePaymentGate';
 import { useT } from '../src/i18n';
 import { useDraft } from '../src/store/draft';
-import { colors } from '../src/theme/colors';
+import { colors, themedStyles } from '../src/theme/colors';
 import { MIN_TOUCH } from '../src/theme/spacing';
 import { prepareImage } from '../src/utils/image';
 import { openAppSettings } from '../src/utils/permissions';
+import { useTheme } from '../src/theme/useTheme';
 
 /** Screen 2: camera prescription scanner (design.md 6.2). Preprocesses on the phone, then uploads. */
 export default function Scan() {
+  useTheme();
   const t = useT();
   const { profile } = useActiveProfile();
   const gate = usePaymentGate();
@@ -117,7 +119,7 @@ export default function Scan() {
 
   if (!permission.granted) {
     return (
-      <Screen contentStyle={{ gap: 18, paddingTop: 48, alignItems: 'stretch' }}>
+      <Screen glow contentStyle={{ gap: 18, paddingTop: 48, alignItems: 'stretch' }}>
         <View style={{ alignItems: 'center', gap: 14 }}>
           <Halo icon="camera-off-outline" tint="sky" size={132} />
           <Text variant="headlineMedium" style={{ textAlign: 'center' }}>
@@ -225,6 +227,7 @@ function RoundBtn({
   onPress: () => void;
   active?: boolean;
 }) {
+  useTheme();
   return (
     <Pressable
       accessibilityRole="button"
@@ -232,12 +235,12 @@ function RoundBtn({
       onPress={onPress}
       style={[styles.round, active && { backgroundColor: colors.primary }]}
     >
-      <Icon name={icon} size={26} color="#FFFFFF" />
+      <Icon name={icon} size={26} color={active ? colors.onPrimary : '#FFFFFF'} />
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   root: { flex: 1, backgroundColor: '#000' },
   overlay: { ...ABS },
   mask: { backgroundColor: 'rgba(0,0,0,0.55)' },
@@ -280,4 +283,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 14,
   },
-});
+}));

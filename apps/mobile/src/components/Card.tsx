@@ -1,9 +1,19 @@
 import { View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
-import { colors, tints } from '../theme/colors';
+import { colors, tints, themed } from '../theme/colors';
 import { elevation, radius } from '../theme/spacing';
+import { useTheme } from '../theme/useTheme';
 
 type Tone =
-  'surface' | 'mint' | 'container' | 'amber' | 'danger' | 'sand' | 'sky' | 'peach' | 'lilac';
+  | 'surface'
+  | 'mint'
+  | 'container'
+  | 'amber'
+  | 'danger'
+  | 'sand'
+  | 'sky'
+  | 'peach'
+  | 'lilac'
+  | 'lime';
 
 interface Props extends ViewProps {
   tone?: Tone;
@@ -12,7 +22,7 @@ interface Props extends ViewProps {
   style?: StyleProp<ViewStyle>;
 }
 
-const TONES: Record<Tone, string> = {
+const TONES: Record<Tone, string> = themed(() => ({
   surface: colors.surface,
   mint: colors.mintTint,
   container: colors.primaryContainer,
@@ -22,26 +32,29 @@ const TONES: Record<Tone, string> = {
   sky: tints.sky.bg,
   peach: tints.peach.bg,
   lilac: tints.lilac.bg,
-};
+  // The feature card: solid lime with ink text. Children set their own `onPrimary` colour.
+  lime: colors.primary,
+}));
 
 /**
- * 20dp rounded card. White cards float on a soft shadow with a hairline edge; tinted cards sit flat
- * on the page like pastel tiles.
+ * 32dp rounded card. The surface card has a hairline edge (and a soft shadow in the light theme);
+ * tinted cards sit flat on the page.
  */
 export function Card({ tone = 'surface', borderColor, style, ...rest }: Props) {
-  const white = tone === 'surface';
+  useTheme();
+  const plain = tone === 'surface';
   return (
     <View
       {...rest}
       style={[
         {
           backgroundColor: TONES[tone],
-          borderRadius: radius.lg,
-          padding: 16,
-          borderWidth: borderColor ? 2 : white ? 1 : 0,
+          borderRadius: radius.xl,
+          padding: 18,
+          borderWidth: borderColor ? 2 : plain ? 1 : 0,
           borderColor: borderColor ?? colors.outlineSoft,
         },
-        white ? elevation.card : null,
+        plain ? elevation.card : null,
         style,
       ]}
     />

@@ -10,6 +10,7 @@ import { Button } from './Button';
 import { colors } from '../theme/colors';
 import { Text } from './Text';
 import { TextField } from './TextField';
+import { useTheme } from '../theme/useTheme';
 
 /** The server's codes last five minutes; a little less, so a reopened sheet never shows a dead code. */
 const CODE_REUSE_MS = 4 * 60 * 1000;
@@ -32,6 +33,7 @@ export function SubscribeOtpSheet({
   /** The code was accepted: the caller refreshes the subscription status. */
   onDone: () => void;
 }) {
+  useTheme();
   const t = useT();
   const [sent, setSent] = useState(false);
   const [otp, setOtp] = useState('');

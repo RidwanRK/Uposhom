@@ -18,6 +18,7 @@ import { colors } from '../../src/theme/colors';
 import { authErrorCode, authErrorText, isAccountExists } from '../../src/utils/authErrors';
 import { toBn } from '../../src/utils/bangla';
 import { normalizeBdMsisdn } from '../../src/utils/phone';
+import { useTheme } from '../../src/theme/useTheme';
 
 type Field = 'name' | 'phone' | 'password' | 'confirm';
 
@@ -26,6 +27,7 @@ type Field = 'name' | 'phone' | 'password' | 'confirm';
  * button. The code is sent only if the number has no account yet (one per number).
  */
 export default function Signup() {
+  useTheme();
   const t = useT();
   const accountType = useSession((s) => s.pendingAccountType);
   const setPendingAuth = useSession((s) => s.setPendingAuth);
@@ -195,7 +197,7 @@ export default function Signup() {
             alignItems: 'flex-start',
           }}
         >
-          <Icon name="shield-check-outline" size={24} color="primary" />
+          <Icon name="shield-check-outline" size={24} color="accent" />
           <Text variant="bodyLarge" color="onSurface" style={{ flex: 1 }}>
             {t('auth.phone.disclosure')} {t('auth.phone.noCharge')}
           </Text>

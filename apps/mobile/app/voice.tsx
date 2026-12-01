@@ -169,7 +169,7 @@ export default function Voice() {
           <View style={{ gap: 12 }}>
             <Text variant="caption">{t('voice.readOnly')}</Text>
             <Card tone="mint" style={{ gap: 8 }} accessibilityLiveRegion="polite">
-              <Text variant="titleMedium" color="primary">
+              <Text variant="titleMedium" color="accent">
                 {t('voice.answer')}
               </Text>
               <Text variant="headlineSmall" color="onSurface">

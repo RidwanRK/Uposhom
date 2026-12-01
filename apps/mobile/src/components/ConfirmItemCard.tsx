@@ -24,6 +24,7 @@ import { Segmented } from './Segmented';
 import { Switch56 } from './Switch56';
 import { Text } from './Text';
 import { TextField } from './TextField';
+import { useTheme } from '../theme/useTheme';
 
 const FORMS = ['Tablet', 'Capsule', 'Syrup', 'Injection'] as const;
 
@@ -49,6 +50,7 @@ interface Props {
  * person can turn it on.
  */
 export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Props) {
+  useTheme();
   const t = useT();
   const lang = useLang();
   const low = item.confidence < 0.9 && !item.manual;

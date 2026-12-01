@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
-import { colors } from '../theme/colors';
+import { TextInput, View, type TextInputProps } from 'react-native';
+import { colors, themedStyles } from '../theme/colors';
 import { fonts } from '../theme/typography';
 import { MIN_TOUCH, radius } from '../theme/spacing';
 import { useSettings, TEXT_SCALE_LARGE } from '../store/settings';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
+import { useTheme } from '../theme/useTheme';
 
 interface Props extends TextInputProps {
   label?: string;
@@ -27,10 +28,11 @@ export function TextField({
   onBlur,
   ...rest
 }: Props) {
+  useTheme();
   const large = useSettings((s) => s.largeText);
   const [focused, setFocused] = useState(false);
   const size = 16 * (large ? TEXT_SCALE_LARGE : 1);
-  const borderColor = error ? colors.emergency : focused ? colors.primary : colors.outline;
+  const borderColor = error ? colors.emergency : focused ? colors.accent : colors.outline;
   return (
     <View style={{ gap: 6 }}>
       {label ? <Text variant="titleMedium">{label}</Text> : null}
@@ -49,12 +51,12 @@ export function TextField({
       >
         {icon ? (
           <View style={multiline ? { paddingTop: 14 } : null}>
-            <Icon name={icon} size={24} color={focused ? 'primary' : 'onSurfaceVariant'} />
+            <Icon name={icon} size={24} color={focused ? 'accent' : 'onSurfaceVariant'} />
           </View>
         ) : null}
         <TextInput
           accessibilityLabel={label}
-          placeholderTextColor={colors.onSurfaceVariant}
+          placeholderTextColor={colors.textMuted}
           multiline={multiline}
           textAlignVertical={multiline ? 'top' : 'center'}
           onFocus={(e) => {
@@ -92,7 +94,7 @@ export function TextField({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   box: {
     flexDirection: 'row',
     gap: 4,
@@ -107,4 +109,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
-});
+}));

@@ -25,14 +25,18 @@ import { colors, type TintName } from '../src/theme/colors';
 import { MIN_TOUCH } from '../src/theme/spacing';
 import { toBn } from '../src/utils/bangla';
 import { errorMessage } from '../src/utils/errors';
+import { useTheme } from '../src/theme/useTheme';
 
 /** Screen 15: Settings. Reminders, discreet SMS, text size, subscription, privacy, help, sign out. */
 export default function Settings() {
+  useTheme();
   const t = useT();
   const qc = useQueryClient();
   const user = useSession((s) => s.user);
   const clear = useSession((s) => s.clear);
   const largeText = useSettings((s) => s.largeText);
+  const theme = useSettings((s) => s.theme);
+  const setTheme = useSettings((s) => s.setTheme);
   const setLargeText = useSettings((s) => s.setLargeText);
   const language = useSettings((s) => s.language);
   const setLanguage = useSettings((s) => s.setLanguage);
@@ -162,6 +166,22 @@ export default function Settings() {
             }}
           />
           <Text variant="caption">{t('settings.languageHint')}</Text>
+          <View
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: MIN_TOUCH }}
+          >
+            <IconTile icon="theme-light-dark" tint="sky" size={44} />
+            <Text variant="titleMedium" style={{ flex: 1 }}>
+              {t('settings.themeLabel')}
+            </Text>
+          </View>
+          <Segmented
+            options={[
+              { value: 'dark', label: t('settings.themeDark') },
+              { value: 'light', label: t('settings.themeLight') },
+            ]}
+            value={theme}
+            onChange={setTheme}
+          />
           <Switch56
             value={largeText}
             onValueChange={setLargeText}
@@ -316,6 +336,7 @@ function Row({
   /** true: green, false: amber warning, null or undefined: neutral grey. */
   ok?: boolean | null;
 }) {
+  useTheme();
   return (
     <View style={{ minHeight: MIN_TOUCH, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
       <IconTile icon={icon} tint={tint} size={44} />
@@ -340,6 +361,7 @@ function LinkRow({
   label: string;
   onPress: () => void;
 }) {
+  useTheme();
   return (
     <Pressable
       accessibilityRole="button"
@@ -356,5 +378,6 @@ function LinkRow({
 }
 
 function Divider() {
+  useTheme();
   return <View style={{ height: 1, backgroundColor: colors.outlineSoft, marginLeft: 56 }} />;
 }

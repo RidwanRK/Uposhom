@@ -1,12 +1,13 @@
 import { ABS } from '../theme/spacing';
 import type { ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '../i18n';
-import { colors } from '../theme/colors';
+import { colors, themedStyles } from '../theme/colors';
 import { MIN_TOUCH } from '../theme/spacing';
 import { Icon } from './Icon';
 import { Text } from './Text';
+import { useTheme } from '../theme/useTheme';
 
 interface Props {
   visible: boolean;
@@ -18,6 +19,7 @@ interface Props {
 }
 
 export function BottomSheet({ visible, onClose, title, children, dismissable = true }: Props) {
+  useTheme();
   const t = useT();
   const insets = useSafeAreaInsets();
   return (
@@ -68,9 +70,9 @@ export function BottomSheet({ visible, onClose, title, children, dismissable = t
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   root: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...ABS, backgroundColor: 'rgba(7,40,32,0.55)' },
+  backdrop: { ...ABS, backgroundColor: colors.scrim },
   sheet: {
     backgroundColor: colors.surface,
     borderTopLeftRadius: 32,
@@ -97,4 +99,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

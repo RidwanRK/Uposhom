@@ -4,6 +4,16 @@
 > **Target Demographic**: Native Bangla-speaking households, elderly dependents, and family caregivers in Bangladesh  
 > **Brand Identity**: Medical Teal & Healing Mint (`primary` `#0D5C52` / `mintTint` `#E8F5E9`) with clinical trust, warm empathy, and ultra-accessible touch ergonomics.
 
+> **Current look (supersedes the teal palette and wording in sections 1, 2 and 8):** charcoal "night" theme
+> (default) and a warm paper "light" theme, one lime accent, 32dp cards, pill buttons, a soft olive glow behind
+> each screen's top edge and a floating tab bar. No emoji or pastel rainbow: people are shown as initials.
+> Tokens live in `apps/mobile/src/theme/colorTokens.js` (`darkTokens`, `lightTokens`).
+> `primary` is a fill (lime, text on it is `onPrimary` ink); `accent` is the foreground version (lime on night,
+> deep olive on light). The theme is switched with `ThemeToggle` (welcome and sign-in screens) or the
+> Settings selector, stored as `settings.theme`, and every component repaints through `useTheme()`.
+> Module-level styles that hold colours use `themedStyles(() => ({ ... }))` / `themed(() => ...)`
+> from `theme/colors.ts` so they follow the theme; never `const x = colors.primary` at module level.
+
 ---
 
 ## 1. Visual Identity & Brand Philosophy
@@ -462,4 +472,4 @@ module.exports = {
 };
 ```
 
-Uposhom enforces a single light, high-contrast theme for healthcare accessibility. Dark mode is not offered, and the app sets `userInterfaceStyle: 'light'` in `app.config.ts`.
+Uposhom ships two high-contrast themes, night (default) and light, chosen by the person in the app. Both keep body text above 7:1 on its surface; the app sets `userInterfaceStyle: 'automatic'` in `app.config.ts` only so system dialogs and the keyboard can follow the device.

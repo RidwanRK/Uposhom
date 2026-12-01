@@ -1,51 +1,36 @@
-import { Pressable, StyleSheet, View } from 'react-native';
-import { colors } from '../theme/colors';
-import { MIN_TOUCH, elevation, radius } from '../theme/spacing';
+import { Pressable, View } from 'react-native';
+import { colors, themedStyles } from '../theme/colors';
+import { MIN_TOUCH, radius } from '../theme/spacing';
+import { useTheme } from '../theme/useTheme';
 import { Text } from './Text';
 
 interface Props<T extends string> {
   options: { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
-  /** 'onDark' sits on a green panel: frosted track, white pill for the chosen option. */
+  /** Kept for screens that sat on a coloured panel; the control now looks the same everywhere. */
   tone?: 'light' | 'onDark';
 }
 
-/** Segmented pill control (meal relation, Vault segments, language). Each option is 56dp tall. */
-export function Segmented<T extends string>({
-  options,
-  value,
-  onChange,
-  tone = 'light',
-}: Props<T>) {
-  const dark = tone === 'onDark';
+/** Segmented pill control (meal relation, Vault segments, language). Each option is 48dp tall. */
+export function Segmented<T extends string>({ options, value, onChange }: Props<T>) {
+  useTheme();
   return (
-    <View style={[styles.track, dark && styles.trackDark]} accessibilityRole="tablist">
+    <View style={styles.track} accessibilityRole="tablist">
       {options.map((o) => {
         const selected = o.value === value;
-        const fg = selected
-          ? dark
-            ? colors.primary
-            : colors.onPrimary
-          : dark
-            ? colors.onPrimary
-            : colors.onSurface;
         return (
           <Pressable
             key={o.value}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             onPress={() => onChange(o.value)}
-            style={[
-              styles.seg,
-              selected && (dark ? styles.onDark : styles.on),
-              selected && elevation.card,
-            ]}
+            style={[styles.seg, selected && styles.on]}
           >
             <Text
               variant="bodyMedium"
               style={{
-                color: fg,
+                color: selected ? colors.onPrimary : colors.onSurface,
                 textAlign: 'center',
                 fontWeight: selected ? '700' : '500',
               }}
@@ -59,22 +44,19 @@ export function Segmented<T extends string>({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   track: {
     flexDirection: 'row',
     borderRadius: radius.pill,
     padding: 4,
     gap: 4,
     backgroundColor: colors.surfaceVariant,
-  },
-  trackDark: {
-    backgroundColor: 'rgba(255,255,255,0.14)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.22)',
+    borderColor: colors.outlineSoft,
   },
   seg: {
     flex: 1,
-    minHeight: MIN_TOUCH,
+    minHeight: MIN_TOUCH - 8,
     paddingHorizontal: 8,
     paddingVertical: 6,
     borderRadius: radius.pill,
@@ -82,5 +64,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   on: { backgroundColor: colors.primary },
-  onDark: { backgroundColor: colors.surface },
-});
+}));

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../src/api/endpoints';
 import { BottomSheet } from '../src/components/BottomSheet';
@@ -16,17 +16,19 @@ import { ZoomableImage } from '../src/components/ZoomableImage';
 import { qk, useActiveProfile } from '../src/hooks/queries';
 import { useT } from '../src/i18n';
 import { useDraft } from '../src/store/draft';
-import { colors } from '../src/theme/colors';
+import { colors, themedStyles } from '../src/theme/colors';
 import { elevation } from '../src/theme/spacing';
 import { toBn } from '../src/utils/bangla';
 import { errorMessage, manualInputProblems, reasonText } from '../src/utils/errors';
 import { normalizePattern } from '../src/utils/patterns';
+import { useTheme } from '../src/theme/useTheme';
 
 /**
  * Screen 3: side-by-side visual confirmation (safety critical). No schedule is created until a person
  * has compared the photo with every parsed field and pressed confirm. The AI never decides a dose.
  */
 export default function Confirm() {
+  useTheme();
   const t = useT();
   const { height } = useWindowDimensions();
   const qc = useQueryClient();
@@ -110,7 +112,7 @@ export default function Confirm() {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1 }}>
       <Header
         title={t('confirm.title')}
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))}
@@ -128,7 +130,7 @@ export default function Confirm() {
               onPress={() => setShowText((v) => !v)}
               style={styles.strip}
             >
-              <Icon name={showText ? 'chevron-down' : 'chevron-up'} size={24} color="primary" />
+              <Icon name={showText ? 'chevron-down' : 'chevron-up'} size={24} color="accent" />
               <Text variant="titleMedium" style={{ flex: 1 }}>
                 {t('confirm.transcript')}
               </Text>
@@ -226,7 +228,7 @@ export default function Confirm() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   list: { padding: 16, gap: 16, paddingBottom: 24 },
   strip: {
     minHeight: 48,
@@ -254,4 +256,4 @@ const styles = StyleSheet.create({
     borderTopColor: colors.surfaceVariant,
     ...elevation.bar,
   },
-});
+}));

@@ -7,26 +7,35 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { colors } from '../theme/colors';
+import { colors, themed } from '../theme/colors';
 import { MIN_TOUCH, radius } from '../theme/spacing';
+import { useTheme } from '../theme/useTheme';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 
 type Variant = 'primary' | 'secondary' | 'tonal' | 'danger' | 'success' | 'ghost' | 'light';
 
-const STYLES: Record<Variant, { bg: string; fg: string; border?: string }> = {
+type VariantStyle = { bg: string; fg: string; border?: string };
+
+const STYLES: Record<Variant, VariantStyle> = themed(() => ({
+  /** The one loud action on a screen: solid lime, ink label. */
   primary: { bg: colors.primary, fg: colors.onPrimary },
-  secondary: { bg: colors.surface, fg: colors.primary, border: colors.primary },
+  /** Outlined, no fill: sits on a card or the page. */
+  secondary: { bg: 'transparent', fg: colors.onSurface, border: colors.outline },
   tonal: { bg: colors.primaryContainer, fg: colors.onPrimaryContainer },
   danger: { bg: colors.emergency, fg: colors.onError },
-  success: { bg: colors.taken, fg: colors.onPrimary },
-  ghost: { bg: 'transparent', fg: colors.primary },
-  /** White pill on a green panel. */
-  light: { bg: colors.surface, fg: colors.primary },
-};
+  success: { bg: colors.taken, fg: colors.onTaken },
+  ghost: { bg: 'transparent', fg: colors.accent },
+  /** The inverse pill: white on night, ink on light. */
+  light: { bg: colors.inverseSurface, fg: colors.onInverseSurface },
+}));
 
-/** A disabled button stays readable: solid grey with dark text, never a faded colour on white. */
-const DISABLED = { bg: colors.surfaceVariant, fg: colors.onSurfaceVariant, border: colors.outline };
+/** A disabled button stays readable: a flat chip with muted text, never a faded colour. */
+const DISABLED: VariantStyle = themed(() => ({
+  bg: colors.surfaceVariant,
+  fg: colors.onSurfaceVariant,
+  border: colors.outlineSoft,
+}));
 
 interface Props {
   label: string;
@@ -46,8 +55,7 @@ interface Props {
  *
  * The style is a plain array, never a `style={({ pressed }) => ...}` function: with NativeWind's
  * JSX transform, Pressable is wrapped by react-native-css-interop, which can drop a style function,
- * and the button then lost its background (white label on a white screen). The pressed state is
- * tracked here instead.
+ * and the button then lost its background. The pressed state is tracked here instead.
  */
 export function Button({
   label,
@@ -60,6 +68,7 @@ export function Button({
   style,
   accessibilityHint,
 }: Props) {
+  useTheme();
   const [pressed, setPressed] = useState(false);
   const off = !!disabled && !loading;
   const s = off ? DISABLED : STYLES[variant];
@@ -74,7 +83,7 @@ export function Button({
       onPress={onPress}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
-      android_ripple={{ color: 'rgba(255,255,255,0.25)' }}
+      android_ripple={{ color: 'rgba(0,0,0,0.12)' }}
       style={[
         styles.base,
         {
@@ -109,12 +118,12 @@ const styles = StyleSheet.create({
     minHeight: MIN_TOUCH,
     minWidth: MIN_TOUCH,
     borderRadius: radius.pill,
-    paddingHorizontal: 16,
+    paddingHorizontal: 22,
     paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
   inline: { alignSelf: 'flex-start' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
+  pressed: { opacity: 0.86, transform: [{ scale: 0.98 }] },
 });

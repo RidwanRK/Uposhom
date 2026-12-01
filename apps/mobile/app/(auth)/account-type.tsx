@@ -1,27 +1,25 @@
 import { useState } from 'react';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Button } from '../../src/components/Button';
-import { HeroArt } from '../../src/components/Decor';
+import { LogoMark } from '../../src/components/Decor';
 import { HeroLayout } from '../../src/components/HeroLayout';
 import { Icon, type IconName } from '../../src/components/Icon';
-import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
 import { useT } from '../../src/i18n';
 import { useSession } from '../../src/store/session';
-import { useSettings } from '../../src/store/settings';
-import { colors, tints, type TintName } from '../../src/theme/colors';
+import { colors, themedStyles } from '../../src/theme/colors';
 import { MIN_TOUCH, radius } from '../../src/theme/spacing';
+import { useTheme } from '../../src/theme/useTheme';
 
 /**
  * Sign-up step 1: account type (one account per number, family OR pharmacy). One question per
  * screen. Decides 4 tabs or the pharmacy 3 tabs.
  */
 export default function AccountType() {
+  useTheme();
   const t = useT();
   const setType = useSession((s) => s.setPendingAccountType);
-  const language = useSettings((s) => s.language);
-  const setLanguage = useSettings((s) => s.setLanguage);
   const choose = (type: 'INDIVIDUAL' | 'PHARMACY') => {
     setType(type);
     router.push('/(auth)/signup');
@@ -30,41 +28,26 @@ export default function AccountType() {
     <HeroLayout
       hero={
         <>
-          {/* Language first, so someone who cannot read Bangla can switch before signing up. */}
-          <View style={{ alignSelf: 'stretch' }}>
-            <Segmented
-              tone="onDark"
-              options={[
-                { value: 'bn', label: 'বাংলা' },
-                { value: 'en', label: 'English' },
-              ]}
-              value={language}
-              onChange={setLanguage}
-            />
-          </View>
-          <HeroArt width={210} />
-          <Text variant="headlineLarge" style={styles.appName}>
+          <LogoMark size={60} />
+          <Text variant="display" color="accent" accessibilityRole="header">
             {t('common.appName')}
           </Text>
-          <Text variant="bodyLarge" style={styles.tagline}>
-            {t('common.tagline')}
-          </Text>
+          <Text variant="headlineSmall">{t('common.tagline')}</Text>
         </>
       }
     >
-      <Text variant="headlineSmall" style={{ textAlign: 'center' }} accessibilityRole="header">
+      <Text variant="bodyLarge" color="onSurfaceVariant">
         {t('auth.accountType.title')}
       </Text>
       <TypeCard
+        featured
         icon="account-heart-outline"
-        tint="mint"
         title={t('auth.accountType.family')}
         sub={t('auth.accountType.familySub')}
         onPress={() => choose('INDIVIDUAL')}
       />
       <TypeCard
         icon="storefront-outline"
-        tint="peach"
         title={t('auth.accountType.pharmacy')}
         sub={t('auth.accountType.pharmacySub')}
         onPress={() => choose('PHARMACY')}
@@ -80,19 +63,20 @@ export default function AccountType() {
 
 function TypeCard({
   icon,
-  tint,
   title,
   sub,
   onPress,
+  featured,
 }: {
   icon: IconName;
-  tint: TintName;
   title: string;
   sub: string;
   onPress: () => void;
+  featured?: boolean;
 }) {
+  useTheme();
   const [pressed, setPressed] = useState(false);
-  const c = tints[tint];
+  const ink = featured ? colors.onPrimary : colors.onSurface;
   return (
     <Pressable
       accessibilityRole="button"
@@ -101,48 +85,61 @@ function TypeCard({
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       // A plain style array: NativeWind's Pressable wrapper can drop a style function.
-      style={[styles.card, { backgroundColor: c.bg }, pressed && styles.pressed]}
+      style={[
+        styles.card,
+        featured ? styles.cardLime : styles.cardSurface,
+        pressed && styles.pressed,
+      ]}
     >
-      <View style={styles.iconWrap}>
-        <Icon name={icon} size={32} color={c.fg} />
+      <View style={[styles.iconWrap, featured ? styles.iconOnLime : styles.iconOnSurface]}>
+        <Icon name={icon} size={28} color={featured ? colors.onPrimary : colors.accent} />
       </View>
       <View style={{ flex: 1, gap: 4 }}>
-        <Text variant="titleMedium">{title}</Text>
-        <Text variant="bodyMedium">{sub}</Text>
+        <Text variant="titleMedium" style={{ color: ink }}>
+          {title}
+        </Text>
+        <Text
+          variant="bodyMedium"
+          style={{ color: featured ? colors.onPrimary : undefined, opacity: featured ? 0.78 : 1 }}
+        >
+          {sub}
+        </Text>
       </View>
-      <View style={styles.go}>
-        <Icon name="arrow-right" size={22} color={colors.onPrimary} />
+      <View style={[styles.go, featured ? styles.goOnLime : styles.goOnSurface]}>
+        <Icon name="arrow-right" size={22} color={featured ? colors.primary : colors.onPrimary} />
       </View>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  appName: { color: colors.onPrimary, fontSize: 34, lineHeight: 46, textAlign: 'center' },
-  tagline: { color: colors.onPrimary, textAlign: 'center', marginTop: -6, marginBottom: 4 },
+const styles = themedStyles(() => ({
   card: {
     minHeight: MIN_TOUCH * 1.8,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
     padding: 16,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
   },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
+  cardLime: { backgroundColor: colors.primary },
+  cardSurface: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.outlineSoft },
+  pressed: { opacity: 0.88, transform: [{ scale: 0.985 }] },
   iconWrap: {
-    width: 60,
-    height: 60,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  iconOnLime: { backgroundColor: 'rgba(20,26,10,0.12)' },
+  iconOnSurface: { backgroundColor: colors.surfaceVariant },
   go: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.primary,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+  goOnLime: { backgroundColor: colors.onPrimary },
+  goOnSurface: { backgroundColor: colors.primary },
+}));

@@ -9,13 +9,15 @@ import {
   useTapGesture,
 } from 'react-native-gesture-handler';
 import { useT } from '../i18n';
-import { colors } from '../theme/colors';
+import { colors, themedStyles } from '../theme/colors';
+import { useTheme } from '../theme/useTheme';
 
 /**
  * Zoomable, pannable view of the captured prescription photo (design.md 6.3). The photo is shown as-is,
  * with no overlays: the person compares it with the parsed fields by eye.
  */
 export function ZoomableImage({ uri }: { uri: string }) {
+  useTheme();
   const t = useT();
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
@@ -89,13 +91,13 @@ export function ZoomableImage({ uri }: { uri: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   frame: {
     flex: 1,
-    backgroundColor: '#0B1412',
+    backgroundColor: '#0B0D0A',
     overflow: 'hidden',
     borderRadius: 12,
     borderWidth: 2,
-    borderColor: colors.primary,
+    borderColor: colors.accent,
   },
-});
+}));

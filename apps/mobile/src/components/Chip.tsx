@@ -1,6 +1,7 @@
 import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { colors } from '../theme/colors';
+import { colors, themed } from '../theme/colors';
 import { MIN_TOUCH, radius } from '../theme/spacing';
+import { useTheme } from '../theme/useTheme';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 
@@ -12,8 +13,9 @@ interface ChipProps {
   style?: StyleProp<ViewStyle>;
 }
 
-/** Tappable filter / choice chip: solid green when chosen. 56dp tall like every other touch target. */
+/** Tappable filter / choice chip: solid lime when chosen, a soft grey pill otherwise. 56dp tall. */
 export function Chip({ label, selected, onPress, icon, style }: ChipProps) {
+  useTheme();
   const fg = selected ? colors.onPrimary : colors.onSurface;
   return (
     <Pressable
@@ -23,8 +25,8 @@ export function Chip({ label, selected, onPress, icon, style }: ChipProps) {
       style={[
         styles.chip,
         {
-          backgroundColor: selected ? colors.primary : colors.surface,
-          borderColor: selected ? colors.primary : colors.outline,
+          backgroundColor: selected ? colors.primary : colors.surfaceVariant,
+          borderColor: selected ? colors.primary : colors.outlineSoft,
         },
         style,
       ]}
@@ -39,15 +41,15 @@ export function Chip({ label, selected, onPress, icon, style }: ChipProps) {
 
 type Tone = 'primary' | 'amber' | 'green' | 'gray' | 'red' | 'coral';
 
-/** Soft tinted badges with dark text: each pairing is at least 5.4:1. */
-const TONES: Record<Tone, { bg: string; fg: string }> = {
+/** Tinted badges: every pairing is at least 4.5:1 in both themes. */
+const TONES: Record<Tone, { bg: string; fg: string }> = themed(() => ({
   primary: { bg: colors.primaryContainer, fg: colors.onPrimaryContainer },
-  amber: { bg: '#FFE9DA', fg: '#9A3412' },
-  green: { bg: '#DDF3E6', fg: '#11643C' },
-  gray: { bg: '#ECEFF1', fg: '#455A64' },
-  red: { bg: '#FDE4E4', fg: '#B71C1C' },
-  coral: { bg: '#FFE9DA', fg: '#9A3412' },
-};
+  amber: { bg: colors.amberSoft, fg: colors.tertiary },
+  green: { bg: colors.takenSoft, fg: colors.taken },
+  gray: { bg: colors.skipSoft, fg: colors.onSurfaceVariant },
+  red: { bg: colors.dangerSoft, fg: colors.emergency },
+  coral: { bg: colors.amberSoft, fg: colors.tertiary },
+}));
 
 /** Non-interactive status badge (no 56dp requirement: it is a label, not a control). */
 export function Badge({
@@ -59,6 +61,7 @@ export function Badge({
   tone?: Tone;
   icon?: IconName;
 }) {
+  useTheme();
   const t = TONES[tone];
   return (
     <View style={[styles.badge, { backgroundColor: t.bg }]}>
@@ -73,9 +76,9 @@ export function Badge({
 const styles = StyleSheet.create({
   chip: {
     minHeight: MIN_TOUCH,
-    paddingHorizontal: 20,
+    paddingHorizontal: 22,
     borderRadius: radius.pill,
-    borderWidth: 1.5,
+    borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -86,8 +89,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'flex-start',
     gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
     borderRadius: radius.pill,
   },
 });

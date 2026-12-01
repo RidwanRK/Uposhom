@@ -14,6 +14,7 @@ import { Icon } from './Icon';
 import { Text } from './Text';
 import { TextField } from './TextField';
 import { PAYMENT_OTP_MAX, cleanPaymentOtp, isPaymentOtpComplete } from '../utils/otp';
+import { useTheme } from '../theme/useTheme';
 
 type Step = 'price' | 'code' | 'processing' | 'success' | 'noBalance' | 'failed' | 'slow';
 
@@ -31,6 +32,7 @@ export function PaymentSheet({
   purpose: CaasPurpose | null;
   onDone: (ok: boolean) => void;
 }) {
+  useTheme();
   const t = useT();
   const qc = useQueryClient();
   const [step, setStep] = useState<Step>('price');
@@ -227,6 +229,7 @@ function Result({
   tone: 'primary' | 'taken' | 'tertiary';
   text: string;
 }) {
+  useTheme();
   return (
     <View
       style={{ alignItems: 'center', gap: 10, paddingVertical: 12 }}

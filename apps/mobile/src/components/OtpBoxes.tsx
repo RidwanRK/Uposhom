@@ -1,11 +1,12 @@
 import { useRef, type ComponentRef } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { colors } from '../theme/colors';
+import { Pressable, TextInput, View } from 'react-native';
+import { colors, themedStyles } from '../theme/colors';
 import { fonts } from '../theme/typography';
 import { radius } from '../theme/spacing';
 import { toBn } from '../utils/bangla';
 import { OTP_LENGTH, cleanOtp } from '../utils/otp';
 import { Text } from './Text';
+import { useTheme } from '../theme/useTheme';
 
 interface Props {
   value: string;
@@ -22,6 +23,7 @@ interface Props {
  * shown in Bangla; the value stays Latin for the server.
  */
 export function OtpBoxes({ value, onChange, label, error, autoFocus }: Props) {
+  useTheme();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const boxes = Array.from({ length: OTP_LENGTH }, (_, i) => value[i] ?? '');
   const active = Math.min(value.length, OTP_LENGTH - 1);
@@ -76,7 +78,7 @@ export function OtpBoxes({ value, onChange, label, error, autoFocus }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   row: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
   box: {
     width: 56,
@@ -94,4 +96,4 @@ const styles = StyleSheet.create({
   digit: { fontFamily: fonts.bold, textAlign: 'center' },
   // Off screen but still focusable, so the system keyboard and SMS autofill target it.
   hidden: { position: 'absolute', opacity: 0, height: 1, width: 1 },
-});
+}));

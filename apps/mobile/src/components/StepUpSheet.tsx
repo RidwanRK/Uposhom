@@ -8,6 +8,7 @@ import { colors } from '../theme/colors';
 import { Text } from './Text';
 import { TextField } from './TextField';
 import { OTP_LENGTH, cleanOtp, isOtpComplete } from '../utils/otp';
+import { useTheme } from '../theme/useTheme';
 
 /**
  * Step-up code before a sensitive action (remove a person, delete my data). Sends a code to the
@@ -22,6 +23,7 @@ export function StepUpSheet({
   onClose: () => void;
   onToken: (token: string) => void;
 }) {
+  useTheme();
   const t = useT();
   const [sent, setSent] = useState(false);
   const [otp, setOtp] = useState('');

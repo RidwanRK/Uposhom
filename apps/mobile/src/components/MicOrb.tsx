@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -9,8 +9,9 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { colors } from '../theme/colors';
+import { colors, themedStyles } from '../theme/colors';
 import { Icon } from './Icon';
+import { useTheme } from '../theme/useTheme';
 
 interface Props {
   active: boolean;
@@ -23,6 +24,7 @@ interface Props {
 
 /** 80dp animated microphone orb with radiating ripples while active (design.md 6.7 and section 7). */
 export function MicOrb({ active, busy, onPress, label }: Props) {
+  useTheme();
   const reduce = useReducedMotion();
   const pulse = useSharedValue(1);
   const ripple = useSharedValue(0);
@@ -82,7 +84,7 @@ export function MicOrb({ active, busy, onPress, label }: Props) {
 }
 
 const SIZE = 80;
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   wrap: {
     width: SIZE * 2.4,
     height: SIZE * 2.4,
@@ -105,4 +107,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     elevation: 4,
   },
-});
+}));

@@ -20,6 +20,7 @@ import { toLatinDigits } from '../src/utils/bangla';
 import { errorMessage } from '../src/utils/errors';
 import { normalizeBdMsisdn } from '../src/utils/phone';
 import { OTP_LENGTH, cleanOtp, isOtpComplete } from '../src/utils/otp';
+import { useTheme } from '../src/theme/useTheme';
 
 const RELS = ['FATHER', 'MOTHER', 'SON', 'DAUGHTER', 'SPOUSE', 'OTHER'] as const;
 const DEFAULT_MEALS: MealTimes = {
@@ -34,6 +35,7 @@ const DEFAULT_MEALS: MealTimes = {
  * their explicit consent. The dialog first says what they are opting into, and the code lasts 5 minutes.
  */
 export default function AddDependent() {
+  useTheme();
   const t = useT();
   const qc = useQueryClient();
   const [name, setName] = useState('');

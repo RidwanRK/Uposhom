@@ -23,6 +23,7 @@ import { useSession } from '../src/store/session';
 import { settingsHydrated, useSettings } from '../src/store/settings';
 import { colors } from '../src/theme/colors';
 import { fontFiles } from '../src/theme/fontFiles';
+import { useTheme } from '../src/theme/useTheme';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -31,6 +32,7 @@ const queryClient = new QueryClient({
 });
 
 export default function RootLayout() {
+  useTheme();
   const [fontsLoaded, fontError] = useFonts(fontFiles);
   const hydrated = useSession((s) => s.hydrated);
   const hydrate = useSession((s) => s.hydrate);

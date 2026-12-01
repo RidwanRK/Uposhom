@@ -10,17 +10,19 @@ import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
 import { qk } from '../../src/hooks/queries';
 import { useT } from '../../src/i18n';
-import { colors } from '../../src/theme/colors';
+import { colors, themed } from '../../src/theme/colors';
 import { MIN_TOUCH } from '../../src/theme/spacing';
 import { relativeAgoBn } from '../../src/utils/dates';
 import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
 import { errorMessage } from '../../src/utils/errors';
+import { useTheme } from '../../src/theme/useTheme';
 
-/** Soft green with dark green text (6.2:1). */
-const IN_STOCK = { bg: '#DDF3E6', fg: '#11643C' };
+/** Soft green with green text: 6:1 or better in both themes. */
+const IN_STOCK = themed(() => ({ bg: colors.takenSoft, fg: colors.taken }));
 
 /** Pharmacy tab 1: a searchable list of the store's medicines with a large In Stock / Out of Stock toggle. */
 export default function Stock() {
+  useTheme();
   const t = useT();
   const qc = useQueryClient();
   const [q, setQ] = useState('');
@@ -62,7 +64,7 @@ export default function Stock() {
   }, [data, q]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1 }}>
       <Header title={t('pharmacy.stockTitle')} noBack />
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, gap: 12, paddingBottom: 32 }}

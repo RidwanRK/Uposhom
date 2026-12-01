@@ -13,6 +13,7 @@ import { requestNotificationPermission } from '../../src/notifications/reminders
 import { colors, type TintName } from '../../src/theme/colors';
 import { toBn } from '../../src/utils/bangla';
 import { openAppSettings } from '../../src/utils/permissions';
+import { useTheme } from '../../src/theme/useTheme';
 
 interface Step {
   key: 'notifications' | 'camera' | 'microphone';
@@ -41,6 +42,7 @@ const WHY = {
  * Location is asked later, only when the pharmacy search needs it. Battery setup (Screen 17) follows.
  */
 export default function Permissions() {
+  useTheme();
   const t = useT();
   const [i, setI] = useState(0);
   const [granted, setGranted] = useState<Record<string, boolean>>({});
@@ -81,7 +83,7 @@ export default function Permissions() {
   const done = granted[step.key];
 
   return (
-    <Screen contentStyle={{ gap: 22, paddingTop: 32, alignItems: 'stretch' }}>
+    <Screen glow contentStyle={{ gap: 22, paddingTop: 32, alignItems: 'stretch' }}>
       <View style={{ alignItems: 'center', gap: 8 }}>
         <View
           style={{ flexDirection: 'row', gap: 6 }}

@@ -9,16 +9,14 @@ import { HeroLayout } from '../../src/components/HeroLayout';
 import { Icon } from '../../src/components/Icon';
 import { Avatar } from '../../src/components/Misc';
 import { PasswordField } from '../../src/components/PasswordField';
-import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
 import { useT } from '../../src/i18n';
 import { useSession } from '../../src/store/session';
-import { useSettings } from '../../src/store/settings';
-import { colors } from '../../src/theme/colors';
 import { authErrorCode, authErrorText } from '../../src/utils/authErrors';
 import { toBn } from '../../src/utils/bangla';
 import { maskMsisdn, normalizeBdMsisdn } from '../../src/utils/phone';
+import { useTheme } from '../../src/theme/useTheme';
 
 /**
  * Sign-in: phone and password. The account last used on this phone is offered first, so signing
@@ -26,14 +24,13 @@ import { maskMsisdn, normalizeBdMsisdn } from '../../src/utils/phone';
  * account before (no device token), never on every sign-in.
  */
 export default function SignIn() {
+  useTheme();
   const t = useT();
   const params = useLocalSearchParams<{ msisdn?: string }>();
   const saved = useSession((s) => s.savedAccount);
   const deviceTokens = useSession((s) => s.deviceTokens);
   const setSession = useSession((s) => s.setSession);
   const setPendingAuth = useSession((s) => s.setPendingAuth);
-  const language = useSettings((s) => s.language);
-  const setLanguage = useSettings((s) => s.setLanguage);
 
   const [useSaved, setUseSaved] = useState(
     !!saved && (!params.msisdn || params.msisdn === saved.msisdn),
@@ -84,43 +81,26 @@ export default function SignIn() {
     <HeroLayout
       hero={
         <>
-          <View style={{ alignSelf: 'stretch' }}>
-            <Segmented
-              tone="onDark"
-              options={[
-                { value: 'bn', label: 'বাংলা' },
-                { value: 'en', label: 'English' },
-              ]}
-              value={language}
-              onChange={setLanguage}
-            />
-          </View>
-          <LogoMark size={76} />
-          <View style={{ alignItems: 'center', gap: 2, paddingBottom: 6 }}>
-            <Text
-              variant="headlineMedium"
-              style={{ color: colors.onPrimary, textAlign: 'center' }}
-              accessibilityRole="header"
-            >
-              {useSaved ? t('auth.signIn.welcomeBack') : t('auth.signIn.title')}
-            </Text>
-            <Text variant="bodyLarge" style={{ color: colors.sand, textAlign: 'center' }}>
-              {t('common.tagline')}
-            </Text>
-          </View>
+          <LogoMark size={60} />
+          <Text variant="display" color="accent" accessibilityRole="header">
+            {useSaved ? t('auth.signIn.welcomeBack') : t('auth.signIn.title')}
+          </Text>
+          <Text variant="bodyLarge" color="onSurfaceVariant">
+            {t('common.tagline')}
+          </Text>
         </>
       }
     >
       {useSaved && saved ? (
         <Card style={styles.saved}>
-          <Avatar emoji="🙂" size={52} />
+          <Avatar name={saved.name ?? undefined} size={52} />
           <View style={{ flex: 1, gap: 2 }}>
             {saved.name ? <Text variant="titleLarge">{saved.name}</Text> : null}
             <Text variant="bodyLarge" color="onSurfaceVariant">
               {toBn(maskMsisdn(saved.msisdn))}
             </Text>
           </View>
-          <Icon name="check-decagram" size={26} color="primary" />
+          <Icon name="check-decagram" size={26} color="accent" />
         </Card>
       ) : (
         <TextField

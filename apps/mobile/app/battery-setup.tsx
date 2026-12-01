@@ -19,6 +19,7 @@ import {
 } from '../src/notifications/reminders';
 import { useSession } from '../src/store/session';
 import { colors } from '../src/theme/colors';
+import { useTheme } from '../src/theme/useTheme';
 
 type StepId = 'notifications' | 'exactAlarms' | 'batteryExempt';
 
@@ -28,6 +29,7 @@ type StepId = 'notifications' | 'exactAlarms' | 'batteryExempt';
  * person is told that SMS reminders keep working whatever happens here.
  */
 export default function BatterySetup() {
+  useTheme();
   const t = useT();
   const { first } = useLocalSearchParams<{ first?: string }>();
   const isFirst = first === '1';

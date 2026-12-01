@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import type { LinkRole, MealTimes, ProfileLink } from '@uposhom/shared';
 import { api } from '../../src/api/endpoints';
 import { AppointmentsSection } from '../../src/components/AppointmentsSection';
@@ -25,12 +25,12 @@ import { TextField } from '../../src/components/TextField';
 import { TimeStepper } from '../../src/components/TimeStepper';
 import { qk, useCircle } from '../../src/hooks/queries';
 import { bn, useT } from '../../src/i18n';
-import { colors, tints } from '../../src/theme/colors';
-import { radius } from '../../src/theme/spacing';
+import { themedStyles } from '../../src/theme/colors';
 import { formatPercentBn, toLatinDigits } from '../../src/utils/bangla';
 import { errorMessage } from '../../src/utils/errors';
 import { normalizeBdMsisdn } from '../../src/utils/phone';
 import { cleanOtp, isOtpComplete } from '../../src/utils/otp';
+import { useTheme } from '../../src/theme/useTheme';
 
 const ROLES: LinkRole[] = ['ADMIN', 'CAREGIVER', 'VIEWER'];
 const DEFAULT_MEALS: MealTimes = {
@@ -42,6 +42,7 @@ const DEFAULT_MEALS: MealTimes = {
 
 /** Screen 14: Profile details. Fields, meal times, quiet hours, roles, secondary caregiver, own phone. */
 export default function ProfileDetails() {
+  useTheme();
   const t = useT();
   const qc = useQueryClient();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -131,7 +132,7 @@ export default function ProfileDetails() {
       <Header title={profile.name} />
       <Screen edges={['bottom']}>
         <View style={styles.hero}>
-          <Avatar emoji={profile.avatar} size={84} bg={colors.surface} />
+          <Avatar name={profile.name} size={92} ring />
           <Text variant="headlineSmall" style={{ textAlign: 'center' }}>
             {profile.name}
           </Text>
@@ -407,13 +408,11 @@ export default function ProfileDetails() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themedStyles(() => ({
   hero: {
     alignItems: 'center',
     gap: 8,
-    padding: 20,
-    borderRadius: radius.xl,
-    backgroundColor: tints.mint.bg,
+    paddingVertical: 8,
   },
   heroBadges: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
-});
+}));

@@ -24,6 +24,7 @@ import { toBn } from '../../src/utils/bangla';
 import { relativeAgoBn } from '../../src/utils/dates';
 import { formAndStrengthBn, medicineNames, savingPercent } from '../../src/utils/drug';
 import { formatMoneyBn } from '../../src/utils/bangla';
+import { useTheme } from '../../src/theme/useTheme';
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -36,6 +37,7 @@ function useDebounced<T>(value: T, ms: number): T {
 
 /** Screen 6: Generic drug finder and nearby pharmacy discovery. */
 export default function Explore() {
+  useTheme();
   const t = useT();
   const [q, setQ] = useState('');
   const dq = useDebounced(q.trim(), 350);
@@ -49,7 +51,7 @@ export default function Explore() {
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
+      style={{ flex: 1 }}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
@@ -110,6 +112,7 @@ export default function Explore() {
 }
 
 function Comparison({ drug }: { drug: DrugBrand }) {
+  useTheme();
   const t = useT();
   const lang = useLang();
   const { data, isLoading, isError, error, refetch } = useQuery({
@@ -139,6 +142,7 @@ function Comparison({ drug }: { drug: DrugBrand }) {
 }
 
 function DrugCard({ drug, saving }: { drug: DrugBrand; saving?: number | null }) {
+  useTheme();
   const t = useT();
   const names = medicineNames(drug.nameEn, drug.nameBn);
   return (
@@ -175,6 +179,7 @@ function DrugCard({ drug, saving }: { drug: DrugBrand; saving?: number | null })
 }
 
 function Pharmacies({ drugId }: { drugId?: string }) {
+  useTheme();
   const t = useT();
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [area, setArea] = useState('');
@@ -264,6 +269,7 @@ function Pharmacies({ drugId }: { drugId?: string }) {
 }
 
 function PharmacyCard({ p }: { p: NearbyPharmacy }) {
+  useTheme();
   const t = useT();
   return (
     <Card style={{ gap: 10 }} borderColor={p.isPartner ? colors.primary : undefined}>
