@@ -36,5 +36,15 @@ export function Switch56({ value, onValueChange, label, hint, disabled }: Props)
 const styles = StyleSheet.create({
   row: { minHeight: MIN_TOUCH, flexDirection: 'row', alignItems: 'center', gap: 12 },
   track: { width: 64, height: 36, borderRadius: 18, padding: 3, justifyContent: 'center' },
-  thumb: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surface },
+  thumb: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.surface,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+    shadowOffset: { width: 0, height: 1 },
+  },
 });

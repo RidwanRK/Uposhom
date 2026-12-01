@@ -4,23 +4,25 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Platform, View } from 'react-native';
 import { Button } from '../../src/components/Button';
-import { Icon, type IconName } from '../../src/components/Icon';
+import { type IconName } from '../../src/components/Icon';
+import { Halo } from '../../src/components/Misc';
 import { Screen } from '../../src/components/Screen';
 import { Text } from '../../src/components/Text';
 import { useT } from '../../src/i18n';
 import { requestNotificationPermission } from '../../src/notifications/reminders';
-import { colors } from '../../src/theme/colors';
+import { colors, type TintName } from '../../src/theme/colors';
 import { toBn } from '../../src/utils/bangla';
 import { openAppSettings } from '../../src/utils/permissions';
 
 interface Step {
   key: 'notifications' | 'camera' | 'microphone';
   icon: IconName;
+  tint: TintName;
 }
 const STEPS: Step[] = [
-  { key: 'notifications', icon: 'bell-ring-outline' },
-  { key: 'camera', icon: 'camera-outline' },
-  { key: 'microphone', icon: 'microphone-outline' },
+  { key: 'notifications', icon: 'bell-ring-outline', tint: 'sun' },
+  { key: 'camera', icon: 'camera-outline', tint: 'sky' },
+  { key: 'microphone', icon: 'microphone-outline', tint: 'lilac' },
 ];
 
 const TITLE = {
@@ -79,22 +81,31 @@ export default function Permissions() {
   const done = granted[step.key];
 
   return (
-    <Screen contentStyle={{ gap: 22, paddingTop: 40, alignItems: 'stretch' }}>
-      <Text variant="caption" style={{ textAlign: 'center' }}>
-        {t('auth.permissions.stepOf', { n: toBn(i + 1), total: toBn(STEPS.length) })}
-      </Text>
-      <View style={{ alignItems: 'center', gap: 16 }}>
+    <Screen contentStyle={{ gap: 22, paddingTop: 32, alignItems: 'stretch' }}>
+      <View style={{ alignItems: 'center', gap: 8 }}>
         <View
-          style={{
-            width: 120,
-            height: 120,
-            borderRadius: 60,
-            backgroundColor: colors.primaryContainer,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
+          style={{ flexDirection: 'row', gap: 6 }}
+          importantForAccessibility="no-hide-descendants"
         >
-          <Icon name={step.icon} size={60} color="primary" />
+          {STEPS.map((s, n) => (
+            <View
+              key={s.key}
+              style={{
+                height: 8,
+                width: n === i ? 28 : 8,
+                borderRadius: 4,
+                backgroundColor: n <= i ? colors.primary : colors.outline,
+              }}
+            />
+          ))}
+        </View>
+        <Text variant="caption">
+          {t('auth.permissions.stepOf', { n: toBn(i + 1), total: toBn(STEPS.length) })}
+        </Text>
+      </View>
+      <View style={{ alignItems: 'center', gap: 16 }}>
+        <View style={{ padding: 18, borderRadius: 999, backgroundColor: colors.mintTint }}>
+          <Halo icon={step.icon} tint={step.tint} size={150} />
         </View>
         <Text variant="headlineMedium" style={{ textAlign: 'center' }} accessibilityRole="header">
           {t(TITLE[step.key])}

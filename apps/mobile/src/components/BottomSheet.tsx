@@ -48,7 +48,9 @@ export function BottomSheet({ visible, onClose, title, children, dismissable = t
                   accessibilityRole="button"
                   accessibilityLabel={t('a11y.close')}
                 >
-                  <Icon name="close" size={26} />
+                  <View style={styles.closeDot}>
+                    <Icon name="close" size={24} />
+                  </View>
                 </Pressable>
               ) : null}
             </View>
@@ -68,23 +70,31 @@ export function BottomSheet({ visible, onClose, title, children, dismissable = t
 
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...ABS, backgroundColor: 'rgba(4,43,38,0.5)' },
+  backdrop: { ...ABS, backgroundColor: 'rgba(7,40,32,0.55)' },
   sheet: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
     paddingHorizontal: 20,
-    paddingTop: 10,
+    paddingTop: 12,
     maxHeight: '88%',
     gap: 12,
   },
   handle: {
     alignSelf: 'center',
-    width: 44,
+    width: 48,
     height: 5,
     borderRadius: 3,
-    backgroundColor: colors.outline,
+    backgroundColor: colors.outlineSoft,
   },
   titleRow: { flexDirection: 'row', alignItems: 'center' },
   close: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
+  closeDot: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.surfaceVariant,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

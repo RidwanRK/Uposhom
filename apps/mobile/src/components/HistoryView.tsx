@@ -12,7 +12,15 @@ import { Button } from './Button';
 import { Card } from './Card';
 import { Badge } from './Chip';
 import { Icon } from './Icon';
-import { Banner, Disclaimer, EmptyState, ErrorState, Loading, SectionTitle } from './Misc';
+import {
+  Banner,
+  Disclaimer,
+  EmptyState,
+  ErrorState,
+  IconTile,
+  Loading,
+  SectionTitle,
+} from './Misc';
 import { Text } from './Text';
 
 /**
@@ -75,22 +83,10 @@ export function HistoryView({ profileId }: { profileId: string | undefined }) {
               </Text>
               {entries.map((e) => (
                 <Card key={e.id} style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-                  <View
-                    style={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: 22,
-                      backgroundColor: colors.primaryContainer,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <Icon
-                      name={e.kind === 'SYMPTOM' ? 'stethoscope' : 'pill'}
-                      size={24}
-                      color="primary"
-                    />
-                  </View>
+                  <IconTile
+                    icon={e.kind === 'SYMPTOM' ? 'stethoscope' : 'pill'}
+                    tint={e.kind === 'SYMPTOM' ? 'rose' : 'mint'}
+                  />
                   <View style={{ flex: 1, gap: 4 }}>
                     <Text variant="titleMedium">{e.title}</Text>
                     <Text variant="caption">
@@ -154,8 +150,8 @@ function PatternCardView({ card }: { card: PatternCard }) {
       </View>
       <View
         style={{
-          backgroundColor: colors.mintTint,
-          borderRadius: 12,
+          backgroundColor: colors.sandSoft,
+          borderRadius: 14,
           padding: 12,
           flexDirection: 'row',
           gap: 8,

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { LinkRole, MealTimes, ProfileLink } from '@uposhom/shared';
 import { api } from '../../src/api/endpoints';
 import { AppointmentsSection } from '../../src/components/AppointmentsSection';
@@ -10,15 +10,24 @@ import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
 import { Badge, Chip } from '../../src/components/Chip';
 import { Header } from '../../src/components/Header';
-import { Avatar, Banner, ErrorState, Loading, SectionTitle } from '../../src/components/Misc';
+import {
+  Avatar,
+  Banner,
+  ErrorState,
+  IconTile,
+  Loading,
+  SectionTitle,
+} from '../../src/components/Misc';
 import { Screen } from '../../src/components/Screen';
 import { StepUpSheet } from '../../src/components/StepUpSheet';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
 import { TimeStepper } from '../../src/components/TimeStepper';
 import { qk, useCircle } from '../../src/hooks/queries';
-import { useT } from '../../src/i18n';
-import { toLatinDigits } from '../../src/utils/bangla';
+import { bn, useT } from '../../src/i18n';
+import { colors, tints } from '../../src/theme/colors';
+import { radius } from '../../src/theme/spacing';
+import { formatPercentBn, toLatinDigits } from '../../src/utils/bangla';
 import { errorMessage } from '../../src/utils/errors';
 import { normalizeBdMsisdn } from '../../src/utils/phone';
 import { cleanOtp, isOtpComplete } from '../../src/utils/otp';
@@ -98,6 +107,10 @@ export default function ProfileDetails() {
     setInviteError(null);
   };
 
+  const rel = (
+    profile && profile.relationship in bn.family.relationship ? profile.relationship : 'OTHER'
+  ) as keyof typeof bn.family.relationship;
+
   if (isLoading && !data)
     return (
       <>
@@ -117,36 +130,51 @@ export default function ProfileDetails() {
     <>
       <Header title={profile.name} />
       <Screen edges={['bottom']}>
-        <View style={{ alignItems: 'center', gap: 8 }}>
-          <Avatar emoji={profile.avatar} size={72} />
+        <View style={styles.hero}>
+          <Avatar emoji={profile.avatar} size={84} bg={colors.surface} />
+          <Text variant="headlineSmall" style={{ textAlign: 'center' }}>
+            {profile.name}
+          </Text>
+          <View style={styles.heroBadges}>
+            <Badge label={t(`family.relationship.${rel}`)} tone="primary" />
+            {profile.adherenceRate != null ? (
+              <Badge
+                icon="chart-donut"
+                tone={profile.adherenceRate >= 80 ? 'green' : 'amber'}
+                label={`${formatPercentBn(profile.adherenceRate)} ${t('family.adherence')}`}
+              />
+            ) : null}
+          </View>
         </View>
         {!isAdmin ? (
           <Banner icon="information-outline" tone="mint" text={t('profile.adminOnly')} />
         ) : null}
 
-        <TextField
-          label={t('profile.name')}
-          value={name}
-          onChangeText={setName}
-          editable={isAdmin}
-        />
-        <TextField
-          label={t('profile.age')}
-          value={age}
-          onChangeText={(v) => setAge(toLatinDigits(v).replace(/\D/g, '').slice(0, 3))}
-          keyboardType="number-pad"
-          editable={isAdmin}
-        />
-        <TextField
-          label={t('profile.allergies')}
-          hint={t('profile.allergiesHint')}
-          value={allergies}
-          onChangeText={setAllergies}
-          multiline
-          editable={isAdmin}
-        />
+        <Card style={{ gap: 14 }}>
+          <TextField
+            label={t('profile.name')}
+            value={name}
+            onChangeText={setName}
+            editable={isAdmin}
+          />
+          <TextField
+            label={t('profile.age')}
+            value={age}
+            onChangeText={(v) => setAge(toLatinDigits(v).replace(/\D/g, '').slice(0, 3))}
+            keyboardType="number-pad"
+            editable={isAdmin}
+          />
+          <TextField
+            label={t('profile.allergies')}
+            hint={t('profile.allergiesHint')}
+            value={allergies}
+            onChangeText={setAllergies}
+            multiline
+            editable={isAdmin}
+          />
+        </Card>
 
-        <View style={{ gap: 8 }}>
+        <Card style={{ gap: 8 }}>
           <SectionTitle>{t('profile.mealTimes')}</SectionTitle>
           <TimeStepper
             label={t('addDependent.morning')}
@@ -168,9 +196,9 @@ export default function ProfileDetails() {
             value={meals.night}
             onChange={(v) => isAdmin && setMeals({ ...meals, night: v })}
           />
-        </View>
+        </Card>
 
-        <View style={{ gap: 8 }}>
+        <Card style={{ gap: 8 }}>
           <SectionTitle>{t('profile.quietHours')}</SectionTitle>
           <Text variant="caption">{t('profile.quietHint')}</Text>
           <TimeStepper
@@ -183,7 +211,7 @@ export default function ProfileDetails() {
             value={quiet.end}
             onChange={(v) => isAdmin && setQuiet({ ...quiet, end: v })}
           />
-        </View>
+        </Card>
 
         {isAdmin ? (
           <Button
@@ -197,7 +225,8 @@ export default function ProfileDetails() {
           <SectionTitle>{t('profile.people')}</SectionTitle>
           {(profile.links ?? []).map((l) => (
             <Card key={l.id} style={{ gap: 10 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                <IconTile icon="account-outline" tint="sky" size={44} />
                 <Text variant="titleMedium" style={{ flex: 1 }}>
                   {l.name}
                 </Text>
@@ -258,11 +287,18 @@ export default function ProfileDetails() {
 
         <AppointmentsSection profileId={profile.id} canEdit={profile.myRole !== 'VIEWER'} />
 
-        <View style={{ gap: 10 }}>
+        <Card style={{ gap: 10 }}>
           <SectionTitle>{t('profile.ownPhone')}</SectionTitle>
-          <Text variant="bodyLarge">
-            {profile.phoneLinked ? t('profile.phoneLinked') : t('profile.phoneNotLinked')}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <IconTile
+              icon={profile.phoneLinked ? 'cellphone-check' : 'cellphone-off'}
+              tint={profile.phoneLinked ? 'mint' : 'peach'}
+              size={44}
+            />
+            <Text variant="bodyLarge" style={{ flex: 1 }}>
+              {profile.phoneLinked ? t('profile.phoneLinked') : t('profile.phoneNotLinked')}
+            </Text>
+          </View>
           {isAdmin ? (
             <Button
               label={t('profile.reverify')}
@@ -270,7 +306,7 @@ export default function ProfileDetails() {
               onPress={() => setLinkOpen(true)}
             />
           ) : null}
-        </View>
+        </Card>
       </Screen>
 
       <StepUpSheet
@@ -370,3 +406,14 @@ export default function ProfileDetails() {
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  hero: {
+    alignItems: 'center',
+    gap: 8,
+    padding: 20,
+    borderRadius: radius.xl,
+    backgroundColor: tints.mint.bg,
+  },
+  heroBadges: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
+});

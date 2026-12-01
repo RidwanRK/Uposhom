@@ -94,7 +94,7 @@ function Metric({ v }: { v: ReportValue }) {
         </Text>
       </Pressable>
       {open ? (
-        <View style={{ backgroundColor: colors.mintTint, padding: 12, borderRadius: 12 }}>
+        <View style={{ backgroundColor: colors.mintTint, padding: 14, borderRadius: 14 }}>
           <Text variant="bodyLarge" color="onSurface">
             {v.explanationBn}
           </Text>

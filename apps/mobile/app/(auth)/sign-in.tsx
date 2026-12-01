@@ -4,9 +4,11 @@ import { StyleSheet, View } from 'react-native';
 import { api } from '../../src/api/endpoints';
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
+import { LogoMark } from '../../src/components/Decor';
+import { HeroLayout } from '../../src/components/HeroLayout';
 import { Icon } from '../../src/components/Icon';
+import { Avatar } from '../../src/components/Misc';
 import { PasswordField } from '../../src/components/PasswordField';
-import { Screen } from '../../src/components/Screen';
 import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
@@ -79,34 +81,51 @@ export default function SignIn() {
   };
 
   return (
-    <Screen contentStyle={{ gap: 18, paddingTop: 24 }}>
-      <Segmented
-        options={[
-          { value: 'bn', label: 'বাংলা' },
-          { value: 'en', label: 'English' },
-        ]}
-        value={language}
-        onChange={setLanguage}
-      />
-      <View style={styles.brand}>
-        <View style={styles.logo}>
-          <Icon name="medical-bag" size={40} color="onPrimary" />
-        </View>
-        <Text variant="headlineMedium" accessibilityRole="header">
-          {useSaved ? t('auth.signIn.welcomeBack') : t('auth.signIn.title')}
-        </Text>
-      </View>
-
+    <HeroLayout
+      hero={
+        <>
+          <View style={{ alignSelf: 'stretch' }}>
+            <Segmented
+              tone="onDark"
+              options={[
+                { value: 'bn', label: 'বাংলা' },
+                { value: 'en', label: 'English' },
+              ]}
+              value={language}
+              onChange={setLanguage}
+            />
+          </View>
+          <LogoMark size={76} />
+          <View style={{ alignItems: 'center', gap: 2, paddingBottom: 6 }}>
+            <Text
+              variant="headlineMedium"
+              style={{ color: colors.onPrimary, textAlign: 'center' }}
+              accessibilityRole="header"
+            >
+              {useSaved ? t('auth.signIn.welcomeBack') : t('auth.signIn.title')}
+            </Text>
+            <Text variant="bodyLarge" style={{ color: colors.sand, textAlign: 'center' }}>
+              {t('common.tagline')}
+            </Text>
+          </View>
+        </>
+      }
+    >
       {useSaved && saved ? (
-        <Card tone="mint" style={{ gap: 4 }}>
-          {saved.name ? <Text variant="titleLarge">{saved.name}</Text> : null}
-          <Text variant="bodyLarge" color="onSurfaceVariant">
-            {toBn(maskMsisdn(saved.msisdn))}
-          </Text>
+        <Card style={styles.saved}>
+          <Avatar emoji="🙂" size={52} />
+          <View style={{ flex: 1, gap: 2 }}>
+            {saved.name ? <Text variant="titleLarge">{saved.name}</Text> : null}
+            <Text variant="bodyLarge" color="onSurfaceVariant">
+              {toBn(maskMsisdn(saved.msisdn))}
+            </Text>
+          </View>
+          <Icon name="check-decagram" size={26} color="primary" />
         </Card>
       ) : (
         <TextField
           label={t('auth.signIn.phone')}
+          icon="phone-outline"
           value={phone}
           onChangeText={(v) => {
             setPhone(v);
@@ -133,9 +152,12 @@ export default function SignIn() {
       />
 
       {!knownDevice ? (
-        <Text variant="bodyMedium" color="onSurfaceVariant">
-          {t('auth.signIn.newDevice')}
-        </Text>
+        <View style={styles.note}>
+          <Icon name="cellphone-message" size={20} color="onSurfaceVariant" />
+          <Text variant="bodyMedium" style={{ flex: 1 }}>
+            {t('auth.signIn.newDevice')}
+          </Text>
+        </View>
       ) : null}
 
       <Button
@@ -167,18 +189,11 @@ export default function SignIn() {
         variant="tonal"
         onPress={() => router.push('/(auth)/account-type')}
       />
-    </Screen>
+    </HeroLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  brand: { alignItems: 'center', gap: 10 },
-  logo: {
-    width: 72,
-    height: 72,
-    borderRadius: 20,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  saved: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  note: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

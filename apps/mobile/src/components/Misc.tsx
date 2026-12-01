@@ -1,13 +1,14 @@
+import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useT } from '../i18n';
-import { colors } from '../theme/colors';
+import { colors, tints, type TintName } from '../theme/colors';
 import { MIN_TOUCH, radius } from '../theme/spacing';
 import { ApiError } from '../api/client';
 import { Button } from './Button';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 
-/** Amber info banner (battery setup nudge, offline notice). */
+/** Soft info banner (battery setup nudge, offline notice, results of an action). */
 export function Banner({
   icon = 'alert-outline',
   text,
@@ -22,23 +23,26 @@ export function Banner({
   tone?: 'amber' | 'mint';
 }) {
   const amber = tone === 'amber';
+  const fg = amber ? colors.tertiary : colors.primary;
   return (
     <View
       style={[
         styles.banner,
         {
-          backgroundColor: amber ? '#FFF1E6' : colors.mintTint,
-          borderColor: amber ? colors.tertiary : colors.primary,
+          backgroundColor: amber ? colors.amberSoft : colors.mintTint,
+          borderColor: amber ? '#F6CDB2' : '#BFE3D3',
         },
       ]}
     >
-      <Icon name={icon} size={22} color={amber ? 'tertiary' : 'primary'} />
+      <View style={styles.bannerIcon}>
+        <Icon name={icon} size={22} color={fg} />
+      </View>
       <Text variant="bodyMedium" color="onSurface" style={{ flex: 1 }}>
         {text}
       </Text>
       {actionLabel && onAction ? (
         <Pressable onPress={onAction} style={styles.bannerBtn} accessibilityRole="button">
-          <Text variant="labelLarge" style={{ color: amber ? colors.tertiary : colors.primary }}>
+          <Text variant="labelLarge" style={{ color: fg }}>
             {actionLabel}
           </Text>
         </Pressable>
@@ -58,6 +62,37 @@ export function Disclaimer({ text }: { text: string }) {
   );
 }
 
+/** A soft illustrated circle: an icon on white inside a pastel ring. */
+export function Halo({
+  icon,
+  tint = 'mint',
+  size = 112,
+}: {
+  icon: IconName;
+  tint?: TintName;
+  size?: number;
+}) {
+  const c = tints[tint];
+  const inner = Math.round(size * 0.72);
+  return (
+    <View
+      style={[
+        styles.halo,
+        { width: size, height: size, borderRadius: size / 2, backgroundColor: c.bg },
+      ]}
+    >
+      <View
+        style={[
+          styles.halo,
+          { width: inner, height: inner, borderRadius: inner / 2, backgroundColor: colors.surface },
+        ]}
+      >
+        <Icon name={icon} size={Math.round(size * 0.36)} color={c.fg} />
+      </View>
+    </View>
+  );
+}
+
 export function EmptyState({
   icon = 'pill',
   title,
@@ -71,9 +106,7 @@ export function EmptyState({
 }) {
   return (
     <View style={styles.empty}>
-      <View style={styles.emptyIcon}>
-        <Icon name={icon} size={40} color="primary" />
-      </View>
+      <Halo icon={icon} tint="mint" />
       <Text variant="bodyLarge" style={{ textAlign: 'center' }}>
         {title}
       </Text>
@@ -98,9 +131,7 @@ export function ErrorState({ error, onRetry }: { error?: unknown; onRetry?: () =
   const offline = error instanceof ApiError && error.isNetwork;
   return (
     <View style={styles.empty}>
-      <View style={[styles.emptyIcon, { backgroundColor: '#FFF1E6' }]}>
-        <Icon name={offline ? 'wifi-off' : 'alert-circle-outline'} size={40} color="tertiary" />
-      </View>
+      <Halo icon={offline ? 'wifi-off' : 'alert-circle-outline'} tint="peach" />
       <Text variant="bodyLarge" style={{ textAlign: 'center' }}>
         {offline ? t('common.noConnection') : t('common.errorGeneric')}
       </Text>
@@ -111,10 +142,10 @@ export function ErrorState({ error, onRetry }: { error?: unknown; onRetry?: () =
   );
 }
 
-export function SectionTitle({ children, right }: { children: string; right?: React.ReactNode }) {
+export function SectionTitle({ children, right }: { children: string; right?: ReactNode }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-      <Text variant="titleLarge" accessibilityRole="header">
+    <View style={styles.sectionTitle}>
+      <Text variant="titleLarge" accessibilityRole="header" style={{ flexShrink: 1 }}>
         {children}
       </Text>
       {right}
@@ -146,7 +177,9 @@ export function Stepper({
         onPress={() => onChange(Math.max(min, value - 1))}
         style={[styles.stepBtn, value <= min && { opacity: 0.35 }]}
       >
-        <Icon name="minus" size={26} color="primary" />
+        <View style={styles.stepDot}>
+          <Icon name="minus" size={24} color="primary" />
+        </View>
       </Pressable>
       <View style={{ flex: 1, alignItems: 'center' }}>
         <Text variant="titleMedium">{label}</Text>
@@ -158,22 +191,37 @@ export function Stepper({
         onPress={() => onChange(Math.min(max, value + 1))}
         style={[styles.stepBtn, value >= max && { opacity: 0.35 }]}
       >
-        <Icon name="plus" size={26} color="primary" />
+        <View style={styles.stepDot}>
+          <Icon name="plus" size={24} color="primary" />
+        </View>
       </Pressable>
     </View>
   );
 }
 
-export function Avatar({ emoji, size = 52 }: { emoji?: string; size?: number }) {
+export function Avatar({
+  emoji,
+  size = 52,
+  ring,
+  bg = colors.primaryContainer,
+}: {
+  emoji?: string;
+  size?: number;
+  /** White ring, for avatars on a coloured background. */
+  ring?: boolean;
+  bg?: string;
+}) {
   return (
     <View
       style={{
         width: size,
         height: size,
         borderRadius: size / 2,
-        backgroundColor: colors.primaryContainer,
+        backgroundColor: bg,
         alignItems: 'center',
         justifyContent: 'center',
+        borderWidth: ring ? 2.5 : 0,
+        borderColor: colors.surface,
       }}
     >
       <Text variant="headlineSmall" style={{ fontSize: size * 0.5, lineHeight: size * 0.7 }}>
@@ -183,14 +231,120 @@ export function Avatar({ emoji, size = 52 }: { emoji?: string; size?: number }) 
   );
 }
 
+/** A rounded-square pastel tile holding one icon (lists, settings rows, quick actions). */
+export function IconTile({
+  icon,
+  tint = 'mint',
+  size = 48,
+}: {
+  icon: IconName;
+  tint?: TintName;
+  size?: number;
+}) {
+  const c = tints[tint];
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: Math.round(size * 0.32),
+        backgroundColor: c.bg,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Icon name={icon} size={Math.round(size * 0.52)} color={c.fg} />
+    </View>
+  );
+}
+
+/** Pressed feedback without a style function (NativeWind's Pressable wrapper can drop one). */
+function usePressed() {
+  const [pressed, setPressed] = useState(false);
+  return {
+    pressed,
+    handlers: { onPressIn: () => setPressed(true), onPressOut: () => setPressed(false) },
+  };
+}
+
+/** Quick action: a big pastel icon tile with a short label under it (Home grid). */
+export function ActionTile({
+  icon,
+  label,
+  tint,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  tint: TintName;
+  onPress: () => void;
+}) {
+  const { pressed, handlers } = usePressed();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      {...handlers}
+      style={[styles.actionTile, pressed && styles.pressed]}
+    >
+      <View style={[styles.actionIcon, { backgroundColor: tints[tint].bg }]}>
+        <Icon name={icon} size={30} color={tints[tint].fg} />
+      </View>
+      <Text variant="bodyMedium" color="onSurface" style={styles.actionLabel} numberOfLines={2}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** A wide pastel card with an icon and a label (two side by side, as in the Vault). */
+export function ActionCard({
+  icon,
+  label,
+  tint,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  tint: TintName;
+  onPress: () => void;
+}) {
+  const { pressed, handlers } = usePressed();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      {...handlers}
+      style={[styles.actionCard, { backgroundColor: tints[tint].bg }, pressed && styles.pressed]}
+    >
+      <View style={styles.actionCardIcon}>
+        <Icon name={icon} size={26} color={tints[tint].fg} />
+      </View>
+      <Text variant="titleMedium" style={{ flex: 1 }} numberOfLines={2}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     padding: 12,
-    borderRadius: radius.md,
-    borderWidth: 1.5,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+  },
+  bannerIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   bannerBtn: {
     minHeight: MIN_TOUCH,
@@ -202,27 +356,62 @@ const styles = StyleSheet.create({
   disclaimer: {
     flexDirection: 'row',
     gap: 8,
-    padding: 12,
+    padding: 14,
     backgroundColor: colors.surfaceVariant,
     borderRadius: radius.md,
     alignItems: 'flex-start',
   },
   empty: { alignItems: 'center', justifyContent: 'center', gap: 14, padding: 28 },
-  emptyIcon: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: colors.primaryContainer,
+  halo: { alignItems: 'center', justifyContent: 'center' },
+  sectionTitle: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: colors.outline,
-    borderRadius: radius.md,
+    borderRadius: radius.pill,
     backgroundColor: colors.surface,
+    paddingHorizontal: 2,
   },
   stepBtn: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
+  stepDot: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.mintTint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionTile: { flex: 1, alignItems: 'center', gap: 8, minHeight: MIN_TOUCH, paddingVertical: 4 },
+  actionIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionLabel: { textAlign: 'center', fontWeight: '600' },
+  actionCard: {
+    flex: 1,
+    minHeight: 76,
+    borderRadius: radius.lg,
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  actionCardIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pressed: { opacity: 0.85, transform: [{ scale: 0.97 }] },
 });

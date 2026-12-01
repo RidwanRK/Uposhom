@@ -14,11 +14,12 @@ pnpm web:mock    # http://localhost:8081
 (`src/api/mock/`). Every screen works, no network calls are made, and data resets on reload. Notifee,
 the camera and exact alarms do not run in a browser.
 
-Mock accounts: sign up with any valid mobile number, a name and a password of 8 or more characters;
-the SMS code is always `12345` (Applink codes are 5 digits). One number holds one account, family or
-pharmacy. Number endings `1111` / `9999` / `0000` / `5555` show the four sign-up error states.
-`01700000099` with password `demo1234` is a Premium demo account with three profiles, alerts and agent
-traces (the first sign-in asks for the code, as on a new phone).
+Mock accounts: sign-in is not checked. Any valid mobile number with any password goes straight in,
+with no code step; a new number gets a Free family account. Sign up instead to try the pharmacy
+account or the code screen: any valid mobile number, a name and a password of 8 or more characters,
+and the SMS code is always `12345` (Applink codes are 5 digits). Number endings `1111` / `9999` /
+`0000` / `5555` show the four sign-up error states. `01700000099` is a Premium demo account with
+three profiles, alerts and agent traces.
 
 ## Live build
 

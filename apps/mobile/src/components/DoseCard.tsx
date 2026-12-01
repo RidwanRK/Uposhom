@@ -17,13 +17,15 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import type { Dose } from '@uposhom/shared';
 import { useLang, useT } from '../i18n';
-import { colors } from '../theme/colors';
+import { colors, type TintName } from '../theme/colors';
 import { MIN_TOUCH, elevation, radius } from '../theme/spacing';
 import { formAndStrengthBn, medicineNames } from '../utils/drug';
-import { formatTimeBn } from '../utils/dates';
+import type { Bucket } from '../utils/bangla';
+import { bucketOfInstant, formatTimeBn } from '../utils/dates';
 import { Button } from './Button';
 import { Badge } from './Chip';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
+import { IconTile } from './Misc';
 import { Text } from './Text';
 
 interface Props {
@@ -122,11 +124,13 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
             ? dose.instructions
             : t('dose.mealNone');
   const badge = formAndStrengthBn(dose.form, dose.strength ?? dose.medicine.replace(/^[^\d]*/, ''));
-  const borderColor = overdue
-    ? colors.tertiary
-    : dose.status === 'TAKEN' || dose.status === 'TAKEN_LATE'
-      ? colors.taken
-      : colors.surfaceVariant;
+  const taken = dose.status === 'TAKEN' || dose.status === 'TAKEN_LATE';
+  const borderColor = overdue ? colors.tertiary : taken ? colors.taken : colors.outlineSoft;
+  const tint: TintName = taken
+    ? 'mint'
+    : overdue
+      ? 'peach'
+      : BUCKET_TINT[bucketOfInstant(dose.dueAt)];
 
   return (
     <View style={{ gap: 8 }}>
@@ -151,29 +155,37 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
         </Animated.View>
 
         <GestureDetector gesture={pan}>
-          <Animated.View style={[styles.card, { borderColor }, fg]}>
+          <Animated.View
+            style={[styles.card, { borderColor, borderWidth: overdue || taken ? 2 : 1 }, fg]}
+          >
             <View style={styles.topRow}>
+              <IconTile icon={formIcon(dose.form)} tint={tint} size={52} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text variant="headlineSmall">{name}</Text>
+                {names.secondary ? <Text variant="bodyMedium">({names.secondary})</Text> : null}
+                {badge ? <Text variant="bodyMedium">{badge}</Text> : null}
+              </View>
+              {taken ? <Icon name="check-circle" size={30} color="taken" /> : null}
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.chips}>
               <View style={styles.time}>
                 <Icon name="clock-outline" size={18} color="onPrimaryContainer" />
                 <Text variant="titleMedium" style={{ color: colors.onPrimaryContainer }}>
                   {formatTimeBn(dose.dueAt)}
                 </Text>
               </View>
-              <StatusPill dose={dose} overdue={overdue} />
-            </View>
-
-            <Text variant="headlineSmall">{name}</Text>
-            {names.secondary ? <Text variant="bodyMedium">({names.secondary})</Text> : null}
-            {badge ? <Text variant="bodyMedium">{badge}</Text> : null}
-
-            <View style={styles.chips}>
               {mealLabel ? (
                 <View style={styles.mealChip}>
-                  <Text variant="bodyMedium" style={{ color: colors.onPrimaryContainer }}>
+                  <Icon name="silverware-fork-knife" size={16} color="onSurfaceVariant" />
+                  <Text variant="bodyMedium" color="onSurface">
                     {mealLabel}
                   </Text>
                 </View>
               ) : null}
+              <StatusPill dose={dose} overdue={overdue} />
               {dose.isCritical ? (
                 <Badge tone="amber" icon="alert-circle" label={t('dose.criticalBadge')} />
               ) : null}
@@ -181,8 +193,10 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
 
             {swipeEnabled ? (
               <View style={styles.hint}>
-                <Icon name="arrow-right-bold-outline" size={18} color="onSurfaceVariant" />
-                <Text variant="caption">{t('home.swipeHint')}</Text>
+                <Icon name="gesture-swipe-right" size={20} color="primary" />
+                <Text variant="caption" color="primary" style={{ fontWeight: '600' }}>
+                  {t('home.swipeHint')}
+                </Text>
               </View>
             ) : null}
           </Animated.View>
@@ -191,7 +205,8 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
 
       {swipeEnabled ? (
         <View style={styles.actions}>
-          <View style={{ flex: 1 }}>
+          {/* Snooze has the longer label; Skip is short, so it takes less of the row. */}
+          <View style={{ flex: 3 }}>
             <Button
               label={t('dose.snooze')}
               variant="secondary"
@@ -199,7 +214,7 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
               onPress={onSnooze}
             />
           </View>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 2 }}>
             <Button
               label={t('dose.skip')}
               variant="ghost"
@@ -211,6 +226,30 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
       ) : null}
     </View>
   );
+}
+
+/** Morning sun, noon peach, afternoon sky, night lilac: the tint tells the time of day at a glance. */
+export const BUCKET_TINT: Record<Bucket, TintName> = {
+  morning: 'sun',
+  noon: 'peach',
+  evening: 'sky',
+  night: 'lilac',
+};
+
+export const BUCKET_ICON: Record<Bucket, IconName> = {
+  morning: 'weather-sunset-up',
+  noon: 'white-balance-sunny',
+  evening: 'weather-sunset',
+  night: 'weather-night',
+};
+
+function formIcon(form: string | undefined): IconName {
+  const f = (form ?? '').toLowerCase();
+  if (f.includes('syrup') || f.includes('suspension')) return 'bottle-tonic-plus-outline';
+  if (f.includes('inject')) return 'needle';
+  if (f.includes('drop')) return 'eyedropper';
+  if (f.includes('inhaler')) return 'lungs';
+  return 'pill';
 }
 
 function StatusPill({ dose, overdue }: { dose: Dose; overdue: boolean }) {
@@ -243,29 +282,32 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    borderWidth: 2,
     padding: 16,
-    gap: 6,
+    gap: 10,
     minHeight: MIN_TOUCH * 2,
     ...elevation.card,
   },
-  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  divider: { height: 1, backgroundColor: colors.outlineSoft },
   time: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     backgroundColor: colors.primaryContainer,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
     borderRadius: radius.pill,
   },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 4 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   mealChip: {
-    backgroundColor: colors.primaryContainer,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.surfaceVariant,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: radius.pill,
   },
-  hint: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 },
+  hint: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   actions: { flexDirection: 'row', gap: 8 },
 });
