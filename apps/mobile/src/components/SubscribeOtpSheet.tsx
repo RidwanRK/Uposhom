@@ -7,6 +7,7 @@ import { errorMessage } from '../utils/errors';
 import { OTP_LENGTH, cleanOtp, isOtpComplete } from '../utils/otp';
 import { BottomSheet } from './BottomSheet';
 import { Button } from './Button';
+import { colors } from '../theme/colors';
 import { Text } from './Text';
 import { TextField } from './TextField';
 
@@ -108,7 +109,7 @@ export function SubscribeOtpSheet({
         </>
       )}
       {!sent && error ? (
-        <Text variant="bodyMedium" style={{ color: '#C62828' }}>
+        <Text variant="bodyMedium" style={{ color: colors.emergency }}>
           {error}
         </Text>
       ) : null}

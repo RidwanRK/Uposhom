@@ -79,17 +79,17 @@ export function OtpBoxes({ value, onChange, label, error, autoFocus }: Props) {
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
   box: {
-    width: 54,
-    height: 64,
+    width: 56,
+    height: 66,
     borderRadius: radius.md,
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderColor: colors.outline,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   filled: { borderColor: colors.primary, backgroundColor: colors.mintTint },
-  current: { borderColor: colors.primary, borderWidth: 3 },
+  current: { borderColor: colors.primary, borderWidth: 2.5, backgroundColor: colors.surface },
   errorBox: { borderColor: colors.emergency },
   digit: { fontFamily: fonts.bold, textAlign: 'center' },
   // Off screen but still focusable, so the system keyboard and SMS autofill target it.

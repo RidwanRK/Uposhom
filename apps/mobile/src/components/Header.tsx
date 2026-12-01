@@ -1,62 +1,93 @@
 import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH } from '../theme/spacing';
-import { Icon } from './Icon';
+import { ContourLines, Wave } from './Decor';
+import { IconButton } from './IconButton';
 import { Text } from './Text';
 
 interface Props {
   title: string;
   right?: ReactNode;
   onBack?: () => void;
-  /** Hide the back arrow (root-level screens). */
+  /** Root-level screens (pharmacy tabs, first-run setup): no back button, green title panel. */
   noBack?: boolean;
-  tone?: 'primary' | 'plain';
 }
 
-/** Stack screen header: 56dp back button, title, optional right action. */
-export function Header({ title, right, onBack, noBack, tone = 'primary' }: Props) {
+/**
+ * Stack screen header on the light background: a rounded back tile, a centred title and an optional
+ * right action. Root screens get the green panel with a curved edge instead, like the family top bar.
+ */
+export function Header({ title, right, onBack, noBack }: Props) {
   const t = useT();
-  const dark = tone === 'primary';
-  const fg = dark ? colors.onPrimary : colors.onSurface;
+  if (noBack) {
+    return (
+      <View style={styles.safe}>
+        <StatusBar style="light" />
+        <View style={styles.green}>
+          <ContourLines opacity={0.22} />
+          <SafeAreaView edges={['top']}>
+            <View style={styles.rootRow}>
+              <Text
+                variant="headlineMedium"
+                style={{ flex: 1, color: colors.onPrimary }}
+                numberOfLines={1}
+                accessibilityRole="header"
+              >
+                {title}
+              </Text>
+              {right}
+            </View>
+          </SafeAreaView>
+        </View>
+        <Wave />
+      </View>
+    );
+  }
   return (
-    <SafeAreaView
-      edges={['top']}
-      style={{ backgroundColor: dark ? colors.primary : colors.background }}
-    >
+    <SafeAreaView edges={['top']} style={styles.safe}>
+      <StatusBar style="dark" />
       <View style={styles.row}>
-        {noBack ? (
-          <View style={{ width: 16 }} />
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('a11y.back')}
-            onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))}
-            style={styles.btn}
-            android_ripple={{ color: 'rgba(255,255,255,0.2)', borderless: true }}
-          >
-            <Icon name="arrow-left" size={26} color={fg} />
-          </Pressable>
-        )}
+        <IconButton
+          icon="arrow-left"
+          label={t('a11y.back')}
+          onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))}
+        />
         <Text
-          variant="headlineSmall"
-          style={{ color: fg, flex: 1 }}
+          variant="titleLarge"
+          style={styles.title}
           numberOfLines={1}
           accessibilityRole="header"
         >
           {title}
         </Text>
-        <View style={styles.right}>{right}</View>
+        {/* Same width as the back button, so the title stays centred. */}
+        <View style={styles.side}>{right}</View>
       </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { minHeight: MIN_TOUCH + 8, flexDirection: 'row', alignItems: 'center', paddingRight: 8 },
-  btn: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
-  right: { flexDirection: 'row', alignItems: 'center' },
+  safe: { backgroundColor: colors.background },
+  green: { backgroundColor: colors.primary, overflow: 'hidden' },
+  row: {
+    minHeight: MIN_TOUCH + 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+  },
+  title: { flex: 1, textAlign: 'center', paddingHorizontal: 4 },
+  side: { minWidth: MIN_TOUCH, alignItems: 'flex-end' },
+  rootRow: {
+    minHeight: MIN_TOUCH + 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 6,
+  },
 });

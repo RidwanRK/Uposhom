@@ -9,7 +9,14 @@ import { Card } from '../../src/components/Card';
 import { Badge } from '../../src/components/Chip';
 import { HistoryView } from '../../src/components/HistoryView';
 import { Icon } from '../../src/components/Icon';
-import { EmptyState, ErrorState, Loading, SectionTitle } from '../../src/components/Misc';
+import {
+  ActionCard,
+  EmptyState,
+  ErrorState,
+  IconTile,
+  Loading,
+  SectionTitle,
+} from '../../src/components/Misc';
 import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
 import { qk, useActiveProfile, useTodayDoses } from '../../src/hooks/queries';
@@ -34,21 +41,25 @@ export default function Vault() {
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
-      <Text variant="headlineMedium" accessibilityRole="header">
-        {t('vault.title')}
-      </Text>
+      <View style={{ gap: 2 }}>
+        <Text variant="headlineMedium" accessibilityRole="header">
+          {t('vault.title')}
+        </Text>
+        <Text variant="bodyMedium">{t('vault.subtitle')}</Text>
+      </View>
       <View style={styles.quick}>
-        <View style={{ flex: 1 }}>
-          <Button label={t('vault.addScan')} icon="plus" onPress={() => router.push('/scan')} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Button
-            label={t('vault.symptoms')}
-            icon="stethoscope"
-            variant="tonal"
-            onPress={() => router.push('/symptoms')}
-          />
-        </View>
+        <ActionCard
+          icon="line-scan"
+          tint="sky"
+          label={t('vault.addScan')}
+          onPress={() => router.push('/scan')}
+        />
+        <ActionCard
+          icon="stethoscope"
+          tint="rose"
+          label={t('vault.symptoms')}
+          onPress={() => router.push('/symptoms')}
+        />
       </View>
       <Segmented<Seg>
         value={seg}
@@ -101,14 +112,14 @@ function RxList({ profileId }: { profileId: string | undefined }) {
       <SectionTitle>{t('vault.todaysMedicines')}</SectionTitle>
       {meds.map((m) => (
         <Card key={m.sub} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <View style={styles.medIcon}>
-            <Icon name="pill" size={26} color="primary" />
-          </View>
+          <IconTile icon="pill" tint="mint" />
           <View style={{ flex: 1 }}>
             <Text variant="titleMedium">{m.name}</Text>
             {m.name !== m.sub ? <Text variant="caption">{m.sub}</Text> : null}
           </View>
-          {m.critical ? <Badge tone="amber" icon="alert-circle" label="Critical" /> : null}
+          {m.critical ? (
+            <Badge tone="amber" icon="alert-circle" label={t('dose.criticalBadge')} />
+          ) : null}
         </Card>
       ))}
     </View>
@@ -171,9 +182,7 @@ function ReportList({ profileId }: { profileId: string | undefined }) {
           onPress={() => router.push(`/report/${r.id}`)}
         >
           <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <View style={styles.medIcon}>
-              <Icon name="flask-outline" size={26} color="primary" />
-            </View>
+            <IconTile icon="flask-outline" tint="lilac" />
             <View style={{ flex: 1, gap: 2 }}>
               <Text variant="titleMedium">{r.testType}</Text>
               <Text variant="bodyMedium">{r.center}</Text>
@@ -188,14 +197,6 @@ function ReportList({ profileId }: { profileId: string | undefined }) {
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 16, gap: 14, paddingBottom: 32 },
+  content: { paddingHorizontal: 20, paddingTop: 4, gap: 16, paddingBottom: 32 },
   quick: { flexDirection: 'row', gap: 10 },
-  medIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.primaryContainer,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 });

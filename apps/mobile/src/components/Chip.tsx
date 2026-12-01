@@ -12,8 +12,9 @@ interface ChipProps {
   style?: StyleProp<ViewStyle>;
 }
 
-/** Tappable filter / choice chip. 56dp tall like every other touch target. */
+/** Tappable filter / choice chip: solid green when chosen. 56dp tall like every other touch target. */
 export function Chip({ label, selected, onPress, icon, style }: ChipProps) {
+  const fg = selected ? colors.onPrimary : colors.onSurface;
   return (
     <Pressable
       accessibilityRole="button"
@@ -22,22 +23,14 @@ export function Chip({ label, selected, onPress, icon, style }: ChipProps) {
       style={[
         styles.chip,
         {
-          backgroundColor: selected ? colors.primaryContainer : colors.surface,
+          backgroundColor: selected ? colors.primary : colors.surface,
           borderColor: selected ? colors.primary : colors.outline,
         },
         style,
       ]}
     >
-      {icon ? (
-        <Icon name={icon} size={20} color={selected ? 'onPrimaryContainer' : 'onSurfaceVariant'} />
-      ) : null}
-      <Text
-        variant="bodyLarge"
-        style={{
-          color: selected ? colors.onPrimaryContainer : colors.onSurface,
-          fontWeight: selected ? '700' : '400',
-        }}
-      >
+      {icon ? <Icon name={icon} size={20} color={fg} /> : null}
+      <Text variant="bodyLarge" style={{ color: fg, fontWeight: selected ? '700' : '400' }}>
         {label}
       </Text>
     </Pressable>
@@ -45,13 +38,15 @@ export function Chip({ label, selected, onPress, icon, style }: ChipProps) {
 }
 
 type Tone = 'primary' | 'amber' | 'green' | 'gray' | 'red' | 'coral';
+
+/** Soft tinted badges with dark text: each pairing is at least 5.4:1. */
 const TONES: Record<Tone, { bg: string; fg: string }> = {
   primary: { bg: colors.primaryContainer, fg: colors.onPrimaryContainer },
-  amber: { bg: colors.tertiary, fg: colors.onTertiary },
-  green: { bg: colors.taken, fg: colors.onPrimary },
-  gray: { bg: colors.skip, fg: colors.onPrimary },
-  red: { bg: colors.emergency, fg: colors.onError },
-  coral: { bg: colors.tertiary, fg: colors.onTertiary },
+  amber: { bg: '#FFE9DA', fg: '#9A3412' },
+  green: { bg: '#DDF3E6', fg: '#11643C' },
+  gray: { bg: '#ECEFF1', fg: '#455A64' },
+  red: { bg: '#FDE4E4', fg: '#B71C1C' },
+  coral: { bg: '#FFE9DA', fg: '#9A3412' },
 };
 
 /** Non-interactive status badge (no 56dp requirement: it is a label, not a control). */
@@ -78,9 +73,9 @@ export function Badge({
 const styles = StyleSheet.create({
   chip: {
     minHeight: MIN_TOUCH,
-    paddingHorizontal: 18,
+    paddingHorizontal: 20,
     borderRadius: radius.pill,
-    borderWidth: 2,
+    borderWidth: 1.5,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

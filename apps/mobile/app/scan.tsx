@@ -23,6 +23,7 @@ import { ApiError } from '../src/api/client';
 import { api } from '../src/api/endpoints';
 import { Button } from '../src/components/Button';
 import { Icon, type IconName } from '../src/components/Icon';
+import { Halo } from '../src/components/Misc';
 import { Screen } from '../src/components/Screen';
 import { Text } from '../src/components/Text';
 import { useActiveProfile } from '../src/hooks/queries';
@@ -118,7 +119,7 @@ export default function Scan() {
     return (
       <Screen contentStyle={{ gap: 18, paddingTop: 48, alignItems: 'stretch' }}>
         <View style={{ alignItems: 'center', gap: 14 }}>
-          <Icon name="camera-off-outline" size={64} color="primary" />
+          <Halo icon="camera-off-outline" tint="sky" size={132} />
           <Text variant="headlineMedium" style={{ textAlign: 'center' }}>
             {t('scan.permissionTitle')}
           </Text>

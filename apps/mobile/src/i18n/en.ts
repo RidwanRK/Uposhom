@@ -38,6 +38,7 @@ export const en: Dictionary<typeof bn> = {
     comingSoon: 'This feature is coming soon.',
     appName: 'Uposhom',
     days: '{{n}} days',
+    tagline: "Caring for your family's medicines, made simple",
   },
   a11y: {
     close: 'Close',
@@ -178,6 +179,22 @@ export const en: Dictionary<typeof bn> = {
     offlineBanner: 'No internet. Showing the saved routine.',
     viewerNote: 'You can only view.',
     buckets: { morning: 'Morning', noon: 'Noon', evening: 'Afternoon', night: 'Night' },
+    greeting: {
+      morning: 'Good morning',
+      noon: 'Good afternoon',
+      afternoon: 'Good afternoon',
+      evening: 'Good evening',
+    },
+    quickTitle: 'What would you like to do?',
+    tiles: {
+      scan: 'Scan',
+      symptoms: 'Symptoms',
+      ask: 'Ask',
+      find: 'Find medicine',
+    },
+    nextDose: 'Next medicine',
+    allDone: 'No more medicines left today',
+    dosesLeft: '{{n}} more to take today',
   },
   dose: {
     taken: 'Taken',
@@ -253,6 +270,7 @@ export const en: Dictionary<typeof bn> = {
   },
   family: {
     title: 'Family',
+    subtitle: "Everyone's medicines in one place",
     members: 'Members',
     add: 'Add member',
     limit: 'The free version has one profile. Get Premium to add more members.',
@@ -324,6 +342,7 @@ export const en: Dictionary<typeof bn> = {
   },
   vault: {
     title: 'Health vault',
+    subtitle: 'Prescriptions, reports and sickness history',
     segPrescriptions: 'Prescription vault',
     segReports: 'Lab report vault',
     segHistory: 'Health history',
@@ -351,6 +370,7 @@ export const en: Dictionary<typeof bn> = {
   explore: {
     title: 'Services',
     heading: 'Find medicines',
+    subtitle: 'Cheaper alternatives and nearby pharmacies',
     search: 'e.g. Napa, Paracetamol, Seclo',
     none: 'No medicine found. Try a different spelling.',
     price: 'Price',

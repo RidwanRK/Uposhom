@@ -132,9 +132,11 @@ export default function Symptoms() {
       <Screen edges={['bottom']}>
         {phase === 'describe' ? (
           <>
-            <Text variant="headlineSmall" style={{ textAlign: 'center' }}>
-              {t('symptoms.prompt')}
-            </Text>
+            <Card tone="peach" style={{ alignItems: 'center' }}>
+              <Text variant="headlineSmall" style={{ textAlign: 'center' }}>
+                {t('symptoms.prompt')}
+              </Text>
+            </Card>
             <MicOrb
               active={recording}
               busy={transcribing}

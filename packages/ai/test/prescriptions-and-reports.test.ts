@@ -90,7 +90,7 @@ describe('Medical Data Integrity & Synthetic Fixture Validation', () => {
 
   describe('DGDA Drug Catalog & Lab Glossary Catalog', () => {
     it('has 150+ hand-verified DGDA medicine records with Bangla aliases', () => {
-      const drugsPath = path.join(dataDir, 'dgda-drugs.json');
+      const drugsPath = path.join(dataDir, 'drug-overrides.json');
       const drugs = JSON.parse(fs.readFileSync(drugsPath, 'utf-8'));
 
       expect(drugs.length).toBeGreaterThanOrEqual(150);

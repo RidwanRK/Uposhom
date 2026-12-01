@@ -60,11 +60,9 @@ const styles = StyleSheet.create({
   btn: {
     width: MIN_TOUCH,
     height: MIN_TOUCH,
-    borderRadius: radius.md,
-    borderWidth: 2,
-    borderColor: colors.outline,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surface,
+    backgroundColor: colors.mintTint,
   },
 });

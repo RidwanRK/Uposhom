@@ -12,7 +12,7 @@ import { MIN_TOUCH, radius } from '../theme/spacing';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 
-type Variant = 'primary' | 'secondary' | 'tonal' | 'danger' | 'success' | 'ghost' | 'onDark';
+type Variant = 'primary' | 'secondary' | 'tonal' | 'danger' | 'success' | 'ghost' | 'light';
 
 const STYLES: Record<Variant, { bg: string; fg: string; border?: string }> = {
   primary: { bg: colors.primary, fg: colors.onPrimary },
@@ -21,7 +21,8 @@ const STYLES: Record<Variant, { bg: string; fg: string; border?: string }> = {
   danger: { bg: colors.emergency, fg: colors.onError },
   success: { bg: colors.taken, fg: colors.onPrimary },
   ghost: { bg: 'transparent', fg: colors.primary },
-  onDark: { bg: colors.surface, fg: colors.emergency },
+  /** White pill on a green panel. */
+  light: { bg: colors.surface, fg: colors.primary },
 };
 
 /** A disabled button stays readable: solid grey with dark text, never a faded colour on white. */
@@ -41,7 +42,7 @@ interface Props {
 }
 
 /**
- * Minimum 56dp tall (design.md section 4).
+ * Pill-shaped button, minimum 56dp tall (design.md section 4).
  *
  * The style is a plain array, never a `style={({ pressed }) => ...}` function: with NativeWind's
  * JSX transform, Pressable is wrapped by react-native-css-interop, which can drop a style function,
@@ -79,7 +80,7 @@ export function Button({
         {
           backgroundColor: s.bg,
           borderColor: s.border ?? 'transparent',
-          borderWidth: s.border ? 2 : 0,
+          borderWidth: s.border ? 1.5 : 0,
         },
         !fullWidth && styles.inline,
         pressed && !inactive && styles.pressed,
@@ -91,7 +92,10 @@ export function Button({
       ) : (
         <View style={styles.row}>
           {icon ? <Icon name={icon} size={22} color={s.fg} /> : null}
-          <Text variant="labelLarge" style={{ color: s.fg, flexShrink: 1, textAlign: 'center' }}>
+          <Text
+            variant="labelLarge"
+            style={{ color: s.fg, flexShrink: 1, textAlign: 'center', fontSize: 16 }}
+          >
             {label}
           </Text>
         </View>
@@ -104,13 +108,13 @@ const styles = StyleSheet.create({
   base: {
     minHeight: MIN_TOUCH,
     minWidth: MIN_TOUCH,
-    borderRadius: radius.md,
-    paddingHorizontal: 20,
+    borderRadius: radius.pill,
+    paddingHorizontal: 16,
     paddingVertical: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
   inline: { alignSelf: 'flex-start' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  pressed: { opacity: 0.85 },
+  pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
 });

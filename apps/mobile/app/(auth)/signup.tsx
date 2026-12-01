@@ -87,7 +87,6 @@ export default function Signup() {
         title={
           accountType === 'PHARMACY' ? t('auth.signup.titlePharmacy') : t('auth.signup.titleFamily')
         }
-        tone="plain"
       />
       <Screen edges={['bottom']} contentStyle={{ gap: 16 }}>
         <TextField

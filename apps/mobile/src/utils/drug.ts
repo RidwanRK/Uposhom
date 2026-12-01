@@ -60,8 +60,11 @@ export function medicineNames(nameEn: string, nameBn?: string | null): MedicineN
   return { primary: nameBn, secondary: nameEn };
 }
 
-/** Savings between two indicative prices, rounded; null if not cheaper. Never claims bioequivalence. */
+/**
+ * Savings between two indicative prices, rounded; null if not cheaper or either price is unknown
+ * (0). Never claims bioequivalence.
+ */
 export function savingPercent(original: number, alt: number): number | null {
-  if (!(original > 0) || alt >= original) return null;
+  if (!(original > 0) || !(alt > 0) || alt >= original) return null;
   return Math.round(((original - alt) / original) * 100);
 }

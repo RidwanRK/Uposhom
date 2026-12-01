@@ -106,7 +106,7 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
 
       {errors?.reasons?.length ? (
         <View
-          style={{ gap: 4, backgroundColor: '#FDECEA', padding: 10, borderRadius: 10 }}
+          style={{ gap: 4, backgroundColor: colors.dangerSoft, padding: 10, borderRadius: 10 }}
           accessibilityLiveRegion="polite"
         >
           {errors.reasons.map((r) => (
@@ -123,7 +123,7 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
             flexDirection: 'row',
             gap: 8,
             alignItems: 'center',
-            backgroundColor: '#FFF1E6',
+            backgroundColor: colors.amberSoft,
             padding: 10,
             borderRadius: 10,
           }}

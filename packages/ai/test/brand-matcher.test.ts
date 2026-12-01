@@ -5,7 +5,10 @@ import {
   computeTrigramSimilarity,
   normalizeBanglaText,
   isBanglaScript,
+  loadDgdaCatalog,
+  getDrugById,
 } from '../src/matching/brand-matcher.js';
+import { findGenericAlternatives } from '../src/agents/generic-agent.js';
 
 describe('Bilingual Brand Matching & Trigram Search Engine', () => {
   it('detects Bangla script accurately', () => {
@@ -76,5 +79,45 @@ describe('Bilingual Brand Matching & Trigram Search Engine', () => {
   it('flags unverified or non-existent brand names as low confidence', () => {
     const unknown = matchBrand('XylophoneNonExistentMedicine999');
     expect(unknown.isHighConfidence).toBe(false);
+  });
+});
+
+describe('Imported catalogue (data/dgda-drugs.json)', () => {
+  it('holds the full dataset with the curated entries merged in, ids unique', () => {
+    const catalog = loadDgdaCatalog();
+    expect(catalog.length).toBeGreaterThan(20000);
+    expect(new Set(catalog.map((d) => d.id)).size).toBe(catalog.length);
+    // Curated ids stay stable: pharmacy stock rows point at them.
+    expect(getDrugById('dgda-napa-500')).toMatchObject({ nameEn: 'Napa', nameBn: 'নাপা' });
+  });
+
+  it('finds a brand that only the dataset has, with its price and alternatives', () => {
+    expect(matchBrand('Curacid').bestMatch?.drug).toMatchObject({
+      generic: 'Esomeprazole',
+      strength: '20mg',
+      indicativePrice: 7,
+    });
+    const alt = findGenericAlternatives('Curacid');
+    expect(alt?.alternatives.length).toBeGreaterThan(0);
+    for (const a of alt!.alternatives) {
+      expect(a).toMatchObject({
+        generic: 'Esomeprazole',
+        strength: '20mg',
+        form: alt!.original.form,
+      });
+    }
+    const prices = alt!.alternatives.map((a) => a.indicativePrice).filter((p) => p > 0);
+    expect(prices).toEqual([...prices].sort((a, b) => a - b));
+  });
+
+  it('puts the curated entry first among same-name brands', () => {
+    expect(matchBrand('Napa').bestMatch?.drug.id).toBe('dgda-napa-500');
+  });
+
+  it('answers a query over the whole catalogue in well under 50 ms once indexed', () => {
+    matchBrand('warm up the index');
+    const started = performance.now();
+    for (const q of ['Curacid', 'seclo', 'Napa Extnd', 'নাপা', 'Amlocard 5']) matchBrand(q);
+    expect((performance.now() - started) / 5).toBeLessThan(50);
   });
 });

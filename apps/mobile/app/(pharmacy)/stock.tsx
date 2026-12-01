@@ -5,7 +5,7 @@ import type { MyPharmacyResponse, StockStatus } from '@uposhom/shared';
 import { api } from '../../src/api/endpoints';
 import { Card } from '../../src/components/Card';
 import { Header } from '../../src/components/Header';
-import { Banner, EmptyState, ErrorState, Loading } from '../../src/components/Misc';
+import { Banner, EmptyState, ErrorState, IconTile, Loading } from '../../src/components/Misc';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
 import { qk } from '../../src/hooks/queries';
@@ -15,6 +15,9 @@ import { MIN_TOUCH } from '../../src/theme/spacing';
 import { relativeAgoBn } from '../../src/utils/dates';
 import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
 import { errorMessage } from '../../src/utils/errors';
+
+/** Soft green with dark green text (6.2:1). */
+const IN_STOCK = { bg: '#DDF3E6', fg: '#11643C' };
 
 /** Pharmacy tab 1: a searchable list of the store's medicines with a large In Stock / Out of Stock toggle. */
 export default function Stock() {
@@ -62,10 +65,11 @@ export default function Stock() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Header title={t('pharmacy.stockTitle')} noBack />
       <ScrollView
-        contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 32 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, gap: 12, paddingBottom: 32 }}
         keyboardShouldPersistTaps="handled"
       >
         <TextField
+          icon="magnify"
           value={q}
           onChangeText={setQ}
           placeholder={t('pharmacy.stockSearch')}
@@ -81,19 +85,22 @@ export default function Stock() {
           const inStock = r.status === 'IN_STOCK';
           const names = medicineNames(r.nameEn, r.nameBn);
           return (
-            <Card key={r.drugId} style={{ gap: 8 }}>
-              <View>
-                <Text variant="titleMedium">{names.primary}</Text>
-                <Text variant="bodyMedium">
-                  {[names.secondary, formAndStrengthBn(undefined, r.strength)]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </Text>
-                {r.updatedAt ? (
-                  <Text variant="caption">
-                    {t('pharmacy.updated', { when: relativeAgoBn(r.updatedAt) })}
+            <Card key={r.drugId} style={{ gap: 12 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <IconTile icon="pill" tint={inStock ? 'mint' : 'rose'} />
+                <View style={{ flex: 1 }}>
+                  <Text variant="titleMedium">{names.primary}</Text>
+                  <Text variant="bodyMedium">
+                    {[names.secondary, formAndStrengthBn(undefined, r.strength)]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </Text>
-                ) : null}
+                  {r.updatedAt ? (
+                    <Text variant="caption">
+                      {t('pharmacy.updated', { when: relativeAgoBn(r.updatedAt) })}
+                    </Text>
+                  ) : null}
+                </View>
               </View>
               <Pressable
                 accessibilityRole="switch"
@@ -103,20 +110,21 @@ export default function Stock() {
                   toggle.mutate({ drugId: r.drugId, status: inStock ? 'OUT_OF_STOCK' : 'IN_STOCK' })
                 }
                 style={{
-                  minHeight: MIN_TOUCH,
-                  borderRadius: 12,
-                  paddingHorizontal: 14,
+                  minHeight: MIN_TOUCH + 4,
+                  borderRadius: 999,
+                  paddingLeft: 18,
+                  paddingRight: 8,
                   flexDirection: 'row',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  backgroundColor: inStock ? colors.taken : '#FDECEA',
-                  borderWidth: 2,
+                  backgroundColor: inStock ? IN_STOCK.bg : colors.dangerSoft,
+                  borderWidth: 1.5,
                   borderColor: inStock ? colors.taken : colors.emergency,
                 }}
               >
                 <Text
                   variant="titleMedium"
-                  style={{ color: inStock ? colors.onPrimary : colors.emergency }}
+                  style={{ color: inStock ? IN_STOCK.fg : colors.emergency }}
                 >
                   {inStock ? `🟢 ${t('pharmacy.inStock')}` : `🔴 ${t('pharmacy.outOfStock')}`}
                 </Text>
@@ -126,7 +134,7 @@ export default function Stock() {
                     height: 36,
                     borderRadius: 18,
                     padding: 3,
-                    backgroundColor: inStock ? '#0F4F31' : colors.outline,
+                    backgroundColor: inStock ? colors.taken : colors.outline,
                     justifyContent: 'center',
                   }}
                 >

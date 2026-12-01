@@ -14,6 +14,7 @@ import { Text } from '../src/components/Text';
 import { TextField } from '../src/components/TextField';
 import { TimeStepper } from '../src/components/TimeStepper';
 import { qk } from '../src/hooks/queries';
+import { colors } from '../src/theme/colors';
 import { bn, useT } from '../src/i18n';
 import { toLatinDigits } from '../src/utils/bangla';
 import { errorMessage } from '../src/utils/errors';
@@ -128,7 +129,7 @@ export default function AddDependent() {
             <>
               <Button label={t('addDependent.consentSend')} loading={busy} onPress={sendCode} />
               {error ? (
-                <Text variant="bodyMedium" style={{ color: '#C62828' }}>
+                <Text variant="bodyMedium" style={{ color: colors.emergency }}>
                   {error}
                 </Text>
               ) : null}
@@ -193,8 +194,8 @@ export default function AddDependent() {
           onChangeText={setPhone}
           keyboardType="phone-pad"
         />
-        <View style={{ gap: 8 }}>
-          <Text variant="titleMedium">{t('addDependent.mealTimes')}</Text>
+        <Card style={{ gap: 8 }}>
+          <Text variant="titleLarge">{t('addDependent.mealTimes')}</Text>
           <TimeStepper
             label={t('addDependent.morning')}
             value={meals.morning}
@@ -215,9 +216,9 @@ export default function AddDependent() {
             value={meals.night}
             onChange={(v) => setMeals({ ...meals, night: v })}
           />
-        </View>
+        </Card>
         {error ? (
-          <Text variant="bodyMedium" style={{ color: '#C62828' }}>
+          <Text variant="bodyMedium" style={{ color: colors.emergency }}>
             {error}
           </Text>
         ) : null}

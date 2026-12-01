@@ -117,9 +117,11 @@ export default function Voice() {
     <>
       <Header title={t('voice.title')} />
       <Screen edges={['bottom']}>
-        <Text variant="headlineSmall" style={{ textAlign: 'center' }}>
-          {t('voice.prompt')}
-        </Text>
+        <Card tone="lilac" style={{ alignItems: 'center', gap: 6 }}>
+          <Text variant="headlineSmall" style={{ textAlign: 'center' }}>
+            {t('voice.prompt')}
+          </Text>
+        </Card>
 
         <MicOrb
           active={recording}

@@ -8,8 +8,7 @@ import { dhakaParts, formatDateBn, formatTimeBn } from '../utils/dates';
 import { errorMessage } from '../utils/errors';
 import { Button } from './Button';
 import { Card } from './Card';
-import { Icon } from './Icon';
-import { Banner, SectionTitle, Stepper } from './Misc';
+import { Banner, IconTile, SectionTitle, Stepper } from './Misc';
 import { Text } from './Text';
 import { TextField } from './TextField';
 import { TimeStepper } from './TimeStepper';
@@ -67,8 +66,8 @@ export function AppointmentsSection({
         <Text variant="bodyMedium">{t('appointments.empty')}</Text>
       ) : null}
       {data?.appointments.map((a) => (
-        <Card key={a.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Icon name="calendar-clock" size={26} color="primary" />
+        <Card key={a.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <IconTile icon="calendar-clock" tint="sky" />
           <View style={{ flex: 1 }}>
             <Text variant="titleMedium">{a.title}</Text>
             <Text variant="caption">

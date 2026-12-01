@@ -71,7 +71,7 @@ export default function Forgot() {
 
   return (
     <>
-      <Header title={notSet ? t('auth.forgot.setTitle') : t('auth.forgot.title')} tone="plain" />
+      <Header title={notSet ? t('auth.forgot.setTitle') : t('auth.forgot.title')} />
       <Screen edges={['bottom']} contentStyle={{ gap: 16 }}>
         <Card tone={notSet ? 'amber' : 'mint'}>
           <Text variant="bodyLarge">
