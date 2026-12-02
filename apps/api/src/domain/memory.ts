@@ -130,6 +130,9 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
         }
         return null;
       },
+      async remove(id) {
+        removeProfile(id);
+      },
       async findBySubscriberId(subscriberId) {
         return [...profiles.values()].filter((p) => p.subscriberId === subscriberId).map(copy);
       },

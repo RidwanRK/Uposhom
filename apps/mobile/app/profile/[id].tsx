@@ -66,6 +66,9 @@ export default function ProfileDetails() {
   const notify = useNotify();
   const [removeFor, setRemoveFor] = useState<ProfileLink | null>(null);
   const [removeOpen, setRemoveOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const activeProfileId = useSettings((s) => s.activeProfileId);
+  const setActiveProfileId = useSettings((s) => s.setActiveProfileId);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [invitePhone, setInvitePhone] = useState('');
   const [inviteRole, setInviteRole] = useState<LinkRole>('CAREGIVER');
@@ -320,11 +323,25 @@ export default function ProfileDetails() {
         {isAdmin ? (
           <Card style={{ gap: 10 }}>
             <SectionTitle>{t('deviceLock.section')}</SectionTitle>
+            <Text variant="caption">{t('deviceLock.sectionHint', { name: profile.name })}</Text>
             <Button
               label={t('deviceLock.lockAction', { name: profile.name })}
               icon="cellphone-lock"
               variant="secondary"
               onPress={() => setLockOpen(true)}
+            />
+          </Card>
+        ) : null}
+
+        {isAdmin && profile.relationship !== 'SELF' ? (
+          <Card style={{ gap: 10 }}>
+            <SectionTitle>{t('profile.deleteSection')}</SectionTitle>
+            <Text variant="caption">{t('profile.deleteHint')}</Text>
+            <Button
+              label={t('profile.deleteAction', { name: profile.name })}
+              icon="account-remove-outline"
+              variant="danger"
+              onPress={() => setDeleteOpen(true)}
             />
           </Card>
         ) : null}
@@ -390,6 +407,36 @@ export default function ProfileDetails() {
             setLockOpen(false);
             setAlsoSees([]);
             router.replace('/(tabs)');
+          }}
+        />
+      </BottomSheet>
+
+      <BottomSheet
+        visible={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        title={t('profile.deleteTitle', { name: profile.name })}
+      >
+        <Text variant="bodyLarge">{t('profile.deleteBody')}</Text>
+        <Button
+          label={t('profile.deleteConfirm')}
+          icon="account-remove-outline"
+          variant="danger"
+          loading={busy}
+          onPress={async () => {
+            setBusy(true);
+            try {
+              await api.circles.deleteProfile(profile.id);
+              if (activeProfileId === profile.id) setActiveProfileId(null);
+              setBusy(false);
+              setDeleteOpen(false);
+              // Leave first: this screen has nothing to show once the profile is gone.
+              router.replace('/(tabs)/family');
+              void refresh();
+              notify(t('profile.deleted', { name: profile.name }));
+            } catch (e) {
+              setBusy(false);
+              notify(errorMessage(e, t), 'error');
+            }
           }}
         />
       </BottomSheet>

@@ -309,6 +309,8 @@ export interface DomainStore {
       >,
     ): Promise<ProfileRecord | null>;
     roleOf(userId: string, profileId: string): Promise<LinkRole | null>;
+    /** Deletes a family member's profile with everything under it (medicines, doses, links...). */
+    remove(id: string): Promise<void>;
     /** Profiles whose own phone has this subscriber id (Family Link). */
     findBySubscriberId(subscriberId: string): Promise<ProfileRecord[]>;
     /**

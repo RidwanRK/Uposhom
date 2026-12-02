@@ -74,6 +74,11 @@ export function domainRoutes(domain: DomainService) {
       return profile.parse(await domain.updateProfile(userOf(req), req.params.id, body));
     });
 
+    // An admin removes a family member. No extra code: deleteProfile checks the caller is an admin.
+    app.delete<{ Params: { id: string } }>('/profiles/:id', async (req) =>
+      okResponse.parse(await domain.deleteProfile(userOf(req), req.params.id)),
+    );
+
     // Family Link: an OTP to a dependent's own phone binds that number to their profile.
     app.post<{ Params: { id: string } }>('/profiles/:id/link/request', async (req) => {
       const body = parse(linkRequestBody, req.body);

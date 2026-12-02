@@ -117,6 +117,29 @@ describe('circle and profiles', () => {
     await h.app.close();
   });
 
+  it('an admin removes a family member with no extra code, which frees the Free slot', async () => {
+    const { h, user, self, confirm } = await setup();
+    const abba = (
+      await h.api(user, 'POST', '/profiles', { name: 'Abba', relationship: 'father' })
+    ).json();
+    expect((await confirm([NAPA], 'new', abba.id)).statusCode).toBe(201);
+
+    // Not their own profile, and not someone else's.
+    expect((await h.api(user, 'DELETE', `/profiles/${self.id}`)).statusCode).toBe(409);
+    const stranger = await h.addUser(OTHER, { msisdn: '8801711111111' });
+    expect((await h.api(stranger, 'DELETE', `/profiles/${abba.id}`)).statusCode).toBe(404);
+
+    const gone = await h.api(user, 'DELETE', `/profiles/${abba.id}`);
+    expect(gone.statusCode, gone.body).toBe(200);
+    const circle = (await h.api(user, 'GET', '/circles')).json();
+    expect(circle.profiles.map((p: { id: string }) => p.id)).toEqual([self.id]);
+    expect((await h.api(user, 'GET', `/doses/today?profileId=${abba.id}`)).statusCode).toBe(404);
+    // The slot is free again.
+    const again = await h.api(user, 'POST', '/profiles', { name: 'Amma', relationship: 'mother' });
+    expect(again.statusCode).toBe(201);
+    await h.app.close();
+  });
+
   it('needs a signed-in user', async () => {
     const { h } = await setup();
     expect((await h.app.inject({ method: 'GET', url: '/api/v1/circles' })).statusCode).toBe(401);

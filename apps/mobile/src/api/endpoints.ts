@@ -144,6 +144,8 @@ export const api = {
     }) => request({ method: 'POST', path: '/profiles', body: b, schema: profile }),
     updateProfile: (id: string, b: Record<string, unknown>) =>
       request({ method: 'PUT', path: `/profiles/${id}`, body: b, schema: profile }),
+    deleteProfile: (id: string) =>
+      request({ method: 'DELETE', path: `/profiles/${id}`, schema: okResponse }),
     requestLink: (id: string, msisdn: string) =>
       request({
         method: 'POST',

@@ -340,6 +340,14 @@ export const en: Dictionary<typeof bn> = {
     removeTitle: 'Remove {{name}}?',
     removeBody:
       'They will no longer be able to see or change this profile. You can add them again later.',
+    deleteSection: 'Remove from family',
+    deleteHint: 'This member and all their medicines, reminders and records will be deleted.',
+    deleteAction: 'Remove {{name}} from the family',
+    deleteTitle: 'Remove {{name}} from the family?',
+    deleteBody:
+      'All their medicines, reminders, prescriptions and reports will be deleted. This cannot be undone.',
+    deleteConfirm: 'Yes, remove',
+    deleted: '{{name}} was removed.',
     stepUpTitle: 'Security code',
     stepUpBody: 'Enter the 6-digit code emailed to you to confirm this.',
     stepUpSend: 'Send code',
@@ -354,6 +362,8 @@ export const en: Dictionary<typeof bn> = {
   },
   deviceLock: {
     section: 'This phone',
+    sectionHint:
+      "Turn this on in the app on {{name}}'s own phone. That phone then shows only their medicines and reminders, in large text, and nothing can be changed there.",
     lockAction: 'Keep this phone for {{name}} only',
     lockTitle: 'Keep this phone for {{name}}?',
     lockBody:

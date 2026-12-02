@@ -675,6 +675,14 @@ route('POST', '/links', true, (req, _p, w) => {
   p.links = [...(p.links ?? []), { id: nid('lnk'), userId: nid('usr'), name: 'নতুন সদস্য', role }];
   return ok({ success: true });
 });
+route('DELETE', '/profiles/:id', true, (_req, [id], w) => {
+  const p = w.profiles.find((x) => x.id === id);
+  if (!p) return fail(404, 'NOT_FOUND');
+  if (p.relationship === 'SELF') return fail(409, 'OWN_PROFILE');
+  w.profiles = w.profiles.filter((x) => x.id !== id);
+  w.doses = w.doses.filter((d) => d.profileId !== id);
+  return ok({ success: true });
+});
 route('PUT', '/links/:id', true, (req, [id], w) => {
   const { role } = bodyOf<{ role: 'ADMIN' | 'CAREGIVER' | 'VIEWER' }>(req);
   for (const p of w.profiles) for (const l of p.links ?? []) if (l.id === id) l.role = role;

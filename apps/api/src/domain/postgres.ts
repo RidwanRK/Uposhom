@@ -289,6 +289,10 @@ export function createPostgresDomainStore(db: Db): DomainStore {
           .where(and(eq(links.userId, userId), eq(links.profileId, profileId)));
         return r?.role ?? null;
       },
+      async remove(id) {
+        // Prescriptions, doses, links, reports and the rest follow by ON DELETE CASCADE.
+        await db.delete(profiles).where(eq(profiles.id, id));
+      },
       async findBySubscriberId(subscriberId) {
         const rows = await db
           .select()

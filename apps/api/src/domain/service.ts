@@ -564,6 +564,28 @@ export function createDomainService(deps: DomainServiceDeps) {
     return { success: true };
   }
 
+  /**
+   * DELETE /profiles/:id: an admin removes a family member, with their medicines, doses and
+   * records. No extra code is asked. Someone's own profile (theirs as an account) cannot be removed:
+   * that is account deletion.
+   */
+  async function deleteProfile(userId: string, profileId: string): Promise<{ success: boolean }> {
+    const { profile, role } = await access(userId, profileId, true);
+    if (role !== 'ADMIN') throw new DomainError('FORBIDDEN', 403);
+    if (profile.userId) throw new DomainError('OWN_PROFILE', 409);
+    await store.profiles.remove(profileId);
+    await store.audit.record({
+      actorUserId: userId,
+      action: 'PROFILE_DELETED',
+      subjectType: 'profiles',
+      subjectId: profileId,
+      profileId: null,
+      detail: null,
+      at: deps.now(),
+    });
+    return { success: true };
+  }
+
   /** PUT /profiles/:id/secondary-caregiver: who gets the T+50 alert. */
   async function setSecondary(
     userId: string,
@@ -1173,6 +1195,7 @@ export function createDomainService(deps: DomainServiceDeps) {
     recordProfileOptOut,
     changeRole,
     removeLink,
+    deleteProfile,
     setSecondary,
     createProfile,
     updateProfile,
