@@ -26,15 +26,17 @@ describe('mock member phones', () => {
     expect(made.status).toBe(201);
     const code = made.json.code as string;
 
-    expect((await call('POST', '/auth/member/pair', null, { code: '000000' })).status).toBe(400);
+    expect((await call('POST', '/auth/member/pair', null, { code: '12ab' })).status).toBe(400);
     const pair = await call('POST', '/auth/member/pair', null, { code });
     expect(pair.status).toBe(200);
     expect(pair.json.user.role).toBe('FAMILY_MEMBER');
     expect(pair.json.user.email).toBeNull();
     const phone = pair.json.token as string;
 
-    // Single use.
-    expect((await call('POST', '/auth/member/pair', null, { code })).status).toBe(400);
+    // Mock only: any other six digits connect as the demo family's first member.
+    const any = await call('POST', '/auth/member/pair', null, { code: '000000' });
+    expect(any.status).toBe(200);
+    expect(any.json.user.role).toBe('FAMILY_MEMBER');
 
     const seen = await call('GET', '/circles', phone);
     expect(seen.json.circle.memberProfileId).toBe(member.id);

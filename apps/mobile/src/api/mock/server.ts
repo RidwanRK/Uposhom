@@ -11,6 +11,8 @@
  * Premium asks for a mobile number; Applink's SMS code is always 12345. Number endings:
  *   1111 "number not accepted" (E1317), 9999 "number blocked" (E1342),
  *   0000 "not on the test list" (E1343), 5555 "service trouble" (E1603)
+ * "I'm a family member": a code the admin made on this page works as on the server; any other six
+ * digits sign in as the demo family's first member (the live server accepts only real codes).
  *
  * IMPORTANT: the dose generation below stands in for packages/schedule-engine, which runs on the
  * server only. The real app never computes doses.
@@ -625,8 +627,28 @@ route('POST', '/auth/member/pair', false, async (req) => {
   if (memberAttempts.length >= 10) return fail(429, 'RATE_LIMITED');
   memberAttempts.push(now);
   const { code } = bodyOf<{ code: string }>(req);
-  const d = [...memberDevs.values()].find((x) => x.code && x.code === code);
-  if (!d || d.codeExpires < now) return fail(400, 'INVALID_CODE');
+  if (!/^\d{6}$/.test(code ?? '')) return fail(400, 'INVALID_CODE');
+  let d = [...memberDevs.values()].find((x) => x.code && x.code === code);
+  if (!d) {
+    // Mock only: any other six digits connect as the demo family's first member, so the screen
+    // can be tried without first making a code in the same page.
+    const demo = ensureWorld(DEMO_ADMIN);
+    const first = demo.profiles.find((p) => p.relationship !== 'SELF');
+    if (!first) return fail(400, 'INVALID_CODE');
+    d = {
+      id: nid('mdv'),
+      userId: demo.userId,
+      profileId: first.id,
+      alsoSees: [],
+      code,
+      codeExpires: now + 15 * MIN,
+      createdAt: new Date(now).toISOString(),
+      pairedAt: null,
+      lastSeenAt: null,
+    };
+    memberDevs.set(d.id, d);
+  }
+  if (d.codeExpires < now) return fail(400, 'INVALID_CODE');
   const w = worldsById.get(d.userId);
   const p = w?.profiles.find((x) => x.id === d.profileId);
   if (!w || !p) return fail(400, 'INVALID_CODE');
