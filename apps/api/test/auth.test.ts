@@ -597,3 +597,73 @@ describe('Forgot password: emailed code, then a new password', () => {
     await a.close();
   });
 });
+
+describe('Confirm password: unlocking a phone locked to one family member', () => {
+  const confirm = (a: FastifyInstance, token: string | null, password: unknown) =>
+    a.inject({
+      method: 'POST',
+      url: '/api/v1/auth/password/confirm',
+      payload: { password } as object,
+      ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}),
+    });
+
+  it('accepts the signed-in user own password, with no code sent', async () => {
+    const a = app();
+    const { token } = await signUp(a);
+    const mailsBefore = a.mail.sent.length;
+    const res = await confirm(a, token, PASSWORD);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toEqual({ success: true });
+    expect(a.mail.sent.length).toBe(mailsBefore);
+    await a.close();
+  });
+
+  it('refuses a wrong password, and locks after five like sign-in does', async () => {
+    const a = app();
+    const { token } = await signUp(a);
+    for (let i = 0; i < 4; i++) {
+      const res = await confirm(a, token, 'wrong password 1');
+      expect(res.statusCode).toBe(401);
+      expect(res.json().error.code).toBe('WRONG_CREDENTIALS');
+    }
+    const fifth = await confirm(a, token, 'wrong password 1');
+    expect(fifth.statusCode).toBe(423);
+    expect(fifth.json().error.code).toBe('ACCOUNT_LOCKED');
+    // Locked: even the right password waits.
+    expect((await confirm(a, token, PASSWORD)).statusCode).toBe(423);
+    await a.close();
+  });
+
+  it('needs a signed-in user and a password', async () => {
+    const a = app();
+    const { token } = await signUp(a);
+    expect((await confirm(a, null, PASSWORD)).statusCode).toBe(401);
+    expect((await confirm(a, token, '')).statusCode).toBe(400);
+    await a.close();
+  });
+});
+
+describe('FAMILY_PHONE_LINKING: whether the app offers a second number', () => {
+  const circle = async (a: FastifyInstance, token: string) =>
+    (
+      await a.inject({
+        method: 'GET',
+        url: '/api/v1/circles',
+        headers: { authorization: `Bearer ${token}` },
+      })
+    ).json();
+
+  it('is off by default', async () => {
+    const a = app();
+    const { token } = await signUp(a);
+    expect((await circle(a, token)).circle.phoneLinking).toBe(false);
+    await a.close();
+  });
+
+  it('is on when the server says so', async () => {
+    const a = app({ config: { FAMILY_PHONE_LINKING: 'on' } });
+    const { token } = await signUp(a);
+    expect((await circle(a, token)).circle.phoneLinking).toBe(true);
+    await a.close();
+  });
+});

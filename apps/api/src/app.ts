@@ -41,6 +41,7 @@ export type AppConfig = Pick<Config, 'NODE_ENV'> &
       | 'JWT_SECRET'
       | 'ADMIN_EMAILS'
       | 'AUTH_RATE_LIMITS'
+      | 'FAMILY_PHONE_LINKING'
       | 'OTP_LIMIT_PER_NUMBER'
       | 'OTP_LIMIT_PER_NUMBER_DAILY'
       | 'OTP_LIMIT_PER_IP'
@@ -232,6 +233,7 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}): FastifyInstance
     smsKeyword: config.SMS_KEYWORD ?? 'UPOSHOM',
     options: deps.domain,
     familyLink: { request: otp.requestFamilyLink, verify: otp.verifyFamilyLink },
+    phoneLinking: config.FAMILY_PHONE_LINKING === 'on',
   });
   app.addHook('onReady', () => queue.start());
   app.addHook('onClose', () => queue.stop());

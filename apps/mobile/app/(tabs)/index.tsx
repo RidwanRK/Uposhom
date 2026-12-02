@@ -22,6 +22,7 @@ import { Text } from '../../src/components/Text';
 import {
   canActOn,
   useActiveProfile,
+  useDeviceLock,
   useDoseAction,
   useNow,
   useTodayDoses,
@@ -53,6 +54,8 @@ export default function Home() {
   const t = useT();
   const userName = useSession((s) => s.user?.name);
   const { profile, isLoading: loadingProfile } = useActiveProfile();
+  // A phone kept for one member: their doses, big, and no scanning or managing.
+  const { locked } = useDeviceLock();
   const { data, isLoading, isError, error, refetch, isRefetching } = useTodayDoses(profile?.id);
   const act = useDoseAction(profile?.id);
   const now = useNow();
@@ -107,7 +110,11 @@ export default function Home() {
     >
       <View style={{ gap: 2 }}>
         <Text variant="headlineMedium" accessibilityRole="header">
-          {userName ? `${greeting}, ${userName}` : greeting}
+          {locked && profile
+            ? `${greeting}, ${profile.name}`
+            : userName
+              ? `${greeting}, ${userName}`
+              : greeting}
         </Text>
         <Text variant="bodyLarge" color="onSurfaceVariant">
           {formatDateBn(now)}
@@ -169,6 +176,13 @@ export default function Home() {
       ) : null}
 
       {!canAct ? <Banner icon="eye-outline" text={t('home.viewerNote')} tone="mint" /> : null}
+      {locked && profile ? (
+        <Banner
+          icon="cellphone-lock"
+          tone="mint"
+          text={t('deviceLock.lockedNote', { name: profile.name })}
+        />
+      ) : null}
 
       {loadingProfile || (isLoading && !data) ? (
         <Loading label={t('common.loading')} />
@@ -178,8 +192,9 @@ export default function Home() {
         <EmptyState
           icon="pill"
           title={t('home.empty')}
-          actionLabel={t('home.emptyAction')}
-          onAction={() => router.push('/scan')}
+          {...(locked
+            ? {}
+            : { actionLabel: t('home.emptyAction'), onAction: () => router.push('/scan') })}
         />
       ) : (
         grouped.map((g) => (
@@ -211,12 +226,14 @@ export default function Home() {
       <View style={{ gap: 12 }}>
         <SectionTitle>{t('home.quickTitle')}</SectionTitle>
         <View style={styles.tiles}>
-          <ActionTile
-            icon="line-scan"
-            tint="sky"
-            label={t('home.tiles.scan')}
-            onPress={() => router.push('/scan')}
-          />
+          {locked ? null : (
+            <ActionTile
+              icon="line-scan"
+              tint="sky"
+              label={t('home.tiles.scan')}
+              onPress={() => router.push('/scan')}
+            />
+          )}
           <ActionTile
             icon="stethoscope"
             tint="rose"

@@ -573,6 +573,14 @@ route('POST', '/auth/refresh', false, (req) => {
   return ok({ token: `mock.${m[1]}.access`, refreshToken });
 });
 route('POST', '/auth/logout', true, () => ok({ success: true }));
+route('POST', '/auth/password/confirm', true, async (req, _p, w) => {
+  const { password } = bodyOf<{ password: string }>(req);
+  await sleep(300);
+  if (!password) return fail(400, 'INVALID_INPUT');
+  const acct = accounts.get(w.email);
+  if (!acct || acct.password !== password) return fail(401, 'WRONG_CREDENTIALS');
+  return ok({ success: true });
+});
 route('POST', '/auth/step-up/request', true, async (_req, _p, w) => {
   await sleep(300);
   w.stepUp = false;
@@ -597,6 +605,8 @@ route('GET', '/circles', true, (_req, _p, w) => {
       tier: w.tier,
       memberCount: w.profiles.length,
       maxProfiles: maxProfiles(w),
+      // Mirrors the live default (FAMILY_PHONE_LINKING=off): one verified number per family.
+      phoneLinking: false,
     },
     profiles,
   });

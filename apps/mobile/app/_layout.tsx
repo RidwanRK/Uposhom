@@ -108,6 +108,7 @@ export default function RootLayout() {
   }, []);
 
   useAuthGate(ready);
+  useDeviceLockGate(ready);
 
   if (!ready) return null;
 
@@ -146,4 +147,25 @@ function useAuthGate(ready: boolean) {
     const inAuth = segments[0] === '(auth)';
     if (!token && !inAuth) router.replace(saved ? '/(auth)/sign-in' : '/(auth)/account-type');
   }, [ready, token, saved, segments]);
+}
+
+/** Screens a phone locked to one family member may open: its own doses and nothing that manages. */
+const LOCKED_ALLOWED = new Set(['(auth)', 'symptoms', 'voice', 'legal', 'battery-setup']);
+const LOCKED_ALLOWED_TABS = new Set(['index', 'explore']);
+
+/**
+ * A locked phone (store/settings.ts lockedProfileId) is sent back to Home from anything else,
+ * whether reached by a link, a notification or the back stack.
+ */
+function useDeviceLockGate(ready: boolean) {
+  const locked = useSettings((s) => !!s.lockedProfileId);
+  const token = useSession((s) => s.accessToken);
+  const segments = useSegments() as string[];
+  useEffect(() => {
+    if (!ready || !locked || !token) return;
+    const [first, second] = segments;
+    if (first === undefined || LOCKED_ALLOWED.has(first)) return;
+    if (first === '(tabs)' && (second === undefined || LOCKED_ALLOWED_TABS.has(second))) return;
+    router.replace('/(tabs)');
+  }, [ready, locked, token, segments]);
 }

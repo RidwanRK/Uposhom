@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { LinkRole, MealTimes, ProfileLink } from '@uposhom/shared';
@@ -24,8 +24,9 @@ import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
 import { TimeStepper } from '../../src/components/TimeStepper';
 import { useNotify } from '../../src/components/Toast';
-import { qk, useCircle } from '../../src/hooks/queries';
+import { qk, useCircle, usePhoneLinking } from '../../src/hooks/queries';
 import { bn, useT } from '../../src/i18n';
+import { useSettings } from '../../src/store/settings';
 import { colors, tints } from '../../src/theme/colors';
 import { radius } from '../../src/theme/spacing';
 import { formatPercentBn, toLatinDigits } from '../../src/utils/bangla';
@@ -50,6 +51,9 @@ export default function ProfileDetails() {
   const { data, isLoading, isError, error, refetch } = useCircle();
   const profile = data?.profiles.find((p) => p.id === id);
   const isAdmin = profile?.myRole === 'ADMIN';
+  const phoneLinking = usePhoneLinking();
+  const lockToProfile = useSettings((s) => s.lockToProfile);
+  const [lockOpen, setLockOpen] = useState(false);
 
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
@@ -295,7 +299,7 @@ export default function ProfileDetails() {
               ) : null}
             </Card>
           ))}
-          {isAdmin ? (
+          {isAdmin && phoneLinking ? (
             <Button
               label={t('profile.invite')}
               icon="account-plus-outline"
@@ -307,27 +311,58 @@ export default function ProfileDetails() {
 
         <AppointmentsSection profileId={profile.id} canEdit={profile.myRole !== 'VIEWER'} />
 
-        <Card style={{ gap: 10 }}>
-          <SectionTitle>{t('profile.ownPhone')}</SectionTitle>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <IconTile
-              icon={profile.phoneLinked ? 'cellphone-check' : 'cellphone-off'}
-              tint={profile.phoneLinked ? 'mint' : 'peach'}
-              size={44}
-            />
-            <Text variant="bodyLarge" style={{ flex: 1 }}>
-              {profile.phoneLinked ? t('profile.phoneLinked') : t('profile.phoneNotLinked')}
-            </Text>
-          </View>
-          {isAdmin ? (
+        {isAdmin ? (
+          <Card style={{ gap: 10 }}>
+            <SectionTitle>{t('deviceLock.section')}</SectionTitle>
             <Button
-              label={t('profile.reverify')}
+              label={t('deviceLock.lockAction', { name: profile.name })}
+              icon="cellphone-lock"
               variant="secondary"
-              onPress={() => setLinkOpen(true)}
+              onPress={() => setLockOpen(true)}
             />
-          ) : null}
-        </Card>
+          </Card>
+        ) : null}
+
+        {phoneLinking ? (
+          <Card style={{ gap: 10 }}>
+            <SectionTitle>{t('profile.ownPhone')}</SectionTitle>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <IconTile
+                icon={profile.phoneLinked ? 'cellphone-check' : 'cellphone-off'}
+                tint={profile.phoneLinked ? 'mint' : 'peach'}
+                size={44}
+              />
+              <Text variant="bodyLarge" style={{ flex: 1 }}>
+                {profile.phoneLinked ? t('profile.phoneLinked') : t('profile.phoneNotLinked')}
+              </Text>
+            </View>
+            {isAdmin ? (
+              <Button
+                label={t('profile.reverify')}
+                variant="secondary"
+                onPress={() => setLinkOpen(true)}
+              />
+            ) : null}
+          </Card>
+        ) : null}
       </Screen>
+
+      <BottomSheet
+        visible={lockOpen}
+        onClose={() => setLockOpen(false)}
+        title={t('deviceLock.lockTitle', { name: profile.name })}
+      >
+        <Text variant="bodyLarge">{t('deviceLock.lockBody')}</Text>
+        <Button
+          label={t('deviceLock.lockConfirm')}
+          icon="cellphone-lock"
+          onPress={() => {
+            lockToProfile(profile.id);
+            setLockOpen(false);
+            router.replace('/(tabs)');
+          }}
+        />
+      </BottomSheet>
 
       <StepUpSheet
         visible={!!removeFor}

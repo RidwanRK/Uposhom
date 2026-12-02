@@ -349,6 +349,19 @@ export const en: Dictionary<typeof bn> = {
     saved: 'Saved',
     adminOnly: 'Only an admin can change this.',
   },
+  deviceLock: {
+    section: 'This phone',
+    lockAction: 'Keep this phone for {{name}} only',
+    lockTitle: 'Keep this phone for {{name}}?',
+    lockBody:
+      "Turn this on for an elderly member's phone. It will show only their medicines and reminders, in large text. Family, reports, settings and other people's alerts stay hidden. Unlocking needs your password.",
+    lockConfirm: 'Turn on',
+    lockedNote: 'This phone is for {{name}} only.',
+    unlock: 'Unlock phone',
+    unlockBody: 'Enter the account password. Unlocking needs the internet.',
+    password: 'Password',
+    wrongPassword: 'The password is not correct.',
+  },
   vault: {
     title: 'Health vault',
     subtitle: 'Prescriptions, reports and sickness history',

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useT } from '../i18n';
-import { useActiveProfile, useAlerts } from '../hooks/queries';
+import { useActiveProfile, useAlerts, useDeviceLock } from '../hooks/queries';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH, radius } from '../theme/spacing';
 import { BottomSheet } from './BottomSheet';
@@ -13,6 +13,7 @@ import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { Avatar } from './Misc';
 import { Text } from './Text';
+import { UnlockSheet } from './UnlockSheet';
 
 /**
  * UPOSHOM top app bar (design.md section 5): dependent switcher, mic, bell with count, scan camera.
@@ -22,7 +23,9 @@ export function TopBar() {
   const t = useT();
   const { profile, profiles, setActive } = useActiveProfile();
   const { data } = useAlerts();
+  const { locked } = useDeviceLock();
   const [open, setOpen] = useState(false);
+  const [unlockOpen, setUnlockOpen] = useState(false);
   const unread = (data?.alerts ?? []).filter((a) => !a.acknowledged).length;
   const canSwitch = profiles.length > 1;
 
@@ -57,23 +60,36 @@ export function TopBar() {
               label={t('topBar.mic')}
               onPress={() => router.push('/voice')}
             />
-            <IconButton
-              tone="glass"
-              icon="bell-outline"
-              label={t('topBar.bell')}
-              badge={unread}
-              onPress={() => router.push('/alerts')}
-            />
-            <IconButton
-              tone="glass"
-              icon="camera-outline"
-              label={t('topBar.scan')}
-              onPress={() => router.push('/scan')}
-            />
+            {locked ? (
+              // A phone kept for one member: no family alerts or scanning, only a way back out.
+              <IconButton
+                tone="glass"
+                icon="lock-outline"
+                label={t('deviceLock.unlock')}
+                onPress={() => setUnlockOpen(true)}
+              />
+            ) : (
+              <>
+                <IconButton
+                  tone="glass"
+                  icon="bell-outline"
+                  label={t('topBar.bell')}
+                  badge={unread}
+                  onPress={() => router.push('/alerts')}
+                />
+                <IconButton
+                  tone="glass"
+                  icon="camera-outline"
+                  label={t('topBar.scan')}
+                  onPress={() => router.push('/scan')}
+                />
+              </>
+            )}
           </View>
         </SafeAreaView>
       </View>
       <Wave />
+      <UnlockSheet visible={unlockOpen} onClose={() => setUnlockOpen(false)} />
 
       <BottomSheet visible={open} onClose={() => setOpen(false)} title={t('topBar.switcherTitle')}>
         {profiles.map((p) => {

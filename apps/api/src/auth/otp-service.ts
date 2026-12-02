@@ -481,6 +481,37 @@ export function createOtpService(deps: OtpServiceDeps) {
     return { ...sent, otpRequired: true };
   }
 
+  /**
+   * The signed-in user types their password again, for example to unlock a phone that was locked
+   * to one family member. No SMS. Wrong passwords count towards the same lock as sign-in.
+   */
+  async function confirmPassword(input: { userId: string; password: string }): Promise<void> {
+    const t = now();
+    const found = await deps.stores.users.findById(input.userId);
+    if (!found) throw new AuthError('UNAUTHENTICATED', 401);
+    if (found.lockedUntil && found.lockedUntil > t) {
+      throw new AuthError(
+        'ACCOUNT_LOCKED',
+        423,
+        Math.max(1, Math.ceil((found.lockedUntil.getTime() - t.getTime()) / 1000)),
+      );
+    }
+    const stored = await deps.stores.users.passwordHash(found.id);
+    if (!stored) throw new AuthError('PASSWORD_NOT_SET', 409);
+    if (!(await verifyPassword(input.password, stored))) {
+      const lockedUntil = await deps.stores.users.recordFailedLogin(found.id, t, LOGIN_LIMITS.lock);
+      if (lockedUntil) {
+        throw new AuthError(
+          'ACCOUNT_LOCKED',
+          423,
+          Math.max(1, Math.ceil((lockedUntil.getTime() - t.getTime()) / 1000)),
+        );
+      }
+      throw new AuthError('WRONG_CREDENTIALS', 401);
+    }
+    await deps.stores.users.clearFailedLogins(found.id);
+  }
+
   /** Sign-in on a new device, step 2. The code exists only after a correct password. */
   async function verifyLogin(input: { email: string; otp: string }): Promise<VerifiedSession> {
     const email = normalizeEmail(input.email);
@@ -687,6 +718,7 @@ export function createOtpService(deps: OtpServiceDeps) {
     verifySignup,
     login,
     verifyLogin,
+    confirmPassword,
     requestPasswordReset,
     verifyPasswordReset,
     requestStepUp,

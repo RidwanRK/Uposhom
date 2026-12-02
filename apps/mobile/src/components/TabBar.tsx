@@ -16,6 +16,8 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
       <View style={styles.bar} accessibilityRole="tablist">
         {state.routes.map((route, index) => {
           const options = descriptors[route.key]?.options;
+          // A tab can be taken out of the bar (a phone locked to one family member).
+          if ((options as { tabBarHidden?: boolean } | undefined)?.tabBarHidden) return null;
           const focused = state.index === index;
           const label = options?.title ?? route.name;
           const icon = ((options as { tabBarIconName?: IconName } | undefined)?.tabBarIconName ??

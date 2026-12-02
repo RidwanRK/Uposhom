@@ -81,10 +81,31 @@ export function useActiveProfile(): {
 } {
   const { data, isLoading } = useCircle();
   const activeId = useSettings((s) => s.activeProfileId);
+  const lockedId = useSettings((s) => s.lockedProfileId);
   const setActive = useSettings((s) => s.setActiveProfileId);
-  const profiles = useMemo(() => data?.profiles ?? [], [data]);
+  // A phone locked to one member sees that member only, never the rest of the family.
+  const profiles = useMemo(() => {
+    const all = data?.profiles ?? [];
+    return lockedId ? all.filter((p) => p.id === lockedId) : all;
+  }, [data, lockedId]);
   const profile = profiles.find((p) => p.id === activeId) ?? profiles[0];
   return { profile, profiles, setActive, isLoading };
+}
+
+/** Whether an admin locked this phone to one family member (see store/settings.ts). */
+export function useDeviceLock(): { locked: boolean; lockedProfile: Profile | undefined } {
+  const { data } = useCircle();
+  const lockedId = useSettings((s) => s.lockedProfileId);
+  return {
+    locked: !!lockedId,
+    lockedProfile: lockedId ? data?.profiles.find((p) => p.id === lockedId) : undefined,
+  };
+}
+
+/** The server's FAMILY_PHONE_LINKING switch: offer a member's own phone and invites by number. */
+export function usePhoneLinking(): boolean {
+  const { data } = useCircle();
+  return data?.circle.phoneLinking ?? false;
 }
 
 export type TodayWithSource = TodayDosesResponse & { fromCache?: boolean };

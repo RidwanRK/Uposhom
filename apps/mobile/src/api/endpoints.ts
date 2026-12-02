@@ -114,6 +114,14 @@ export const api = {
         anon: true,
         schema: okResponse,
       }),
+    /** The signed-in user's password again, no SMS: unlocking a phone locked to one member. */
+    confirmPassword: (password: string) =>
+      request({
+        method: 'POST',
+        path: '/auth/password/confirm',
+        body: { password },
+        schema: okResponse,
+      }),
     requestStepUp: () =>
       request({ method: 'POST', path: '/auth/step-up/request', schema: okResponse }),
     verifyStepUp: (otp: string) =>

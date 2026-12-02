@@ -13,7 +13,7 @@ import { Screen } from '../src/components/Screen';
 import { Text } from '../src/components/Text';
 import { TextField } from '../src/components/TextField';
 import { TimeStepper } from '../src/components/TimeStepper';
-import { qk } from '../src/hooks/queries';
+import { qk, usePhoneLinking } from '../src/hooks/queries';
 import { colors } from '../src/theme/colors';
 import { bn, useT } from '../src/i18n';
 import { toLatinDigits } from '../src/utils/bangla';
@@ -36,6 +36,8 @@ const DEFAULT_MEALS: MealTimes = {
 export default function AddDependent() {
   const t = useT();
   const qc = useQueryClient();
+  // Off (FAMILY_PHONE_LINKING): no phone field, the member lives under the admin's number.
+  const phoneLinking = usePhoneLinking();
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
   const [rel, setRel] = useState<(typeof RELS)[number]>('FATHER');
@@ -50,8 +52,9 @@ export default function AddDependent() {
 
   const save = async () => {
     if (!name.trim()) return setError(t('confirm.needFix'));
-    const normalized = phone.trim() ? normalizeBdMsisdn(phone) : null;
-    if (phone.trim() && !normalized) return setError(t('auth.phone.invalid'));
+    const typed = phoneLinking ? phone.trim() : '';
+    const normalized = typed ? normalizeBdMsisdn(typed) : null;
+    if (typed && !normalized) return setError(t('auth.phone.invalid'));
     setBusy(true);
     setError(null);
     try {
@@ -221,13 +224,15 @@ export default function AddDependent() {
             ))}
           </View>
         </View>
-        <TextField
-          label={t('addDependent.phone')}
-          hint={t('addDependent.phoneHint')}
-          value={phone}
-          onChangeText={setPhone}
-          keyboardType="phone-pad"
-        />
+        {phoneLinking ? (
+          <TextField
+            label={t('addDependent.phone')}
+            hint={t('addDependent.phoneHint')}
+            value={phone}
+            onChangeText={setPhone}
+            keyboardType="phone-pad"
+          />
+        ) : null}
         <Card style={{ gap: 8 }}>
           <Text variant="titleLarge">{t('addDependent.mealTimes')}</Text>
           <TimeStepper

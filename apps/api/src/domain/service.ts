@@ -118,6 +118,11 @@ export interface DomainServiceDeps {
       profileId: string;
     }): Promise<{ subscriberId: string | null }>;
   };
+  /**
+   * FAMILY_PHONE_LINKING: tells the app to offer linking a member's own phone and inviting
+   * relatives by number. Off by default; the endpoints themselves stay available either way.
+   */
+  phoneLinking?: boolean;
 }
 
 const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
@@ -587,6 +592,7 @@ export function createDomainService(deps: DomainServiceDeps) {
         tier: premium ? 'PREMIUM' : 'FREE',
         memberCount: await store.profiles.countInCircle(circle.id),
         maxProfiles: premium ? PROFILE_LIMITS.premium : PROFILE_LIMITS.free,
+        phoneLinking: deps.phoneLinking ?? false,
       },
       profiles: await Promise.all(linked.map((l) => profileDto(l.profile, l.role))),
     };

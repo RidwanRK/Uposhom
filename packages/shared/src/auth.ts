@@ -93,6 +93,9 @@ export const passwordResetVerifyBody = z.object({
 export const refreshBody = z.object({ refreshToken: z.string() });
 export const refreshResponse = z.object({ token: z.string(), refreshToken: z.string().optional() });
 
+/** POST /auth/password/confirm: the signed-in user's own password (unlocking a locked phone). */
+export const passwordConfirmBody = z.object({ password: z.string().min(1).max(200) });
+
 /** Step-up code (emailed) before a sensitive action (remove a person, delete my data). */
 export const stepUpVerifyBody = z.object({ otp: z.string() });
 export const stepUpVerifyResponse = z.object({ stepUpToken: z.string() });

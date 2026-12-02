@@ -135,6 +135,14 @@ const envSchema = z
     OTP_LIMIT_PER_IP: optionalPositiveCount, // codes per IP address, 10 minutes
     LOGIN_LIMIT_PER_IP: optionalPositiveCount, // sign-in attempts per IP address, 15 minutes
 
+    // Whether the app offers linking a family member's own phone and inviting relatives by
+    // number. Both send an SMS code to a second number, which Applink may not allow yet, so it is
+    // `off` by default: the family then runs on the admin's number alone. The endpoints stay up.
+    FAMILY_PHONE_LINKING: z.preprocess(
+      (v) => (typeof v === 'string' ? v.trim().toLowerCase() || undefined : v),
+      z.enum(['on', 'off']).default('off'),
+    ),
+
     // HMAC secret for access tokens (at least 32 characters). Mandatory in production.
     JWT_SECRET: optionalString,
 
