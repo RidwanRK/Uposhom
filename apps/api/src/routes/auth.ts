@@ -34,6 +34,7 @@ function sessionBody(session: VerifiedSession) {
     refreshToken: session.refreshToken,
     user: {
       id: session.user.id,
+      email: session.user.email,
       msisdn: session.user.msisdn,
       role: session.role,
       name: session.user.name,
@@ -46,8 +47,9 @@ function sessionBody(session: VerifiedSession) {
 }
 
 /**
- * /api/v1/auth: password accounts (sign-up, sign-in, reset), step-up, refresh and logout. Applink
- * is called only to send or check a code: at sign-up, on a new device and for a reset.
+ * /api/v1/auth: email + password accounts (sign-up, sign-in, reset), step-up, refresh and logout.
+ * No Applink call here: the codes at sign-up, on a new device, for a reset and for step-up are
+ * emailed by us. The number is asked only when subscribing to Premium (routes/billing.ts).
  */
 export function authRoutes(otp: OtpService) {
   return async function register(app: FastifyInstance): Promise<void> {
@@ -57,7 +59,7 @@ export function authRoutes(otp: OtpService) {
       return reply.code(500).send({ success: false, error: { code: 'SERVICE_TROUBLE' } });
     });
 
-    // Sign-up: name, phone and password, then the SMS code. One account per number.
+    // Sign-up: name, email and password, then the emailed code. One account per email.
     app.post('/signup/request', async (req, reply) => {
       const body = signupRequestBody.safeParse(req.body);
       if (!body.success) throw new AuthError('INVALID_INPUT', 400);
@@ -71,7 +73,7 @@ export function authRoutes(otp: OtpService) {
       return reply.send(sessionBody(await otp.verifySignup(body.data)));
     });
 
-    // Sign-in: phone and password; a code only on a device not proven before.
+    // Sign-in: email and password; an emailed code only on a device not proven before.
     app.post('/login', async (req, reply) => {
       const body = loginBody.safeParse(req.body);
       if (!body.success) throw new AuthError('INVALID_INPUT', 400);
@@ -81,7 +83,7 @@ export function authRoutes(otp: OtpService) {
           loginResponse.parse({
             success: true,
             otpRequired: true,
-            maskedPhone: res.maskedPhone,
+            maskedEmail: res.maskedEmail,
             expiresInSeconds: res.expiresInSeconds,
           }),
         );
@@ -95,11 +97,11 @@ export function authRoutes(otp: OtpService) {
       return reply.send(sessionBody(await otp.verifyLogin(body.data)));
     });
 
-    // Forgot password (and first password for accounts made before passwords).
+    // Forgot password.
     app.post('/password/reset/request', async (req, reply) => {
       const body = passwordResetRequestBody.safeParse(req.body);
       if (!body.success) throw new AuthError('INVALID_INPUT', 400);
-      const res = await otp.requestPasswordReset({ msisdn: body.data.msisdn, ip: req.ip });
+      const res = await otp.requestPasswordReset({ email: body.data.email, ip: req.ip });
       return reply.send(otpRequestResponse.parse({ success: true, ...res }));
     });
 
@@ -109,8 +111,8 @@ export function authRoutes(otp: OtpService) {
       return reply.send(sessionBody(await otp.verifyPasswordReset(body.data)));
     });
 
-    // Step-up: re-prove the phone before a sensitive action. The code goes to the signed-in
-    // user's own number, never to one named in the request.
+    // Step-up: re-prove the account before a sensitive action. The code goes to the signed-in
+    // user's own email, never to one named in the request.
     app.post('/step-up/request', { preHandler: app.authenticate }, async (req, reply) => {
       if (!req.auth) throw new AuthError('UNAUTHENTICATED', 401);
       await otp.requestStepUp({ userId: req.auth.userId, ip: req.ip });

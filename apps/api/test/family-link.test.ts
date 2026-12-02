@@ -147,17 +147,11 @@ describe('SMS Q&A caps', () => {
   });
 });
 
-describe('admins from ADMIN_MSISDNS', () => {
-  it('a listed number gets the admin flag at sign-up and can read the traces', async () => {
-    const h = await domainHarness({
-      applink: {
-        requestOtp: async () => ok({ referenceNo: 'ref-1' }),
-        verifyOtp: async () => ok({ subscriberId: SUB, subscriptionStatus: 'REGISTERED' }),
-      },
-      config: { ADMIN_MSISDNS: ['8801959979376'] },
-    });
+describe('admins from ADMIN_EMAILS', () => {
+  it('a listed email gets the admin flag at sign-up and can read the traces', async () => {
+    const h = await domainHarness({ config: { ADMIN_EMAILS: ['boss@example.com'] } });
     const form = {
-      msisdn: '01959979376',
+      email: 'Boss@Example.com',
       accountType: 'INDIVIDUAL',
       name: 'Test',
       password: 'test-password-1',
@@ -166,7 +160,7 @@ describe('admins from ADMIN_MSISDNS', () => {
     const ver = await h.app.inject({
       method: 'POST',
       url: '/api/v1/auth/signup/verify',
-      payload: { ...form, otp: '12345' },
+      payload: { ...form, otp: h.mail.codeFor('boss@example.com') },
     });
     expect(ver.json().user.isAdmin).toBe(true);
     const traces = await h.app.inject({
@@ -175,30 +169,27 @@ describe('admins from ADMIN_MSISDNS', () => {
       headers: { authorization: `Bearer ${ver.json().token}` },
     });
     expect(traces.statusCode).toBe(200);
+    // No Applink call anywhere in sign-up.
+    expect(h.applink.sendSms).not.toHaveBeenCalled();
     await h.app.close();
   });
 
-  it('an unlisted number does not, and loses a flag it had', async () => {
-    const h = await domainHarness({
-      applink: {
-        requestOtp: async () => ok({ referenceNo: 'ref-1' }),
-        verifyOtp: async () => ok({ subscriberId: SUB, subscriptionStatus: 'REGISTERED' }),
-      },
-      config: { ADMIN_MSISDNS: ['8801700000000'] },
-    });
+  it('an unlisted email does not, and loses a flag it had', async () => {
+    const h = await domainHarness({ config: { ADMIN_EMAILS: ['boss@example.com'] } });
     const user = await h.addUser(SUB);
     await h.stores.users.setAdmin(user.id, true);
-    // An account from before passwords sets its first one through the reset flow.
+    // A seeded account has no password yet: it sets one through the reset flow.
     await h.app.inject({
       method: 'POST',
       url: '/api/v1/auth/password/reset/request',
-      payload: { msisdn: '01959979376' },
+      payload: { email: user.email },
     });
     const ver = await h.app.inject({
       method: 'POST',
       url: '/api/v1/auth/password/reset/verify',
-      payload: { msisdn: '01959979376', otp: '12345', password: 'test-password-1' },
+      payload: { email: user.email, otp: h.mail.codeFor(user.email!), password: 'test-password-1' },
     });
+    expect(ver.statusCode, ver.body).toBe(200);
     expect(ver.json().user.isAdmin).toBeUndefined();
     expect((await h.stores.users.findById(user.id))?.isAdmin).toBe(false);
     await h.app.close();

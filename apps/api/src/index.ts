@@ -51,12 +51,22 @@ async function main(): Promise<void> {
     );
   }
 
+  if (config.NODE_ENV === 'production' && !config.SMTP_HOST) {
+    // Sign-up, sign-in on a new device, password reset and step-up all need an emailed code.
+    console.warn(
+      JSON.stringify({
+        level: 'warn',
+        msg: 'SMTP_HOST is not set: no account codes can be emailed, so sign-up and password reset are disabled',
+      }),
+    );
+  }
+
   if (config.NODE_ENV === 'production' && (!config.APPLINK_APP_ID || !config.APPLINK_PASSWORD)) {
     // The app still boots (so /healthz and the callbacks work), but OTP, SMS and billing fail closed.
     console.warn(
       JSON.stringify({
         level: 'warn',
-        msg: 'Applink credentials are not set: OTP sign-up, SMS and billing are disabled until they are',
+        msg: 'Applink credentials are not set: Premium, Family Link, SMS and billing are disabled until they are',
       }),
     );
   }

@@ -39,9 +39,13 @@ const date = (v: unknown): Date | null => (v instanceof Date ? v : null);
  * the in-memory stores (test/stores-contract.ts), so the two are interchangeable.
  */
 export function createPostgresStores(pool: Pool, phone: PhoneCrypto): Stores {
+  // The same keys protect emails: lookupHash and encrypt work on any string, and an email (with its
+  // @) can never collide with a normalised number.
+  const opt = (v: unknown): string | null => (typeof v === 'string' ? phone.decrypt(v) : null);
   const user = (r: Row): UserRecord => ({
     id: r['id'] as string,
-    msisdn: phone.decrypt(r['phone_enc'] as string),
+    email: opt(r['email_enc']),
+    msisdn: opt(r['phone_enc']),
     accountType: r['account_type'] as UserRecord['accountType'],
     isAdmin: r['is_admin'] as boolean,
     subscriberId: (r['subscriber_id'] as string | null) ?? null,
@@ -56,7 +60,7 @@ export function createPostgresStores(pool: Pool, phone: PhoneCrypto): Stores {
 
   const otp = (r: Row): OtpSessionRecord => ({
     id: r['id'] as string,
-    msisdn: phone.decrypt(r['phone_enc'] as string),
+    address: phone.decrypt(r['phone_enc'] as string),
     purpose: r['purpose'] as OtpSessionRecord['purpose'],
     referenceNo: r['reference_no'] as string,
     attempts: r['attempts'] as number,
@@ -134,6 +138,12 @@ export function createPostgresStores(pool: Pool, phone: PhoneCrypto): Stores {
         const { rows } = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
         return rows[0] ? user(rows[0]) : null;
       },
+      async findByEmail(email) {
+        const { rows } = await pool.query('SELECT * FROM users WHERE email_hash = $1', [
+          phone.lookupHash(email),
+        ]);
+        return rows[0] ? user(rows[0]) : null;
+      },
       async findByMsisdn(msisdn) {
         const { rows } = await pool.query('SELECT * FROM users WHERE msisdn_hash = $1', [
           phone.lookupHash(msisdn),
@@ -143,18 +153,21 @@ export function createPostgresStores(pool: Pool, phone: PhoneCrypto): Stores {
       async erase(userId) {
         await tx(pool, async (c) => {
           const { rows } = await c.query(
-            'SELECT subscriber_id, msisdn_hash FROM users WHERE id = $1',
+            'SELECT subscriber_id, msisdn_hash, email_hash FROM users WHERE id = $1',
             [userId],
           );
           const u = rows[0];
           if (!u) return;
           const sub = (u['subscriber_id'] as string | null) ?? null;
-          const hash = u['msisdn_hash'] as string;
-          await c.query('DELETE FROM consents WHERE user_id = $1 OR msisdn_hash = $2', [
+          // OTP sessions are keyed by the address the code went to: the email, and the number.
+          const hashes = [u['msisdn_hash'], u['email_hash']].filter(
+            (h): h is string => typeof h === 'string',
+          );
+          await c.query('DELETE FROM consents WHERE user_id = $1 OR msisdn_hash = ANY($2)', [
             userId,
-            hash,
+            hashes,
           ]);
-          await c.query('DELETE FROM otp_sessions WHERE msisdn_hash = $1', [hash]);
+          await c.query('DELETE FROM otp_sessions WHERE msisdn_hash = ANY($1)', [hashes]);
           if (sub) {
             await c.query('DELETE FROM sms_log WHERE subscriber_id = $1', [sub]);
             await c.query('DELETE FROM subscriptions_mirror WHERE subscriber_id = $1', [sub]);
@@ -172,26 +185,47 @@ export function createPostgresStores(pool: Pool, phone: PhoneCrypto): Stores {
         return rows[0] ? user(rows[0]) : null;
       },
       async createAccount(input) {
-        // ON CONFLICT DO NOTHING: two sign-ups racing for one number cannot both create it.
+        // ON CONFLICT DO NOTHING: two sign-ups racing for one email cannot both create it.
         const { rows } = await pool.query(
-          `INSERT INTO users
-             (id, msisdn_hash, phone_enc, account_type, subscriber_id, applink_subscription_status,
-              name, password_hash)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-           ON CONFLICT (msisdn_hash) DO NOTHING
+          `INSERT INTO users (id, email_hash, email_enc, account_type, name, password_hash)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           ON CONFLICT (email_hash) DO NOTHING
            RETURNING *`,
           [
             `usr_${randomBytes(6).toString('hex')}`,
-            phone.lookupHash(input.msisdn),
-            phone.encrypt(input.msisdn),
+            phone.lookupHash(input.email),
+            phone.encrypt(input.email),
             input.accountType,
-            input.subscriberId,
-            input.subscriptionStatus,
             input.name,
             input.passwordHash,
           ],
         );
         return rows[0] ? user(rows[0]) : null;
+      },
+      async attachPhone(input) {
+        // The UNIQUE constraints on msisdn_hash and subscriber_id settle a race between two
+        // accounts: the loser's UPDATE fails with 23505 and changes nothing.
+        try {
+          const { rowCount } = await pool.query(
+            `UPDATE users SET
+               msisdn_hash = $2,
+               phone_enc = COALESCE(phone_enc, $3),
+               subscriber_id = $4,
+               applink_subscription_status = COALESCE($5, applink_subscription_status)
+             WHERE id = $1 AND (msisdn_hash IS NULL OR msisdn_hash = $2)`,
+            [
+              input.userId,
+              phone.lookupHash(input.msisdn),
+              phone.encrypt(input.msisdn),
+              input.subscriberId,
+              input.subscriptionStatus,
+            ],
+          );
+          return (rowCount ?? 0) > 0;
+        } catch (err) {
+          if ((err as { code?: string }).code === '23505') return false;
+          throw err;
+        }
       },
       async passwordHash(userId) {
         const { rows } = await pool.query('SELECT password_hash FROM users WHERE id = $1', [
@@ -227,9 +261,12 @@ export function createPostgresStores(pool: Pool, phone: PhoneCrypto): Stores {
       },
       async upsertVerified(input) {
         const id = `usr_${randomBytes(6).toString('hex')}`;
+        const email = input.email ?? null;
         const { rows } = await pool.query(
-          `INSERT INTO users (id, msisdn_hash, phone_enc, account_type, subscriber_id, applink_subscription_status)
-           VALUES ($1, $2, $3, $4, $5, $6)
+          `INSERT INTO users
+             (id, msisdn_hash, phone_enc, account_type, subscriber_id, applink_subscription_status,
+              email_hash, email_enc)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
            ON CONFLICT (msisdn_hash) DO UPDATE SET
              subscriber_id = COALESCE(EXCLUDED.subscriber_id, users.subscriber_id),
              applink_subscription_status =
@@ -242,6 +279,8 @@ export function createPostgresStores(pool: Pool, phone: PhoneCrypto): Stores {
             input.accountType,
             input.subscriberId,
             input.subscriptionStatus,
+            email ? phone.lookupHash(email) : null,
+            email ? phone.encrypt(email) : null,
           ],
         );
         return user(rows[0] as Row);
@@ -254,7 +293,7 @@ export function createPostgresStores(pool: Pool, phone: PhoneCrypto): Stores {
     otpSessions: {
       async create(input) {
         return tx(pool, async (c) => {
-          const hash = phone.lookupHash(input.msisdn);
+          const hash = phone.lookupHash(input.address);
           await c.query(
             'UPDATE otp_sessions SET consumed_at = now() WHERE msisdn_hash = $1 AND consumed_at IS NULL',
             [hash],
@@ -265,7 +304,7 @@ export function createPostgresStores(pool: Pool, phone: PhoneCrypto): Stores {
             [
               randomUUID(),
               hash,
-              phone.encrypt(input.msisdn),
+              phone.encrypt(input.address),
               input.purpose,
               input.referenceNo,
               input.expiresAt,
@@ -275,12 +314,12 @@ export function createPostgresStores(pool: Pool, phone: PhoneCrypto): Stores {
           return otp(rows[0] as Row);
         });
       },
-      async findOpen(msisdn, now) {
+      async findOpen(address, now) {
         const { rows } = await pool.query(
           `SELECT * FROM otp_sessions
            WHERE msisdn_hash = $1 AND consumed_at IS NULL AND expires_at > $2
            ORDER BY created_at DESC LIMIT 1`,
-          [phone.lookupHash(msisdn), now],
+          [phone.lookupHash(address), now],
         );
         return rows[0] ? otp(rows[0]) : null;
       },

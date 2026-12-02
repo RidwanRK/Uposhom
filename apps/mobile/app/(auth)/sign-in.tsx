@@ -17,17 +17,16 @@ import { useSession } from '../../src/store/session';
 import { useSettings } from '../../src/store/settings';
 import { colors } from '../../src/theme/colors';
 import { authErrorCode, authErrorText } from '../../src/utils/authErrors';
-import { toBn } from '../../src/utils/bangla';
-import { maskMsisdn, normalizeBdMsisdn } from '../../src/utils/phone';
+import { maskEmail, normalizeEmail } from '../../src/utils/email';
 
 /**
- * Sign-in: phone and password. The account last used on this phone is offered first, so signing
- * back in is just the password. A code is sent only when this phone has not been proven for the
+ * Sign-in: email and password. The account last used on this phone is offered first, so signing
+ * back in is just the password. A code is emailed only when this phone has not been proven for the
  * account before (no device token), never on every sign-in.
  */
 export default function SignIn() {
   const t = useT();
-  const params = useLocalSearchParams<{ msisdn?: string }>();
+  const params = useLocalSearchParams<{ email?: string }>();
   const saved = useSession((s) => s.savedAccount);
   const deviceTokens = useSession((s) => s.deviceTokens);
   const setSession = useSession((s) => s.setSession);
@@ -36,31 +35,31 @@ export default function SignIn() {
   const setLanguage = useSettings((s) => s.setLanguage);
 
   const [useSaved, setUseSaved] = useState(
-    !!saved && (!params.msisdn || params.msisdn === saved.msisdn),
+    !!saved && (!params.email || params.email === saved.email),
   );
-  const [phone, setPhone] = useState(params.msisdn ?? '');
+  const [typed, setTyped] = useState(params.email ?? '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const msisdn = useSaved && saved ? saved.msisdn : normalizeBdMsisdn(phone);
-  const knownDevice = !!msisdn && !!deviceTokens[msisdn];
+  const email = useSaved && saved ? saved.email : normalizeEmail(typed);
+  const knownDevice = !!email && !!deviceTokens[email];
 
   const submit = async () => {
-    if (!msisdn) {
-      setError(t('auth.phone.invalid'));
+    if (!email) {
+      setError(t('auth.email.invalid'));
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const r = await api.auth.login(msisdn, password, deviceTokens[msisdn]);
+      const r = await api.auth.login(email, password, deviceTokens[email]);
       if (r.otpRequired) {
-        setPendingAuth({ mode: 'login', msisdn, password });
+        setPendingAuth({ mode: 'login', email, password });
         router.push({
           pathname: '/(auth)/otp',
           params: {
-            masked: r.maskedPhone,
+            masked: r.maskedEmail,
             expiresAt: String(Date.now() + r.expiresInSeconds * 1000),
           },
         });
@@ -70,7 +69,7 @@ export default function SignIn() {
       router.replace('/');
     } catch (e) {
       if (authErrorCode(e) === 'PASSWORD_NOT_SET') {
-        router.push({ pathname: '/(auth)/forgot', params: { msisdn, notSet: '1' } });
+        router.push({ pathname: '/(auth)/forgot', params: { email, notSet: '1' } });
         return;
       }
       setError(authErrorText(e, t));
@@ -117,25 +116,27 @@ export default function SignIn() {
           <View style={{ flex: 1, gap: 2 }}>
             {saved.name ? <Text variant="titleLarge">{saved.name}</Text> : null}
             <Text variant="bodyLarge" color="onSurfaceVariant">
-              {toBn(maskMsisdn(saved.msisdn))}
+              {maskEmail(saved.email)}
             </Text>
           </View>
           <Icon name="check-decagram" size={26} color="primary" />
         </Card>
       ) : (
         <TextField
-          label={t('auth.signIn.phone')}
-          icon="phone-outline"
-          value={phone}
+          label={t('auth.signIn.email')}
+          icon="email-outline"
+          value={typed}
           onChangeText={(v) => {
-            setPhone(v);
+            setTyped(v);
             setError(null);
           }}
-          keyboardType="phone-pad"
-          placeholder={t('auth.phone.placeholder')}
-          maxLength={18}
-          autoComplete="tel"
-          style={{ fontSize: 22, letterSpacing: 1 }}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          placeholder={t('auth.email.placeholder')}
+          maxLength={254}
+          autoComplete="email"
+          textContentType="emailAddress"
         />
       )}
 
@@ -153,7 +154,7 @@ export default function SignIn() {
 
       {!knownDevice ? (
         <View style={styles.note}>
-          <Icon name="cellphone-message" size={20} color="onSurfaceVariant" />
+          <Icon name="email-fast-outline" size={20} color="onSurfaceVariant" />
           <Text variant="bodyMedium" style={{ flex: 1 }}>
             {t('auth.signIn.newDevice')}
           </Text>
@@ -163,15 +164,13 @@ export default function SignIn() {
       <Button
         label={t('auth.signIn.submit')}
         loading={busy}
-        disabled={password.length === 0 || (!useSaved && phone.length < 4)}
+        disabled={password.length === 0 || (!useSaved && typed.trim().length < 3)}
         onPress={submit}
       />
       <Button
         label={t('auth.signIn.forgot')}
         variant="ghost"
-        onPress={() =>
-          router.push({ pathname: '/(auth)/forgot', params: msisdn ? { msisdn } : {} })
-        }
+        onPress={() => router.push({ pathname: '/(auth)/forgot', params: email ? { email } : {} })}
       />
       {useSaved ? (
         <Button

@@ -24,6 +24,7 @@ import type {
   ProfileLink,
   TodayDosesResponse,
 } from '@uposhom/shared';
+import { maskEmail } from '../auth/email.js';
 import { ApiError } from '../errors.js';
 import type { DoseReplyCode } from '../ports.js';
 import { DomainError } from './errors.js';
@@ -84,10 +85,17 @@ export interface DomainServiceDeps {
   isPremium: (userId: string) => Promise<boolean>;
   /** From A's user store: the user whose number has this opaque subscriber id. */
   findUserIdBySubscriber: (subscriberId: string) => Promise<string | null>;
-  /** From A's user store. `msisdn` is normalised, 8801XXXXXXXXX. */
-  findUser: (
-    userId: string,
-  ) => Promise<{ id: string; msisdn: string; isAdmin: boolean; name?: string | null } | null>;
+  /**
+   * From A's user store. `msisdn` is normalised, 8801XXXXXXXXX, and null until the user verifies a
+   * number for Premium (accounts sign in by email).
+   */
+  findUser: (userId: string) => Promise<{
+    id: string;
+    msisdn: string | null;
+    email?: string | null;
+    isAdmin: boolean;
+    name?: string | null;
+  } | null>;
   findUserIdByMsisdn: (msisdn: string) => Promise<string | null>;
   /** A's keyed lookup hash of a normalised number (security/phone-crypto.ts). */
   phoneKey: (msisdn: string) => string;
@@ -337,7 +345,14 @@ export function createDomainService(deps: DomainServiceDeps) {
         (x) => x.profile.userId === l.userId,
       )?.profile.name;
       const user = await deps.findUser(l.userId);
-      const name = own && own !== SELF_NAME ? own : user ? maskLocal(user.msisdn) : '—';
+      const name =
+        own && own !== SELF_NAME
+          ? own
+          : user?.msisdn
+            ? maskLocal(user.msisdn)
+            : user?.email
+              ? maskEmail(user.email)
+              : '—';
       out.push({
         id: l.id,
         userId: l.userId,
@@ -350,12 +365,14 @@ export function createDomainService(deps: DomainServiceDeps) {
   }
 
   /**
-   * Open invites for the signed-in user's number become links. Signing in with an OTP to that
-   * number is the proof and the consent, so this runs whenever the app loads the circle.
+   * Open invites for the signed-in user's number become links. Verifying that number with an OTP
+   * (the Premium subscription) is the proof and the consent, so this runs whenever the app loads
+   * the circle.
    */
   async function acceptInvites(userId: string): Promise<void> {
     const user = await deps.findUser(userId);
-    if (!user) return;
+    // Invites are by number; an account gets one once it verifies a number for Premium.
+    if (!user?.msisdn) return;
     const now = deps.now();
     for (const invite of await store.invites.openForPhone(deps.phoneKey(user.msisdn), now)) {
       await store.invites.accept(

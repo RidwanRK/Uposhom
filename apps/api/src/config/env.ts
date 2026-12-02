@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { normalizeBdMsisdn } from '@uposhom/applink-client';
+import { normalizeEmail } from '../auth/email.js';
 
 /**
  * Single config module. Every environment variable the API reads is validated here at
@@ -80,10 +80,10 @@ const envSchema = z
     PREMIUM_SCANS_PER_MONTH: optionalCount,
     PREMIUM_SMS_PER_MONTH: optionalCount,
 
-    // Numbers that get the admin flag (agent-trace screen, GET /api/v1/admin/traces) when they sign
-    // in with OTP, comma-separated, any Bangladeshi format (01XXXXXXXXX, 8801XXXXXXXXX). When set,
-    // the list is authoritative: a number taken off it loses the flag at its next OTP sign-in.
-    ADMIN_MSISDNS: z.preprocess(
+    // Emails that get the admin flag (agent-trace screen, GET /api/v1/admin/traces) when they sign
+    // in, comma-separated, any case. When set, the list is authoritative: an address taken off it
+    // loses the flag at its next sign-in.
+    ADMIN_EMAILS: z.preprocess(
       (v) => (typeof v === 'string' && v.trim() !== '' ? v : undefined),
       z
         .string()
@@ -93,30 +93,45 @@ const envSchema = z
             .split(',')
             .map((s) => s.trim())
             .filter(Boolean)) {
-            const n = normalizeBdMsisdn(raw);
-            if (!n) {
+            const email = normalizeEmail(raw);
+            if (!email) {
               ctx.addIssue({
                 code: z.ZodIssueCode.custom,
-                message: `not a Bangladeshi number: ${raw.slice(0, 4)}...`,
+                message: `not an email address: ${raw.slice(0, 3)}...`,
               });
               return z.NEVER;
             }
-            out.push(n);
+            out.push(email);
           }
           return out;
         })
         .optional(),
     ),
 
+    // Outgoing mail for the sign-up, new-device, password-reset and step-up codes. Any SMTP
+    // provider works (Gmail app password, Brevo, Mailgun, SES...). Unset in development: codes are
+    // written to the server log instead. Unset in production: those flows answer SERVICE_TROUBLE.
+    SMTP_HOST: optionalString,
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    // true for implicit TLS (usually port 465); false uses STARTTLS when the server offers it.
+    SMTP_SECURE: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+    SMTP_USER: optionalString,
+    SMTP_PASS: optionalString,
+    // The From header, for example "Uposhom <no-reply@uposhom.app>". Required with SMTP_HOST.
+    MAIL_FROM: optionalString,
+
     // Caps on sign-in codes and sign-in attempts (RATE_LIMITED, "too many attempts"). Each count
     // overrides a default in src/auth/otp-service.ts; `off` switches them all off, for testing.
-    // Codes are paid SMS, so keep them on once real users arrive. The 5-wrong-password lock stays.
+    // Keep them on once real users arrive. The 5-wrong-password lock stays.
     AUTH_RATE_LIMITS: z.preprocess(
       (v) => (typeof v === 'string' ? v.trim().toLowerCase() || undefined : v),
       z.enum(['on', 'off']).default('on'),
     ),
-    OTP_LIMIT_PER_NUMBER: optionalPositiveCount, // codes per number, 10 minutes
-    OTP_LIMIT_PER_NUMBER_DAILY: optionalPositiveCount, // codes per number, 24 hours
+    OTP_LIMIT_PER_NUMBER: optionalPositiveCount, // codes per email or number, 10 minutes
+    OTP_LIMIT_PER_NUMBER_DAILY: optionalPositiveCount, // codes per email or number, 24 hours
     OTP_LIMIT_PER_IP: optionalPositiveCount, // codes per IP address, 10 minutes
     LOGIN_LIMIT_PER_IP: optionalPositiveCount, // sign-in attempts per IP address, 15 minutes
 
@@ -188,6 +203,14 @@ const envSchema = z
           message: 'must be 64 hex characters when STORE_DRIVER=postgres (openssl rand -hex 32)',
         });
       }
+    }
+
+    if (env.SMTP_HOST !== undefined && env.MAIL_FROM === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['MAIL_FROM'],
+        message: 'must be set when SMTP_HOST is set, for example "Uposhom <no-reply@example.com>"',
+      });
     }
 
     if (env.QUEUE_DRIVER === 'pgboss' && env.DATABASE_URL === undefined) {

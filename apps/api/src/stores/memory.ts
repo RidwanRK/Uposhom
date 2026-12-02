@@ -37,12 +37,14 @@ export function createMemoryStores(): Stores {
   const suppressed = new Map<string, SuppressionReason>();
 
   const newUser = (input: {
-    msisdn: string;
+    email?: string | null;
+    msisdn: string | null;
     accountType: UserRecord['accountType'];
     subscriberId: string | null;
     subscriptionStatus: string | null;
   }): UserRecord => ({
     id: `usr_${randomUUID().replace(/-/g, '').slice(0, 12)}`,
+    email: input.email ?? null,
     msisdn: input.msisdn,
     accountType: input.accountType,
     isAdmin: false,
@@ -60,8 +62,11 @@ export function createMemoryStores(): Stores {
       async findById(id) {
         return users.get(id) ?? null;
       },
+      async findByEmail(email) {
+        return [...users.values()].find((u) => u.email === email) ?? null;
+      },
       async findByMsisdn(msisdn) {
-        return [...users.values()].find((u) => u.msisdn === msisdn) ?? null;
+        return [...users.values()].find((u) => u.msisdn !== null && u.msisdn === msisdn) ?? null;
       },
       async erase(userId) {
         const user = users.get(userId);
@@ -76,7 +81,9 @@ export function createMemoryStores(): Stores {
             consents.splice(i, 1);
           }
         }
-        for (const [id, s] of otpSessions) if (s.msisdn === user.msisdn) otpSessions.delete(id);
+        const addresses = [user.email, user.msisdn].filter((a): a is string => a !== null);
+        for (const [id, s] of otpSessions)
+          if (addresses.includes(s.address)) otpSessions.delete(id);
         if (sub) {
           for (const [k, r] of smsLog) if (r.subscriberId === sub) smsLog.delete(k);
           subscriptions.delete(sub);
@@ -101,13 +108,33 @@ export function createMemoryStores(): Stores {
         return [...users.values()].find((u) => u.subscriberId === subscriberId) ?? null;
       },
       async createAccount(input) {
-        if ([...users.values()].some((u) => u.msisdn === input.msisdn)) return null;
-        const user = newUser(input);
+        if ([...users.values()].some((u) => u.email === input.email)) return null;
+        const user = newUser({
+          email: input.email,
+          msisdn: null,
+          accountType: input.accountType,
+          subscriberId: null,
+          subscriptionStatus: null,
+        });
         user.name = input.name;
         user.hasPassword = true;
         users.set(user.id, user);
         passwords.set(user.id, input.passwordHash);
         return user;
+      },
+      async attachPhone(input) {
+        const user = users.get(input.userId);
+        if (!user || (user.msisdn !== null && user.msisdn !== input.msisdn)) return false;
+        const taken = [...users.values()].some(
+          (u) =>
+            u.id !== user.id &&
+            (u.msisdn === input.msisdn || u.subscriberId === input.subscriberId),
+        );
+        if (taken) return false;
+        user.msisdn = input.msisdn;
+        user.subscriberId = input.subscriberId;
+        user.applinkSubscriptionStatus = input.subscriptionStatus ?? user.applinkSubscriptionStatus;
+        return true;
       },
       async passwordHash(userId) {
         return passwords.get(userId) ?? null;
@@ -154,11 +181,11 @@ export function createMemoryStores(): Stores {
     otpSessions: {
       async create(input) {
         for (const s of otpSessions.values()) {
-          if (s.msisdn === input.msisdn && s.consumedAt === null) s.consumedAt = new Date();
+          if (s.address === input.address && s.consumedAt === null) s.consumedAt = new Date();
         }
         const session: OtpSessionRecord = {
           id: randomUUID(),
-          msisdn: input.msisdn,
+          address: input.address,
           purpose: input.purpose,
           referenceNo: input.referenceNo,
           expiresAt: input.expiresAt,
@@ -170,9 +197,9 @@ export function createMemoryStores(): Stores {
         otpSessions.set(session.id, session);
         return session;
       },
-      async findOpen(msisdn, now) {
+      async findOpen(address, now) {
         const open = [...otpSessions.values()]
-          .filter((s) => s.msisdn === msisdn && s.consumedAt === null && s.expiresAt > now)
+          .filter((s) => s.address === address && s.consumedAt === null && s.expiresAt > now)
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
         return open[0] ?? null;
       },

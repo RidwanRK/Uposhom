@@ -23,6 +23,12 @@ export type ApiErrorCode =
   | 'ACCOUNT_LOCKED'
   | 'PASSWORD_NOT_SET'
   | 'WEAK_PASSWORD'
+  | 'INVALID_EMAIL'
+  // the account has no email (made before email sign-in), so no code can be sent to it
+  | 'EMAIL_REQUIRED'
+  // Premium number: the account already has a different one / another account holds this one
+  | 'PHONE_MISMATCH'
+  | 'PHONE_IN_USE'
   // billing
   | 'CONSENT_REQUIRED'
   | 'NOT_REGISTERED'

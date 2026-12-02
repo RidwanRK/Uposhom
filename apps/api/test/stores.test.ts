@@ -89,7 +89,7 @@ describe.skipIf(!url)('postgres', () => {
         subscriptionStatus: null,
       });
       await stores.otpSessions.create({
-        msisdn: '8801959979376',
+        address: '8801959979376',
         purpose: 'SIGNUP',
         referenceNo: 'r',
         expiresAt: new Date(Date.now() + 1000),

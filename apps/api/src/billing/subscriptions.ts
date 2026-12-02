@@ -1,4 +1,4 @@
-import { maskAddress } from '@uposhom/applink-client';
+import { maskAddress, normalizeBdMsisdn } from '@uposhom/applink-client';
 import { ApiError } from '../errors.js';
 import type { ServiceDeps } from '../services/deps.js';
 import type { UnregisterService } from '../subscription/unregister.js';
@@ -50,17 +50,20 @@ export type SubscriptionView = {
 
 /**
  * The Applink OTP API as the subscription flow uses it (docs/otp). Request sends the code to the
- * subscriber's phone; verify checks it and, in Applink's words, activates the subscription.
+ * number the person typed; verify checks it, binds the number and its subscriber id to the account
+ * and, in Applink's words, activates the subscription.
  */
 export interface SubscriptionOtp {
   request(input: {
     userId: string;
+    msisdn: string;
     ip: string;
   }): Promise<{ maskedPhone: string; expiresInSeconds: number }>;
   verify(input: {
     userId: string;
+    msisdn: string;
     otp: string;
-  }): Promise<{ subscriberId: string | null; subscriptionStatus: string | null }>;
+  }): Promise<{ msisdn: string; subscriberId: string; subscriptionStatus: string | null }>;
 }
 
 export const planFor = (user: UserRecord): SubscriptionPlan =>
@@ -70,9 +73,10 @@ const normaliseStatus = (status: string | null | undefined): string =>
   (status ?? '').trim().toUpperCase().replace(/\.$/, '');
 
 /**
- * Premium subscriptions (Family Circle and the pharmacy plan), following Applink's documented flow:
+ * Premium subscriptions (Family Circle and the pharmacy plan), following Applink's documented flow.
+ * Accounts sign in by email, so this is where the number to bill is first asked:
  *
- *   1. requestOtp  : the consent is recorded, then Applink sends an OTP to the subscriber.
+ *   1. requestOtp  : the consent is recorded, then Applink sends an OTP to the number typed.
  *   2. verifyOtp   : the subscriber enters it; Applink verifies it and answers with the
  *                    subscriptionStatus (INITIAL or REGISTERED). REGISTERED is final. INITIAL means
  *                    the request is not complete yet, so the subscription call (Register) follows
@@ -82,8 +86,9 @@ const normaliseStatus = (status: string | null | undefined): string =>
  *   1. an active subscriptions_mirror row for the user's subscriber id (REGISTERED or TRIAL),
  *   2. a recorded consent row for the plan, and
  *   3. a plan OTP verification that WE asked for (registerRequestedAt).
- * `/otp/verify` also returns REGISTERED at free sign-up, so an active status alone never unlocks
- * anything. A notification is not authorisation either: it only updates the mirror.
+ * A number can already be REGISTERED with the application (Family Link, or an account from before
+ * email sign-in), so an active status alone never unlocks anything. A notification is not
+ * authorisation either: it only updates the mirror.
  * Nothing here calls Applink on a read path: status comes from the mirror.
  */
 export function createSubscriptionService(deps: ServiceDeps, unregister: UnregisterService) {
@@ -138,16 +143,19 @@ export function createSubscriptionService(deps: ServiceDeps, unregister: Unregis
    */
   async function requestOtp(
     user: UserRecord,
-    input: { wording: string; ip: string },
+    input: { msisdn: string; wording: string; ip: string },
     otp: SubscriptionOtp,
   ): Promise<{ maskedPhone: string; expiresInSeconds: number }> {
-    if (!user.subscriberId || !deps.applink) throw new ApiError('SERVICE_TROUBLE', 503);
+    if (!deps.applink) throw new ApiError('SERVICE_TROUBLE', 503);
+    const msisdn = normalizeBdMsisdn(input.msisdn);
+    if (!msisdn) throw new ApiError('NUMBER_NOT_ACCEPTED', 422);
 
     const plan = planFor(user);
     const price = billing.plans[plan];
     await stores.consents.record(
       {
         userId: user.id,
+        msisdn,
         kind: planConsentKind(plan),
         channel: 'APP',
         ip: input.ip,
@@ -158,7 +166,7 @@ export function createSubscriptionService(deps: ServiceDeps, unregister: Unregis
       },
       deps.now(),
     );
-    return otp.request({ userId: user.id, ip: input.ip });
+    return otp.request({ userId: user.id, msisdn, ip: input.ip });
   }
 
   /**
@@ -170,17 +178,21 @@ export function createSubscriptionService(deps: ServiceDeps, unregister: Unregis
    * second SMS.
    */
   async function verifyOtp(
-    user: UserRecord,
-    code: string,
+    current: UserRecord,
+    input: { msisdn: string; code: string },
     otp: SubscriptionOtp,
   ): Promise<SubscriptionView> {
-    const subscriberId = user.subscriberId;
-    if (!subscriberId) throw new ApiError('SERVICE_TROUBLE', 503);
-
-    const plan = planFor(user);
+    const plan = planFor(current);
     const price = billing.plans[plan];
     const startedAt = deps.now();
-    const verified = await otp.verify({ userId: user.id, otp: code });
+    const verified = await otp.verify({
+      userId: current.id,
+      msisdn: input.msisdn,
+      otp: input.code,
+    });
+    // The number and its subscriber id are now bound to the account.
+    const subscriberId = verified.subscriberId;
+    const user: UserRecord = { ...current, msisdn: verified.msisdn, subscriberId };
     const status = normaliseStatus(verified.subscriptionStatus) || 'INITIAL';
 
     if (BLOCKED_STATES.has(status)) {
@@ -207,12 +219,12 @@ export function createSubscriptionService(deps: ServiceDeps, unregister: Unregis
 
     // A notification can arrive while verify is in flight: never overwrite its final status with a
     // stale pending one.
-    const current = await stores.subscriptions.get(subscriberId);
+    const mirrored = await stores.subscriptions.get(subscriberId);
     const settledSinceRequest = Boolean(
-      current &&
-      current.lastConfirmedAt &&
-      current.lastConfirmedAt >= startedAt &&
-      !PENDING_STATES.has(current.status),
+      mirrored &&
+      mirrored.lastConfirmedAt &&
+      mirrored.lastConfirmedAt >= startedAt &&
+      !PENDING_STATES.has(mirrored.status),
     );
     const active = ACTIVE_STATES.has(status);
     await stores.subscriptions.upsert(
@@ -339,7 +351,8 @@ export function createSubscriptionService(deps: ServiceDeps, unregister: Unregis
    * Applink holds one subscription per subscriber, so cancelling it also ends reminder SMS.
    */
   async function unsubscribe(user: UserRecord): Promise<SubscriptionView> {
-    if (!user.subscriberId) throw new ApiError('SERVICE_TROUBLE', 503);
+    // No number on the account: nothing was ever subscribed, so there is nothing to cancel.
+    if (!user.subscriberId) return view(user);
     await stores.subscriptions.upsert(
       {
         subscriberId: user.subscriberId,

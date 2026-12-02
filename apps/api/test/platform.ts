@@ -8,6 +8,7 @@ import { defaultDomainPorts, type DomainPorts } from '../src/ports.js';
 import { createMemoryQueue, type MemoryQueue } from '../src/queue/memory.js';
 import type { JobQueue } from '../src/queue/types.js';
 import { createMemoryStores } from '../src/stores/memory.js';
+import { captureMailer, emailFor } from './mail.js';
 
 export const SUB = 'tel:8801959979376';
 export const OTHER = 'tel:8801711111111';
@@ -40,6 +41,8 @@ export interface Harness {
   queue: JobQueue & Partial<Pick<MemoryQueue, 'idle' | 'deadLetters'>>;
   stores: ReturnType<typeof createMemoryStores>;
   applink: ReturnType<typeof fakeApplink>;
+  /** Every email the app sent; `codeFor(email)` reads the newest code. */
+  mail: ReturnType<typeof captureMailer>;
   ports: DomainPorts;
   clock: { now: Date };
   /** Jobs that exhausted their retries. */
@@ -76,7 +79,7 @@ export async function harness(
     logStream?: { write(chunk: string): void };
     /** The secret callback path segment, as in production. Empty by default, as in tests and CI. */
     callbackKey?: string;
-    /** Extra configuration, for example SUPPORT_EMAIL or ADMIN_MSISDNS. */
+    /** Extra configuration, for example SUPPORT_EMAIL or ADMIN_EMAILS. */
     config?: Partial<AppConfig>;
   } = {},
 ): Promise<Harness> {
@@ -85,6 +88,7 @@ export async function harness(
   const applink = 'applink' in opts ? opts.applink : fakeApplink();
   const ports = { ...defaultDomainPorts, ...opts.ports };
   const clock = { now: new Date('2026-11-22T10:00:00Z') };
+  const mail = captureMailer();
   const app = buildApp(
     {
       NODE_ENV: 'test',
@@ -97,6 +101,7 @@ export async function harness(
       stores,
       queue,
       applink: applink as ApplinkClient | undefined,
+      mailer: mail,
       ports,
       now: () => clock.now,
       ...(opts.alerts ? { alerts: opts.alerts } : {}),
@@ -116,6 +121,7 @@ export async function harness(
     queue,
     stores,
     applink: applink as ReturnType<typeof fakeApplink>,
+    mail,
     ports,
     clock,
     deadLetterCount: async () => queue.deadLetters?.().length ?? 0,
@@ -130,16 +136,19 @@ export async function harness(
     addUser: async (subscriberId = SUB, o = {}) =>
       stores.users.upsertVerified({
         msisdn: o.msisdn ?? '8801959979376',
+        email: emailFor(o.msisdn ?? '8801959979376'),
         accountType: o.accountType ?? 'INDIVIDUAL',
         subscriberId,
         subscriptionStatus: 'REGISTERED',
       }),
     bearer: async (user) => ({
-      authorization: `Bearer ${await createTokenService('x'.repeat(40), () => clock.now).signAccess({
-        userId: user.id,
-        role: user.accountType === 'PHARMACY' ? 'PHARMACY_OWNER' : 'FAMILY_ADMIN',
-        isAdmin: user.isAdmin,
-      })}`,
+      authorization: `Bearer ${await createTokenService('x'.repeat(40), () => clock.now).signAccess(
+        {
+          userId: user.id,
+          role: user.accountType === 'PHARMACY' ? 'PHARMACY_OWNER' : 'FAMILY_ADMIN',
+          isAdmin: user.isAdmin,
+        },
+      )}`,
     }),
     api: async (user, method, url, payload) =>
       app.inject({

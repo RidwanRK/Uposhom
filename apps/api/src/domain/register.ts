@@ -143,7 +143,13 @@ export function createDomainHooks() {
       findUser: async (userId) => {
         const user = await stores.users.findById(userId);
         return user
-          ? { id: user.id, msisdn: user.msisdn, isAdmin: user.isAdmin, name: user.name }
+          ? {
+              id: user.id,
+              msisdn: user.msisdn,
+              email: user.email,
+              isAdmin: user.isAdmin,
+              name: user.name,
+            }
           : null;
       },
       findUserIdByMsisdn: async (msisdn) => (await stores.users.findByMsisdn(msisdn))?.id ?? null,

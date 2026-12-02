@@ -6,6 +6,7 @@ import type { DomainStore } from '../src/domain/types.js';
 import { createMemoryQueue } from '../src/queue/memory.js';
 import { createMemoryStores } from '../src/stores/memory.js';
 import type { AccountType, UserRecord } from '../src/stores/types.js';
+import { captureMailer, emailFor } from './mail.js';
 import { fakeApplink, SUB } from './platform.js';
 
 const SECRET = 'x'.repeat(40);
@@ -29,12 +30,14 @@ export async function domainHarness(
   const stores = createMemoryStores();
   const applink = fakeApplink(opts.applink);
   const clock = { now: new Date('2026-11-22T10:00:00Z') };
+  const mail = captureMailer();
   const app = buildApp(
     { NODE_ENV: 'test', JWT_SECRET: SECRET, SMS_KEYWORD: 'UPOSHOM', ...opts.config },
     {
       stores,
       queue,
       applink: applink as unknown as ApplinkClient,
+      mailer: mail,
       now: () => clock.now,
       domain: {
         ...(opts.store ? { store: opts.store } : {}),
@@ -56,11 +59,13 @@ export async function domainHarness(
     queue,
     stores,
     applink,
+    mail,
     clock,
     bearer,
     addUser: (subscriberId = SUB, o: { msisdn?: string; accountType?: AccountType } = {}) =>
       stores.users.upsertVerified({
         msisdn: o.msisdn ?? '8801959979376',
+        email: emailFor(o.msisdn ?? '8801959979376'),
         accountType: o.accountType ?? 'INDIVIDUAL',
         subscriberId,
         subscriptionStatus: 'REGISTERED',

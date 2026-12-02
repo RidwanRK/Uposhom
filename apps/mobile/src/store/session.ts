@@ -5,41 +5,40 @@ import type { SessionUser } from '@uposhom/shared';
 
 /**
  * Tokens live in expo-secure-store (Android Keystore backed), never in plain storage.
- * The JWT only carries our own ids: no phone number and no Applink subscriberId.
+ * The JWT only carries our own ids: no email, no phone number and no Applink subscriberId.
  */
 const KEYS = {
   access: 'uposhom.access',
   refresh: 'uposhom.refresh',
   user: 'uposhom.user',
-  // These two outlive sign-out on purpose: they are how "sign back in" skips the SMS code.
-  devices: 'uposhom.deviceTokens',
-  saved: 'uposhom.savedAccount',
+  // These two outlive sign-out on purpose: they are how "sign back in" skips the emailed code.
+  // New key names: the old ones were keyed by phone number, which no longer signs anyone in.
+  devices: 'uposhom.deviceTokens.v2',
+  saved: 'uposhom.savedAccount.v2',
 } as const;
 
 /** The last account signed in on this phone, offered first on the sign-in screen. */
 export interface SavedAccount {
-  /** Local form, 01XXXXXXXXX. */
-  msisdn: string;
+  /** Lower-cased. */
+  email: string;
   name: string | null;
   role: SessionUser['role'];
 }
 
 /**
- * A sign-up, new-device sign-in or reset waiting for its SMS code. Memory only (never stored): it
- * holds the typed password, which the server needs again with the code.
+ * A sign-up, new-device sign-in or reset waiting for its emailed code. Memory only (never stored):
+ * it holds the typed password, which the server needs again with the code.
  */
 export type PendingAuth =
   | {
       mode: 'signup';
-      msisdn: string;
+      email: string;
       password: string;
       name: string;
       accountType: 'INDIVIDUAL' | 'PHARMACY';
     }
-  | { mode: 'login'; msisdn: string; password: string }
-  | { mode: 'reset'; msisdn: string; password: string };
-
-const localMsisdn = (m: string) => (m.startsWith('880') ? m.slice(2) : m);
+  | { mode: 'login'; email: string; password: string }
+  | { mode: 'reset'; email: string; password: string };
 
 // expo-secure-store has no web implementation; the web build is only a developer preview.
 const memory = new Map<string, string>();
@@ -65,7 +64,7 @@ interface SessionState {
   pendingAccountType: 'INDIVIDUAL' | 'PHARMACY' | null;
   /** Permissions + battery onboarding finished once after sign-in. */
   onboarded: boolean;
-  /** Per number (local form): the server's proof that this phone passed a code for that account. */
+  /** Per email: the server's proof that this phone passed a code for that account. */
   deviceTokens: Record<string, string>;
   savedAccount: SavedAccount | null;
   pendingAuth: PendingAuth | null;
@@ -79,6 +78,8 @@ interface SessionState {
   setPendingAuth: (p: PendingAuth | null) => void;
   /** After the account is deleted: this phone stops offering it and drops its device token. */
   forgetAccount: () => Promise<void>;
+  /** Merges server-side changes into the signed-in user, e.g. the number bound by Premium. */
+  updateUser: (patch: Partial<SessionUser>) => Promise<void>;
   setTokens: (token: string, refreshToken?: string) => Promise<void>;
   setPendingAccountType: (t: 'INDIVIDUAL' | 'PHARMACY') => void;
   setOnboarded: (v: boolean) => Promise<void>;
@@ -106,13 +107,17 @@ export const useSession = create<SessionState>((set, get) => ({
         store.get(KEYS.devices),
         store.get(KEYS.saved),
       ]);
+      const savedAccount = saved ? (JSON.parse(saved) as SavedAccount) : null;
+      const sessionUser = user ? (JSON.parse(user) as SessionUser) : null;
+      // A session from before email sign-in (no email on the user) is dropped: sign in again.
+      const current = sessionUser?.email ? sessionUser : null;
       set({
-        accessToken: access,
-        refreshToken: refresh,
-        user: user ? (JSON.parse(user) as SessionUser) : null,
+        accessToken: current ? access : null,
+        refreshToken: current ? refresh : null,
+        user: current,
         onboarded: onboarded === '1',
         deviceTokens: devices ? (JSON.parse(devices) as Record<string, string>) : {},
-        savedAccount: saved ? (JSON.parse(saved) as SavedAccount) : null,
+        savedAccount: savedAccount?.email ? savedAccount : null,
         hydrated: true,
       });
     } catch {
@@ -121,33 +126,41 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 
   setSession: async ({ token, refreshToken, user, deviceToken }) => {
-    const msisdn = localMsisdn(user.msisdn);
-    const savedAccount: SavedAccount = { msisdn, name: user.name ?? null, role: user.role };
-    const deviceTokens = deviceToken
-      ? { ...get().deviceTokens, [msisdn]: deviceToken }
-      : get().deviceTokens;
+    const email = (user.email ?? '').toLowerCase();
+    const savedAccount: SavedAccount | null = email
+      ? { email, name: user.name ?? null, role: user.role }
+      : null;
+    const deviceTokens =
+      deviceToken && email ? { ...get().deviceTokens, [email]: deviceToken } : get().deviceTokens;
     await store.set(KEYS.access, token);
     if (refreshToken) await store.set(KEYS.refresh, refreshToken);
     await store.set(KEYS.user, JSON.stringify(user));
-    await store.set(KEYS.saved, JSON.stringify(savedAccount));
+    if (savedAccount) await store.set(KEYS.saved, JSON.stringify(savedAccount));
     if (deviceToken) await store.set(KEYS.devices, JSON.stringify(deviceTokens));
     set({
       accessToken: token,
       refreshToken: refreshToken ?? get().refreshToken,
       user,
-      savedAccount,
+      savedAccount: savedAccount ?? get().savedAccount,
       deviceTokens,
       pendingAuth: null,
     });
   },
 
+  updateUser: async (patch) => {
+    const user = get().user;
+    if (!user) return;
+    const next = { ...user, ...patch };
+    await store.set(KEYS.user, JSON.stringify(next));
+    set({ user: next });
+  },
+
   setPendingAuth: (p) => set({ pendingAuth: p }),
 
   forgetAccount: async () => {
-    const msisdn =
-      get().savedAccount?.msisdn ?? (get().user ? localMsisdn(get().user!.msisdn) : null);
+    const email = get().savedAccount?.email ?? get().user?.email?.toLowerCase() ?? null;
     const deviceTokens = { ...get().deviceTokens };
-    if (msisdn) delete deviceTokens[msisdn];
+    if (email) delete deviceTokens[email];
     await store.del(KEYS.saved);
     await store.set(KEYS.devices, JSON.stringify(deviceTokens));
     set({ savedAccount: null, deviceTokens });
@@ -180,7 +193,7 @@ export const useSession = create<SessionState>((set, get) => ({
       onboarded: false,
       pendingAccountType: null,
       pendingAuth: null,
-      // deviceTokens and savedAccount stay: signing back in on this phone needs no SMS code.
+      // deviceTokens and savedAccount stay: signing back in on this phone needs no emailed code.
     });
   },
 }));

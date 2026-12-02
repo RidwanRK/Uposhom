@@ -7,11 +7,11 @@ import { Button } from './Button';
 import { colors } from '../theme/colors';
 import { Text } from './Text';
 import { TextField } from './TextField';
-import { OTP_LENGTH, cleanOtp, isOtpComplete } from '../utils/otp';
+import { EMAIL_OTP_LENGTH, cleanOtp, isOtpComplete } from '../utils/otp';
 
 /**
- * Step-up code before a sensitive action (remove a person, delete my data). Sends a code to the
- * signed-in number, verifies it, and hands back a short-lived step-up token.
+ * Step-up code before a sensitive action (remove a person, delete my data). Emails a 6-digit code
+ * to the signed-in account, verifies it, and hands back a short-lived step-up token.
  */
 export function StepUpSheet({
   visible,
@@ -72,9 +72,9 @@ export function StepUpSheet({
         <>
           <TextField
             value={otp}
-            onChangeText={(v) => setOtp(cleanOtp(v))}
+            onChangeText={(v) => setOtp(cleanOtp(v, EMAIL_OTP_LENGTH))}
             keyboardType="number-pad"
-            maxLength={OTP_LENGTH}
+            maxLength={EMAIL_OTP_LENGTH}
             autoFocus
             error={error}
             accessibilityLabel={t('auth.otp.label')}
@@ -83,7 +83,7 @@ export function StepUpSheet({
           <Button
             label={t('profile.stepUpVerify')}
             loading={busy}
-            disabled={!isOtpComplete(otp)}
+            disabled={!isOtpComplete(otp, EMAIL_OTP_LENGTH)}
             onPress={verify}
           />
         </>

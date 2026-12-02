@@ -3,15 +3,14 @@
  * screen before A, B and C ship the live endpoints. It returns exactly the shapes in
  * packages/shared and is switched off by setting EXPO_PUBLIC_API_URL (see src/api/config.ts).
  *
- * Demo accounts (sign-in takes any number and any password, with no code step; the SMS code for
- * sign-up and reset is always 12345; data resets on reload):
- *   sign in with any number    Family account, Free tier, one profile
- *   sign up with any number    new Family or Pharmacy account, Free tier, one profile
- *   01700000099                demo admin: Premium, 3 profiles, alerts, agent traces
- *   numbers ending 1111        "number not accepted" (E1317)
- *   numbers ending 9999        "number blocked" (E1342)
- *   numbers ending 0000        "not on the test list" (E1343)
- *   numbers ending 5555        "service trouble" (E1603)
+ * Demo accounts (sign-in takes any email and any password, with no code step; the emailed code for
+ * sign-up, reset and step-up is always 123456; data resets on reload):
+ *   sign in with any email     Family account, Free tier, one profile
+ *   sign up with any email     new Family or Pharmacy account, Free tier, one profile
+ *   demo@uposhom.app           demo admin: Premium, 3 profiles, alerts, agent traces
+ * Premium asks for a mobile number; Applink's SMS code is always 12345. Number endings:
+ *   1111 "number not accepted" (E1317), 9999 "number blocked" (E1342),
+ *   0000 "not on the test list" (E1343), 5555 "service trouble" (E1603)
  *
  * IMPORTANT: the dose generation below stands in for packages/schedule-engine, which runs on the
  * server only. The real app never computes doses.
@@ -53,8 +52,10 @@ interface MockRes {
   json: unknown;
 }
 
-const DEMO_ADMIN = '01700000099';
-const OTP = '12345'; // 5 digits, like Applink's real codes
+const DEMO_ADMIN = 'demo@uposhom.app';
+const DEMO_PHONE = '01700000099';
+const OTP = '12345'; // Applink's SMS codes (Premium, Family Link) are 5 digits
+const EMAIL_OTP = '123456'; // our emailed codes are 6
 const DEMO_PASSWORD = 'demo1234';
 const FREE_SCAN_LIMIT = 5;
 const MIN = 60 * 1000;
@@ -68,7 +69,9 @@ const fail = (status: number, code: string, message?: string): MockRes => ({
 
 interface World {
   userId: string;
-  msisdn: string;
+  email: string;
+  /** Local form. Null until a number is verified while subscribing to Premium. */
+  msisdn: string | null;
   role: 'FAMILY_ADMIN' | 'PHARMACY_OWNER';
   isAdmin: boolean;
   circleId: string;
@@ -87,11 +90,12 @@ interface World {
   pharmacyProfile: StoreProfile;
   stock: Map<string, { status: StockStatus; updatedAt: string }>;
   stepUp: boolean;
-  /** A Premium subscription code has been sent and not yet used. */
-  subOtp: boolean;
+  /** The number a Premium subscription code was sent to and not yet used. */
+  subOtpTo: string | null;
 }
 
-const worlds = new Map<string, World>();
+const worlds = new Map<string, World>(); // by email
+const worldsById = new Map<string, World>(); // by user id: tokens carry it
 let idSeq = 100;
 const nid = (p: string) => `${p}_${idSeq++}`;
 
@@ -193,16 +197,17 @@ function adherence(w: World, profileId: string, now: number): number | null {
   return Math.round((taken / due.length) * 1000) / 10;
 }
 
-function ensureWorld(msisdn: string, accountType?: 'INDIVIDUAL' | 'PHARMACY'): World {
-  const existing = worlds.get(msisdn);
+function ensureWorld(email: string, accountType?: 'INDIVIDUAL' | 'PHARMACY'): World {
+  const existing = worlds.get(email);
   if (existing) return existing;
   const now = Date.now();
-  const isDemo = msisdn === DEMO_ADMIN;
+  const isDemo = email === DEMO_ADMIN;
   const userId = nid('usr');
   const selfId = nid('prf');
   const w: World = {
     userId,
-    msisdn,
+    email,
+    msisdn: isDemo ? DEMO_PHONE : null,
     role: accountType === 'PHARMACY' ? 'PHARMACY_OWNER' : 'FAMILY_ADMIN',
     isAdmin: isDemo,
     circleId: nid('cir'),
@@ -221,7 +226,7 @@ function ensureWorld(msisdn: string, accountType?: 'INDIVIDUAL' | 'PHARMACY'): W
     pharmacyProfile: {
       name: 'আপনার ফার্মেসি',
       address: 'ধানমন্ডি ১৫, ঢাকা',
-      phone: msisdn,
+      phone: isDemo ? DEMO_PHONE : '',
       openingHours: 'সকাল ০৯:০০ থেকে রাত ১০:০০',
       lat: 23.7461,
       lng: 90.3742,
@@ -238,13 +243,13 @@ function ensureWorld(msisdn: string, accountType?: 'INDIVIDUAL' | 'PHARMACY'): W
       ]),
     ),
     stepUp: false,
-    subOtp: false,
+    subOtpTo: null,
   };
 
   w.profiles.push({
     id: selfId,
     // The name typed at sign-up, like the real server's self profile.
-    name: isDemo ? 'আমি (সালমা)' : (accounts.get(msisdn)?.name ?? 'আমি'),
+    name: isDemo ? 'আমি (সালমা)' : (accounts.get(email)?.name ?? 'আমি'),
     relationship: 'SELF',
     age: 34,
     avatar: '🙂',
@@ -381,14 +386,14 @@ function ensureWorld(msisdn: string, accountType?: 'INDIVIDUAL' | 'PHARMACY'): W
     });
   }
 
-  worlds.set(msisdn, w);
+  worlds.set(email, w);
+  worldsById.set(userId, w);
   return w;
 }
 
 function worldFor(token: string | null): World | null {
   if (!token?.startsWith('mock.')) return null;
-  const msisdn = token.split('.')[1] ?? '';
-  return worlds.get(msisdn) ?? null;
+  return worldsById.get(token.split('.')[1] ?? '') ?? null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -413,18 +418,23 @@ const route = (method: string, pattern: string, auth: boolean, handler: Handler)
 const bodyOf = <T>(req: MockReq) => (req.body ?? {}) as T;
 const newest = (a: string, b: string) => b.localeCompare(a);
 
-// ---- auth: one password account per number (family OR pharmacy); a code at sign-up, on a new
-// device and for a password reset.
+// ---- auth: one password account per email (family OR pharmacy); an emailed code at sign-up, on a
+// new device, for a password reset and for step-up. No Applink call: the number is asked for Premium.
 type Purpose = 'SIGNUP' | 'LOGIN' | 'RESET';
 const otpState = new Map<string, { sentAt: number; purpose: Purpose }>();
 const accounts = new Map<
   string,
   { password: string; name: string | null; accountType: 'INDIVIDUAL' | 'PHARMACY' }
 >([[DEMO_ADMIN, { password: DEMO_PASSWORD, name: 'ডেমো অ্যাডমিন', accountType: 'INDIVIDUAL' }]]);
-const deviceTokens = new Map<string, string>(); // token -> msisdn
-const local = (m: string) => (m?.startsWith('880') ? m.slice(2) : (m ?? ''));
+const deviceTokens = new Map<string, string>(); // token -> email
+const emailOf = (e: unknown) => (typeof e === 'string' ? e.trim().toLowerCase() : '');
+const isEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+const maskEmail = (e: string) => {
+  const at = e.lastIndexOf('@');
+  return `${e.slice(0, Math.min(2, at))}***${e.slice(at)}`;
+};
 
-/** The Applink failure endings, so every sign-up error state can be shown. */
+/** The Applink failure endings, so every Premium number error state can be shown. */
 function numberProblem(msisdn: string): MockRes | null {
   if (!/^01[3-9]\d{8}$/.test(msisdn)) return fail(422, 'NUMBER_NOT_ACCEPTED');
   if (msisdn.endsWith('1111')) return fail(422, 'NUMBER_NOT_ACCEPTED');
@@ -434,43 +444,39 @@ function numberProblem(msisdn: string): MockRes | null {
   return null;
 }
 
-async function sendCode(msisdn: string, purpose: Purpose): Promise<MockRes> {
-  const problem = numberProblem(msisdn);
-  if (problem) return problem;
+async function sendCode(email: string, purpose: Purpose): Promise<MockRes> {
+  if (!isEmail(email)) return fail(422, 'INVALID_EMAIL');
   await sleep(500);
-  otpState.set(msisdn, { sentAt: Date.now(), purpose });
-  return ok({
-    success: true,
-    maskedPhone: `${msisdn.slice(0, 3)}****${msisdn.slice(-4)}`,
-    expiresInSeconds: 300,
-  });
+  otpState.set(email, { sentAt: Date.now(), purpose });
+  return ok({ success: true, maskedEmail: maskEmail(email), expiresInSeconds: 600 });
 }
 
-function checkCode(msisdn: string, otp: string, purpose: Purpose): MockRes | null {
-  const st = otpState.get(msisdn);
-  if (!st || st.purpose !== purpose || Date.now() - st.sentAt > 5 * MIN) {
+function checkCode(email: string, otp: string, purpose: Purpose): MockRes | null {
+  const st = otpState.get(email);
+  if (!st || st.purpose !== purpose || Date.now() - st.sentAt > 10 * MIN) {
     return fail(410, 'OTP_EXPIRED');
   }
-  if (otp !== OTP) return fail(401, 'OTP_WRONG');
-  otpState.delete(msisdn);
+  if (otp !== EMAIL_OTP) return fail(401, 'OTP_WRONG');
+  otpState.delete(email);
   return null;
 }
 
-function session(msisdn: string, opts: { trustDevice: boolean }) {
-  const acct = accounts.get(msisdn);
-  const w = ensureWorld(msisdn, acct?.accountType);
+function session(email: string, opts: { trustDevice: boolean }) {
+  const acct = accounts.get(email);
+  const w = ensureWorld(email, acct?.accountType);
   let deviceToken: string | undefined;
   if (opts.trustDevice) {
-    deviceToken = `mockdev.${msisdn}.${Math.random().toString(36).slice(2, 12)}`;
-    deviceTokens.set(deviceToken, msisdn);
+    deviceToken = `mockdev.${w.userId}.${Math.random().toString(36).slice(2, 12)}`;
+    deviceTokens.set(deviceToken, email);
   }
   return {
     success: true,
-    token: `mock.${msisdn}.access`,
-    refreshToken: `mock.${msisdn}.refresh`,
+    token: `mock.${w.userId}.access`,
+    refreshToken: `mock.${w.userId}.refresh`,
     user: {
       id: w.userId,
-      msisdn: `88${msisdn}`,
+      email,
+      msisdn: w.msisdn ? `88${w.msisdn}` : null,
       role: w.role,
       name: acct?.name ?? null,
       isAdmin: w.isAdmin,
@@ -480,16 +486,16 @@ function session(msisdn: string, opts: { trustDevice: boolean }) {
   };
 }
 
-const existsError = (msisdn: string) =>
+const existsError = (email: string) =>
   fail(
     409,
-    accounts.get(msisdn)?.accountType === 'PHARMACY'
+    accounts.get(email)?.accountType === 'PHARMACY'
       ? 'ACCOUNT_EXISTS_PHARMACY'
       : 'ACCOUNT_EXISTS_FAMILY',
   );
 
 type SignupBody = {
-  msisdn: string;
+  email: string;
   accountType: 'INDIVIDUAL' | 'PHARMACY';
   name: string;
   password: string;
@@ -498,69 +504,72 @@ type SignupBody = {
 
 route('POST', '/auth/signup/request', false, async (req) => {
   const b = bodyOf<SignupBody>(req);
-  const msisdn = local(b.msisdn);
+  const email = emailOf(b.email);
   if (!b.name?.trim() || !b.accountType) return fail(400, 'INVALID_INPUT');
+  if (!isEmail(email)) return fail(422, 'INVALID_EMAIL');
   if ((b.password ?? '').length < 8) return fail(422, 'WEAK_PASSWORD');
-  if (accounts.has(msisdn)) return existsError(msisdn);
-  return sendCode(msisdn, 'SIGNUP');
+  if (accounts.has(email)) return existsError(email);
+  return sendCode(email, 'SIGNUP');
 });
 
 route('POST', '/auth/signup/verify', false, async (req) => {
   const b = bodyOf<SignupBody>(req);
-  const msisdn = local(b.msisdn);
-  if (accounts.has(msisdn)) return existsError(msisdn);
-  const bad = checkCode(msisdn, b.otp ?? '', 'SIGNUP');
+  const email = emailOf(b.email);
+  if (accounts.has(email)) return existsError(email);
+  const bad = checkCode(email, b.otp ?? '', 'SIGNUP');
   if (bad) return bad;
   await sleep(400);
-  accounts.set(msisdn, { password: b.password, name: b.name.trim(), accountType: b.accountType });
-  return ok(session(msisdn, { trustDevice: true }));
+  accounts.set(email, { password: b.password, name: b.name.trim(), accountType: b.accountType });
+  return ok(session(email, { trustDevice: true }));
 });
 
-// Sign-in is not checked in the mock: any number and any password go straight in, with no code
-// step. A number with no account yet gets a family account on the spot. (The live server checks the
-// password and sends a code on a new device; sign-up and reset still show the code screen here.)
+// Sign-in is not checked in the mock: any email and any password go straight in, with no code
+// step. An email with no account yet gets a family account on the spot. (The live server checks the
+// password and emails a code on a new device; sign-up and reset still show the code screen here.)
 route('POST', '/auth/login', false, async (req) => {
-  const b = bodyOf<{ msisdn: string; password: string; deviceToken?: string }>(req);
-  const msisdn = local(b.msisdn);
+  const b = bodyOf<{ email: string; password: string; deviceToken?: string }>(req);
+  const email = emailOf(b.email);
+  if (!isEmail(email)) return fail(401, 'WRONG_CREDENTIALS');
   await sleep(400);
-  if (!accounts.has(msisdn)) {
-    accounts.set(msisdn, { password: b.password ?? '', name: null, accountType: 'INDIVIDUAL' });
+  if (!accounts.has(email)) {
+    accounts.set(email, { password: b.password ?? '', name: null, accountType: 'INDIVIDUAL' });
   }
-  return ok({ ...session(msisdn, { trustDevice: true }), otpRequired: false });
+  return ok({ ...session(email, { trustDevice: true }), otpRequired: false });
 });
 
 route('POST', '/auth/login/verify', false, async (req) => {
-  const { msisdn: m, otp } = bodyOf<{ msisdn: string; otp: string }>(req);
-  const msisdn = local(m);
-  if (!accounts.has(msisdn)) return fail(410, 'OTP_EXPIRED');
-  const bad = checkCode(msisdn, otp, 'LOGIN');
+  const b = bodyOf<{ email: string; otp: string }>(req);
+  const email = emailOf(b.email);
+  if (!accounts.has(email)) return fail(410, 'OTP_EXPIRED');
+  const bad = checkCode(email, b.otp, 'LOGIN');
   if (bad) return bad;
-  return ok(session(msisdn, { trustDevice: true }));
+  return ok(session(email, { trustDevice: true }));
 });
 
 route('POST', '/auth/password/reset/request', false, async (req) => {
-  const msisdn = local(bodyOf<{ msisdn: string }>(req).msisdn);
-  if (!accounts.has(msisdn)) return fail(404, 'NO_ACCOUNT');
-  return sendCode(msisdn, 'RESET');
+  const email = emailOf(bodyOf<{ email: string }>(req).email);
+  if (!isEmail(email)) return fail(422, 'INVALID_EMAIL');
+  if (!accounts.has(email)) return fail(404, 'NO_ACCOUNT');
+  return sendCode(email, 'RESET');
 });
 
 route('POST', '/auth/password/reset/verify', false, async (req) => {
-  const b = bodyOf<{ msisdn: string; otp: string; password: string }>(req);
-  const msisdn = local(b.msisdn);
-  const acct = accounts.get(msisdn);
+  const b = bodyOf<{ email: string; otp: string; password: string }>(req);
+  const email = emailOf(b.email);
+  const acct = accounts.get(email);
   if (!acct) return fail(410, 'OTP_EXPIRED');
   if ((b.password ?? '').length < 8) return fail(422, 'WEAK_PASSWORD');
-  const bad = checkCode(msisdn, b.otp, 'RESET');
+  const bad = checkCode(email, b.otp, 'RESET');
   if (bad) return bad;
   acct.password = b.password;
-  for (const [token, owner] of deviceTokens) if (owner === msisdn) deviceTokens.delete(token);
-  return ok(session(msisdn, { trustDevice: true }));
+  for (const [token, owner] of deviceTokens) if (owner === email) deviceTokens.delete(token);
+  return ok(session(email, { trustDevice: true }));
 });
 
 route('POST', '/auth/refresh', false, (req) => {
   const { refreshToken } = bodyOf<{ refreshToken: string }>(req);
-  const m = /^mock\.(\d+)\.refresh$/.exec(refreshToken ?? '');
-  if (!m?.[1] || !worlds.has(m[1])) return fail(401, 'UNAUTHORIZED');
+  const m = /^mock\.([^.]+)\.refresh$/.exec(refreshToken ?? '');
+  if (!m?.[1] || !worldsById.has(m[1])) return fail(401, 'UNAUTHORIZED');
   return ok({ token: `mock.${m[1]}.access`, refreshToken });
 });
 route('POST', '/auth/logout', true, () => ok({ success: true }));
@@ -571,7 +580,7 @@ route('POST', '/auth/step-up/request', true, async (_req, _p, w) => {
 });
 route('POST', '/auth/step-up/verify', true, (req, _p, w) => {
   const { otp } = bodyOf<{ otp: string }>(req);
-  if (otp !== OTP) return fail(400, 'OTP_WRONG');
+  if (otp !== EMAIL_OTP) return fail(401, 'OTP_WRONG');
   w.stepUp = true;
   return ok({ stepUpToken: `stepup.${w.userId}` });
 });
@@ -984,20 +993,45 @@ route('GET', '/billing/subscription/status', true, (_r, _p, w) => {
   settleSub(w);
   return ok(subBody(w));
 });
-// Subscribing follows Applink's OTP API: a code is texted to the number, and verifying it activates.
+// Subscribing follows Applink's OTP API: the number is typed here (accounts sign in by email), a
+// code is texted to it, and verifying it binds the number and activates. One account per number.
+const localNumber = (m: unknown) => {
+  const s = typeof m === 'string' ? m.replace(/[\s\-()+]/g, '') : '';
+  return s.startsWith('880') ? s.slice(2) : s;
+};
+function premiumNumberProblem(w: World, msisdn: string): MockRes | null {
+  const bad = numberProblem(msisdn);
+  if (bad) return bad;
+  if (w.msisdn && w.msisdn !== msisdn) return fail(409, 'PHONE_MISMATCH');
+  for (const other of worlds.values()) {
+    if (other !== w && other.msisdn === msisdn) return fail(409, 'PHONE_IN_USE');
+  }
+  return null;
+}
 route('POST', '/billing/subscription/otp/request', true, async (req, _p, w) => {
-  const b = bodyOf<{ consentAccepted: boolean }>(req);
+  const b = bodyOf<{ consentAccepted: boolean; msisdn?: string }>(req);
   if (!b.consentAccepted) return fail(400, 'CONSENT_REQUIRED');
+  const msisdn = localNumber(b.msisdn);
+  const bad = premiumNumberProblem(w, msisdn);
+  if (bad) return bad;
   await sleep(300);
-  w.subOtp = true;
-  return ok({ success: true, maskedPhone: '019****9376', expiresInSeconds: 300 });
+  w.subOtpTo = msisdn;
+  return ok({
+    success: true,
+    maskedPhone: `${msisdn.slice(0, 3)}****${msisdn.slice(-4)}`,
+    expiresInSeconds: 300,
+  });
 });
 route('POST', '/billing/subscription/otp/verify', true, async (req, _p, w) => {
-  const { otp } = bodyOf<{ otp: string }>(req);
-  if (!w.subOtp) return fail(410, 'OTP_EXPIRED');
-  if (otp !== OTP) return fail(401, 'OTP_WRONG');
+  const b = bodyOf<{ otp: string; msisdn?: string }>(req);
+  const msisdn = localNumber(b.msisdn);
+  if (!w.subOtpTo || w.subOtpTo !== msisdn) return fail(410, 'OTP_EXPIRED');
+  if (b.otp !== OTP) return fail(401, 'OTP_WRONG');
+  const bad = premiumNumberProblem(w, msisdn);
+  if (bad) return bad;
   await sleep(500);
-  w.subOtp = false;
+  w.subOtpTo = null;
+  w.msisdn = msisdn;
   // Premium only unlocks from the server's own record, after the carrier confirms (design.md 6.12).
   w.sub = { status: 'PENDING', pendingSince: Date.now() };
   return ok(subBody(w));
@@ -1236,7 +1270,9 @@ route('POST', '/account/opt-out', true, (req, _p, w) => {
 });
 route('DELETE', '/account', true, (_r, _p, w) => {
   if (!w.stepUp) return fail(403, 'STEP_UP_REQUIRED');
-  worlds.delete(w.msisdn);
+  worlds.delete(w.email);
+  worldsById.delete(w.userId);
+  accounts.delete(w.email);
   return ok({ success: true });
 });
 

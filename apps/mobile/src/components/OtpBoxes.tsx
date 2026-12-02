@@ -14,17 +14,21 @@ interface Props {
   label: string;
   error?: string | null;
   autoFocus?: boolean;
+  /** How many digits: the SMS code's (5) by default, EMAIL_OTP_LENGTH (6) for emailed codes. */
+  length?: number;
 }
 
 /**
- * One box per digit (OTP_LENGTH of them), over a single hidden input, so the keyboard, paste and
- * Android's SMS code autofill all work as usual. Tapping any box opens the keyboard. Digits are
- * shown in Bangla; the value stays Latin for the server.
+ * One box per digit (`length` of them), over a single hidden input, so the keyboard, paste and
+ * one-time-code autofill all work as usual. Tapping any box opens the keyboard. Digits are shown
+ * in Bangla; the value stays Latin for the server.
  */
-export function OtpBoxes({ value, onChange, label, error, autoFocus }: Props) {
+export function OtpBoxes({ value, onChange, label, error, autoFocus, length = OTP_LENGTH }: Props) {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  const boxes = Array.from({ length: OTP_LENGTH }, (_, i) => value[i] ?? '');
-  const active = Math.min(value.length, OTP_LENGTH - 1);
+  const boxes = Array.from({ length }, (_, i) => value[i] ?? '');
+  const active = Math.min(value.length, length - 1);
+  // Six boxes must still fit a 360dp-wide phone.
+  const boxWidth = length > 5 ? 48 : 56;
 
   return (
     <View style={{ gap: 8 }}>
@@ -39,8 +43,9 @@ export function OtpBoxes({ value, onChange, label, error, autoFocus }: Props) {
             key={i}
             style={[
               styles.box,
+              { width: boxWidth },
               d ? styles.filled : null,
-              i === active && value.length < OTP_LENGTH ? styles.current : null,
+              i === active && value.length < length ? styles.current : null,
               error ? styles.errorBox : null,
             ]}
           >
@@ -54,11 +59,11 @@ export function OtpBoxes({ value, onChange, label, error, autoFocus }: Props) {
         ref={input}
         accessibilityLabel={label}
         value={value}
-        onChangeText={(v) => onChange(cleanOtp(v))}
+        onChangeText={(v) => onChange(cleanOtp(v, length))}
         keyboardType="number-pad"
         textContentType="oneTimeCode"
         autoComplete="sms-otp"
-        maxLength={OTP_LENGTH}
+        maxLength={length}
         autoFocus={autoFocus}
         caretHidden
         style={styles.hidden}
