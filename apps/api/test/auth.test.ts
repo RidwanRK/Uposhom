@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApplinkClient } from '@uposhom/applink-client';
 import { createTokenService } from '../src/auth/tokens.js';
-import { buildApp } from '../src/app.js';
+import { buildApp, type AppConfig } from '../src/app.js';
+import { DEFAULT_AUTH_RATE_LIMITS } from '../src/auth/otp-service.js';
 import { createMemoryStores } from '../src/stores/memory.js';
 import { captureMailer } from './mail.js';
 
@@ -185,7 +186,7 @@ describe('Sign-up: name, email, password, then the emailed code', () => {
 
   it('rate-limits code requests per address', async () => {
     const a = app();
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < DEFAULT_AUTH_RATE_LIMITS.otpPerNumber; i++) {
       expect((await post(a, '/api/v1/auth/signup/request', FORM, `10.0.1.${i}`)).statusCode).toBe(
         200,
       );
@@ -212,6 +213,26 @@ describe('Sign-up: name, email, password, then the emailed code', () => {
       ).statusCode;
     }
     expect(last).toBe(429);
+    await a.close();
+  });
+
+  it('takes the per-number cap from OTP_LIMIT_PER_NUMBER', async () => {
+    const a = app({ config: { OTP_LIMIT_PER_NUMBER: 2 } });
+    for (let i = 0; i < 2; i++) {
+      expect((await post(a, '/api/v1/auth/signup/request', FORM, `10.0.2.${i}`)).statusCode).toBe(
+        200,
+      );
+    }
+    expect((await post(a, '/api/v1/auth/signup/request', FORM, '10.0.2.99')).statusCode).toBe(429);
+    await a.close();
+  });
+
+  it('sends codes without a cap when AUTH_RATE_LIMITS=off', async () => {
+    const a = app({ config: { AUTH_RATE_LIMITS: 'off' } });
+    for (let i = 0; i < DEFAULT_AUTH_RATE_LIMITS.otpPerNumber + 5; i++) {
+      const res = await post(a, '/api/v1/auth/signup/request', FORM, '10.0.3.1');
+      expect(res.statusCode, res.body).toBe(200);
+    }
     await a.close();
   });
 

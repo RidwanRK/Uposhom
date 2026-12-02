@@ -44,7 +44,6 @@ export const TRUSTED_DEVICE_TTL_MS = 180 * 24 * 60 * 60 * 1000;
 /** Wrong passwords lock the account; the IP limit slows guessing across many accounts. */
 export const LOGIN_LIMITS = {
   lock: { limit: 5, lockMs: 15 * 60 * 1000 },
-  perIp: { limit: 30, windowMs: 15 * 60 * 1000 },
 } as const;
 
 export function hashDeviceToken(token: string): string {
@@ -131,6 +130,8 @@ type ApplinkPurpose = Extract<OtpPurpose, 'FAMILY_LINK' | 'SUBSCRIBE'>;
 
 export function createOtpService(deps: OtpServiceDeps) {
   const now = deps.now ?? (() => new Date());
+  const limits =
+    deps.rateLimits === false ? null : { ...DEFAULT_AUTH_RATE_LIMITS, ...deps.rateLimits };
 
   /** The per-address and per-IP limits, shared by emailed and Applink codes. */
   async function limitSends(address: string, ip: string, t: Date): Promise<void> {
@@ -409,13 +410,15 @@ export function createOtpService(deps: OtpServiceDeps) {
     | { otpRequired: true; maskedEmail: string; expiresInSeconds: number }
   > {
     const t = now();
-    const ipHit = await deps.stores.rateLimit.hit(
-      `login:ip:${input.ip}`,
-      LOGIN_LIMITS.perIp.limit,
-      LOGIN_LIMITS.perIp.windowMs,
-      t,
-    );
-    if (!ipHit.allowed) throw new AuthError('RATE_LIMITED', 429, ipHit.retryAfterSeconds);
+    if (limits) {
+      const ipHit = await deps.stores.rateLimit.hit(
+        `login:ip:${input.ip}`,
+        limits.loginPerIp,
+        LOGIN_IP_WINDOW_MS,
+        t,
+      );
+      if (!ipHit.allowed) throw new AuthError('RATE_LIMITED', 429, ipHit.retryAfterSeconds);
+    }
 
     const email = normalizeEmail(input.email);
     const found = email ? await deps.stores.users.findByEmail(email) : null;

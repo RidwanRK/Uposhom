@@ -30,6 +30,11 @@ const optionalCount = z.preprocess(
   z.coerce.number().int().min(0).optional(),
 );
 
+const optionalPositiveCount = z.preprocess(
+  (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+  z.coerce.number().int().min(1).optional(),
+);
+
 const optionalString = z.preprocess(
   (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
   z.string().min(1).optional(),

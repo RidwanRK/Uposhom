@@ -206,6 +206,17 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}): FastifyInstance
     log: { warn: (obj, msg) => app.log.warn(obj, msg) },
     ...(config.ADMIN_EMAILS ? { adminEmails: new Set(config.ADMIN_EMAILS) } : {}),
     ...(deps.now ? { now: deps.now } : {}),
+    rateLimits:
+      config.AUTH_RATE_LIMITS === 'off'
+        ? false
+        : {
+            ...(config.OTP_LIMIT_PER_NUMBER ? { otpPerNumber: config.OTP_LIMIT_PER_NUMBER } : {}),
+            ...(config.OTP_LIMIT_PER_NUMBER_DAILY
+              ? { otpPerNumberDaily: config.OTP_LIMIT_PER_NUMBER_DAILY }
+              : {}),
+            ...(config.OTP_LIMIT_PER_IP ? { otpPerIp: config.OTP_LIMIT_PER_IP } : {}),
+            ...(config.LOGIN_LIMIT_PER_IP ? { loginPerIp: config.LOGIN_LIMIT_PER_IP } : {}),
+          },
   });
   domainHooks.attach(app, {
     stores,
