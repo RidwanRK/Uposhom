@@ -177,10 +177,18 @@ export function PremiumView() {
         visible={confirmCancel}
         onClose={() => setConfirmCancel(false)}
         title={t('premium.cancel')}
+        footer={
+          <>
+            <Button label={t('premium.cancel')} variant="danger" onPress={cancel} />
+            <Button
+              label={t('common.back')}
+              variant="ghost"
+              onPress={() => setConfirmCancel(false)}
+            />
+          </>
+        }
       >
         <Text variant="bodyLarge">{t('premium.cancelConfirm')}</Text>
-        <Button label={t('premium.cancel')} variant="danger" onPress={cancel} />
-        <Button label={t('common.back')} variant="ghost" onPress={() => setConfirmCancel(false)} />
       </BottomSheet>
     </View>
   );

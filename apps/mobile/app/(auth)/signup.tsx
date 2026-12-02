@@ -85,7 +85,40 @@ export default function Signup() {
           accountType === 'PHARMACY' ? t('auth.signup.titlePharmacy') : t('auth.signup.titleFamily')
         }
       />
-      <Screen edges={['bottom']} contentStyle={{ gap: 16 }}>
+      <Screen
+        edges={['bottom']}
+        contentStyle={{ gap: 16 }}
+        footer={
+          <>
+            {formError ? (
+              <Card tone={exists ? 'amber' : 'danger'} style={{ gap: 10, padding: 12 }}>
+                <Text variant="bodyLarge" accessibilityLiveRegion="polite">
+                  {formError}
+                </Text>
+                {exists ? (
+                  <Button
+                    label={t('auth.signIn.submit')}
+                    variant="secondary"
+                    onPress={() =>
+                      router.replace({
+                        pathname: '/(auth)/sign-in',
+                        params: { email: normalizeEmail(email) ?? '' },
+                      })
+                    }
+                  />
+                ) : null}
+              </Card>
+            ) : null}
+            <Button
+              label={t('auth.signup.submit')}
+              size="lg"
+              loading={busy}
+              disabled={!name || email.trim().length < 3 || !password || !confirm}
+              onPress={send}
+            />
+          </>
+        }
+      >
         <TextField
           label={t('auth.signup.name')}
           value={name}
@@ -143,27 +176,7 @@ export default function Signup() {
           {t('auth.signup.oneEmail')}
         </Text>
 
-        {formError ? (
-          <Card tone={exists ? 'amber' : 'danger'} style={{ gap: 10 }}>
-            <Text variant="bodyLarge" accessibilityLiveRegion="polite">
-              {formError}
-            </Text>
-            {exists ? (
-              <Button
-                label={t('auth.signIn.submit')}
-                variant="secondary"
-                onPress={() =>
-                  router.replace({
-                    pathname: '/(auth)/sign-in',
-                    params: { email: normalizeEmail(email) ?? '' },
-                  })
-                }
-              />
-            ) : null}
-          </Card>
-        ) : null}
-
-        {/* What happens next sits directly above the button. */}
+        {/* What happens next: the last thing read before the pinned button. */}
         <View
           style={{
             flexDirection: 'row',
@@ -180,12 +193,6 @@ export default function Signup() {
           </Text>
         </View>
 
-        <Button
-          label={t('auth.signup.submit')}
-          loading={busy}
-          disabled={!name || email.trim().length < 3 || !password || !confirm}
-          onPress={send}
-        />
         <Button
           label={t('auth.signIn.haveAccount')}
           variant="ghost"

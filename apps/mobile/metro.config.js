@@ -24,4 +24,5 @@ config.resolver.resolveRequest = (context, moduleName, platform) => {
   return resolve(context, moduleName, platform);
 };
 
-module.exports = withNativeWind(config, { input: './global.css' });
+// inlineRem 16: Tailwind spacing in the gluestack-ui components matches their web sizes.
+module.exports = withNativeWind(config, { input: './global.css', inlineRem: 16 });

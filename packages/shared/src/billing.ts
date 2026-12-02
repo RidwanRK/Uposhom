@@ -36,7 +36,16 @@ export const subscribeOtpVerifyBody = z.object({ msisdn: z.string(), otp: z.stri
 export const caasPurpose = z.enum(['SCAN', 'DOCTOR_SUMMARY', 'REPORT_EXPLAIN']);
 export type CaasPurpose = z.infer<typeof caasPurpose>;
 
-export const caasInitiateBody = z.object({ purpose: caasPurpose, consentWording: z.string() });
+/**
+ * `msisdn` is the phone to charge, needed only when the account has no number (Premium binds one).
+ * It is used for this payment alone and not saved to the account. With a number on the account
+ * it is ignored. Missing when needed: 422 PHONE_REQUIRED.
+ */
+export const caasInitiateBody = z.object({
+  purpose: caasPurpose,
+  consentWording: z.string(),
+  msisdn: z.string().max(20).optional(),
+});
 export const caasInitiateResponse = z.object({
   chargeId: z.string(),
   amount: z.string(), // '5.00' (server-side, equal to what was disclosed)

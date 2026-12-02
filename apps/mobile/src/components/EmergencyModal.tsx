@@ -57,8 +57,8 @@ export function EmergencyModal({ visible, message, dial = 'tel:999', onDismiss }
             label={t('emergency.call')}
             icon="phone"
             variant="danger"
+            size="xl"
             onPress={() => void Linking.openURL(dial)}
-            style={styles.call}
           />
           <Button label={t('emergency.dismiss')} variant="ghost" onPress={onDismiss} />
         </ScrollView>
@@ -72,5 +72,4 @@ const styles = StyleSheet.create({
   header: { backgroundColor: colors.emergency },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 20 },
   body: { padding: 24, gap: 24, justifyContent: 'center', flexGrow: 1 },
-  call: { minHeight: 72 },
 });

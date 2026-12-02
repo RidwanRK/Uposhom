@@ -133,7 +133,29 @@ export default function Otp() {
   return (
     <>
       <Header title={t('auth.otp.title')} />
-      <Screen edges={['bottom']} contentStyle={{ gap: 20 }}>
+      <Screen
+        edges={['bottom']}
+        contentStyle={{ gap: 20 }}
+        footer={
+          left === 0 ? (
+            <Button
+              label={t('auth.otp.resend')}
+              size="lg"
+              icon="email-sync-outline"
+              loading={busy}
+              onPress={resend}
+            />
+          ) : (
+            <Button
+              label={t('auth.otp.verify')}
+              size="lg"
+              loading={busy}
+              disabled={!isOtpComplete(otp, EMAIL_OTP_LENGTH)}
+              onPress={verify}
+            />
+          )
+        }
+      >
         <View style={{ alignItems: 'center', gap: 6 }}>
           <Halo icon="email-lock-outline" tint="sky" size={120} />
           <Text variant="bodyLarge" color="onSurfaceVariant" style={{ marginTop: 8 }}>
@@ -170,20 +192,6 @@ export default function Otp() {
             ? t('auth.otp.expired')
             : `${t('auth.otp.countdown')}: ${toBn(`${pad2(mm)}:${pad2(ss)}`)}`}
         </Text>
-        <Button
-          label={t('auth.otp.verify')}
-          loading={busy}
-          disabled={!isOtpComplete(otp, EMAIL_OTP_LENGTH) || left === 0}
-          onPress={verify}
-        />
-        {left === 0 ? (
-          <Button
-            label={t('auth.otp.resend')}
-            variant="secondary"
-            loading={busy}
-            onPress={resend}
-          />
-        ) : null}
       </Screen>
     </>
   );

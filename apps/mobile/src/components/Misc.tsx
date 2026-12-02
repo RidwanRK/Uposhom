@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { useT } from '../i18n';
 import { colors, tints, type TintName } from '../theme/colors';
 import { MIN_TOUCH, radius } from '../theme/spacing';
@@ -7,6 +7,8 @@ import { ApiError } from '../api/client';
 import { Button } from './Button';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
+import { Pressable } from './ui/pressable';
+import { Spinner } from './ui/spinner';
 
 /** Soft info banner (battery setup nudge, offline notice, results of an action). */
 export function Banner({
@@ -120,7 +122,7 @@ export function EmptyState({
 export function Loading({ label }: { label?: string }) {
   return (
     <View style={styles.empty} accessibilityLiveRegion="polite">
-      <ActivityIndicator size="large" color={colors.primary} />
+      <Spinner size="large" color={colors.primary} />
       {label ? <Text variant="bodyMedium">{label}</Text> : null}
     </View>
   );
@@ -175,7 +177,7 @@ export function Stepper({
         accessibilityLabel={t('a11y.decrease')}
         disabled={value <= min}
         onPress={() => onChange(Math.max(min, value - 1))}
-        style={[styles.stepBtn, value <= min && { opacity: 0.35 }]}
+        style={styles.stepBtn}
       >
         <View style={styles.stepDot}>
           <Icon name="minus" size={24} color="primary" />
@@ -189,7 +191,7 @@ export function Stepper({
         accessibilityLabel={t('a11y.increase')}
         disabled={value >= max}
         onPress={() => onChange(Math.min(max, value + 1))}
-        style={[styles.stepBtn, value >= max && { opacity: 0.35 }]}
+        style={styles.stepBtn}
       >
         <View style={styles.stepDot}>
           <Icon name="plus" size={24} color="primary" />
@@ -258,15 +260,6 @@ export function IconTile({
   );
 }
 
-/** Pressed feedback without a style function (NativeWind's Pressable wrapper can drop one). */
-function usePressed() {
-  const [pressed, setPressed] = useState(false);
-  return {
-    pressed,
-    handlers: { onPressIn: () => setPressed(true), onPressOut: () => setPressed(false) },
-  };
-}
-
 /** Quick action: a big pastel icon tile with a short label under it (Home grid). */
 export function ActionTile({
   icon,
@@ -279,14 +272,12 @@ export function ActionTile({
   tint: TintName;
   onPress: () => void;
 }) {
-  const { pressed, handlers } = usePressed();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      {...handlers}
-      style={[styles.actionTile, pressed && styles.pressed]}
+      style={styles.actionTile}
     >
       <View style={[styles.actionIcon, { backgroundColor: tints[tint].bg }]}>
         <Icon name={icon} size={30} color={tints[tint].fg} />
@@ -310,14 +301,12 @@ export function ActionCard({
   tint: TintName;
   onPress: () => void;
 }) {
-  const { pressed, handlers } = usePressed();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      {...handlers}
-      style={[styles.actionCard, { backgroundColor: tints[tint].bg }, pressed && styles.pressed]}
+      style={[styles.actionCard, { backgroundColor: tints[tint].bg }]}
     >
       <View style={styles.actionCardIcon}>
         <Icon name={icon} size={26} color={tints[tint].fg} />
@@ -334,7 +323,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    padding: 12,
+    padding: 14,
     borderRadius: radius.lg,
     borderWidth: 1,
   },
@@ -391,16 +380,16 @@ const styles = StyleSheet.create({
   actionIcon: {
     width: 64,
     height: 64,
-    borderRadius: 22,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionLabel: { textAlign: 'center', fontWeight: '600' },
+  actionLabel: { textAlign: 'center', fontWeight: '500' },
   actionCard: {
     flex: 1,
     minHeight: 76,
     borderRadius: radius.lg,
-    padding: 12,
+    padding: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -408,10 +397,9 @@ const styles = StyleSheet.create({
   actionCardIcon: {
     width: 48,
     height: 48,
-    borderRadius: 16,
+    borderRadius: 18,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.97 }] },
 });

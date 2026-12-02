@@ -27,6 +27,7 @@ import { Badge } from './Chip';
 import { Icon, type IconName } from './Icon';
 import { IconTile } from './Misc';
 import { Text } from './Text';
+import { Divider } from './ui/divider';
 
 interface Props {
   dose: Dose;
@@ -168,7 +169,7 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
               {taken ? <Icon name="check-circle" size={30} color="taken" /> : null}
             </View>
 
-            <View style={styles.divider} />
+            <Divider />
 
             <View style={styles.chips}>
               <View style={styles.time}>
@@ -204,23 +205,33 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
       </View>
 
       {swipeEnabled ? (
-        <View style={styles.actions}>
-          {/* Snooze has the longer label; Skip is short, so it takes less of the row. */}
-          <View style={{ flex: 3 }}>
-            <Button
-              label={t('dose.snooze')}
-              variant="secondary"
-              icon="alarm-snooze"
-              onPress={onSnooze}
-            />
-          </View>
-          <View style={{ flex: 2 }}>
-            <Button
-              label={t('dose.skip')}
-              variant="ghost"
-              icon="skip-next-circle-outline"
-              onPress={onSkip}
-            />
+        <View style={{ gap: 8 }}>
+          {/* One clear tap marks the dose; the swipe is a shortcut, not the only way. */}
+          <Button
+            label={t('dose.markTaken')}
+            variant="success"
+            size="lg"
+            icon="check-bold"
+            onPress={confirm}
+          />
+          <View style={styles.actions}>
+            {/* Snooze has the longer label; Skip is short, so it takes less of the row. */}
+            <View style={{ flex: 3 }}>
+              <Button
+                label={t('dose.snooze')}
+                variant="secondary"
+                icon="alarm-snooze"
+                onPress={onSnooze}
+              />
+            </View>
+            <View style={{ flex: 2 }}>
+              <Button
+                label={t('dose.skip')}
+                variant="ghost"
+                icon="skip-next-circle-outline"
+                onPress={onSkip}
+              />
+            </View>
           </View>
         </View>
       ) : null}
@@ -288,7 +299,6 @@ const styles = StyleSheet.create({
     ...elevation.card,
   },
   topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  divider: { height: 1, backgroundColor: colors.outlineSoft },
   time: {
     flexDirection: 'row',
     alignItems: 'center',

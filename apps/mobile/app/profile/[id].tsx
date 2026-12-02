@@ -23,6 +23,7 @@ import { StepUpSheet } from '../../src/components/StepUpSheet';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
 import { TimeStepper } from '../../src/components/TimeStepper';
+import { useNotify } from '../../src/components/Toast';
 import { qk, useCircle } from '../../src/hooks/queries';
 import { bn, useT } from '../../src/i18n';
 import { colors, tints } from '../../src/theme/colors';
@@ -33,6 +34,7 @@ import { normalizeBdMsisdn } from '../../src/utils/phone';
 import { cleanOtp, isOtpComplete } from '../../src/utils/otp';
 
 const ROLES: LinkRole[] = ['ADMIN', 'CAREGIVER', 'VIEWER'];
+const MEAL_KEYS = ['morning', 'noon', 'evening', 'night'] as const;
 const DEFAULT_MEALS: MealTimes = {
   morning: '08:00',
   noon: '13:30',
@@ -54,8 +56,8 @@ export default function ProfileDetails() {
   const [allergies, setAllergies] = useState('');
   const [meals, setMeals] = useState<MealTimes>(DEFAULT_MEALS);
   const [quiet, setQuiet] = useState({ start: '22:00', end: '06:00' });
-  const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const notify = useNotify();
   const [removeFor, setRemoveFor] = useState<ProfileLink | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [invitePhone, setInvitePhone] = useState('');
@@ -78,6 +80,16 @@ export default function ProfileDetails() {
 
   const refresh = () => qc.invalidateQueries({ queryKey: qk.circle });
 
+  /** Something on the form differs from what is saved: only then is Save offered. */
+  const dirty =
+    !!profile &&
+    (name.trim() !== profile.name ||
+      age !== (profile.age != null ? String(profile.age) : '') ||
+      allergies !== (profile.allergies ?? '') ||
+      MEAL_KEYS.some((k) => meals[k] !== profile.mealTimes[k]) ||
+      quiet.start !== (profile.quietHours?.start ?? '22:00') ||
+      quiet.end !== (profile.quietHours?.end ?? '06:00'));
+
   const save = async () => {
     if (!profile) return;
     setBusy(true);
@@ -90,8 +102,9 @@ export default function ProfileDetails() {
         quietHours: quiet,
       });
       await refresh();
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2500);
+      notify(t('profile.saved'));
+    } catch (e) {
+      notify(errorMessage(e, t), 'error');
     } finally {
       setBusy(false);
     }
@@ -129,7 +142,22 @@ export default function ProfileDetails() {
   return (
     <>
       <Header title={profile.name} />
-      <Screen edges={['bottom']}>
+      <Screen
+        edges={['bottom']}
+        footer={
+          isAdmin ? (
+            // Pinned, so Save is in the same place however far down the person has scrolled.
+            <Button
+              label={t('common.save')}
+              icon="content-save-outline"
+              size="lg"
+              loading={busy}
+              disabled={!dirty || !name.trim()}
+              onPress={save}
+            />
+          ) : undefined
+        }
+      >
         <View style={styles.hero}>
           <Avatar emoji={profile.avatar} size={84} bg={colors.surface} />
           <Text variant="headlineSmall" style={{ textAlign: 'center' }}>
@@ -212,14 +240,6 @@ export default function ProfileDetails() {
             onChange={(v) => isAdmin && setQuiet({ ...quiet, end: v })}
           />
         </Card>
-
-        {isAdmin ? (
-          <Button
-            label={saved ? t('profile.saved') : t('common.save')}
-            loading={busy}
-            onPress={save}
-          />
-        ) : null}
 
         <View style={{ gap: 10 }}>
           <SectionTitle>{t('profile.people')}</SectionTitle>

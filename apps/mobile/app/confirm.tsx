@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../src/api/endpoints';
 import { BottomSheet } from '../src/components/BottomSheet';
 import { Button } from '../src/components/Button';
@@ -10,6 +9,7 @@ import { Chip } from '../src/components/Chip';
 import { ConfirmItemCard, type ItemErrors } from '../src/components/ConfirmItemCard';
 import { Header } from '../src/components/Header';
 import { Icon } from '../src/components/Icon';
+import { ActionBar } from '../src/components/ActionBar';
 import { Banner } from '../src/components/Misc';
 import { Text } from '../src/components/Text';
 import { ZoomableImage } from '../src/components/ZoomableImage';
@@ -17,7 +17,6 @@ import { qk, useActiveProfile } from '../src/hooks/queries';
 import { useT } from '../src/i18n';
 import { useDraft } from '../src/store/draft';
 import { colors } from '../src/theme/colors';
-import { elevation } from '../src/theme/spacing';
 import { toBn } from '../src/utils/bangla';
 import { errorMessage, manualInputProblems, reasonText } from '../src/utils/errors';
 import { normalizePattern } from '../src/utils/patterns';
@@ -192,9 +191,11 @@ export default function Confirm() {
             {t('confirm.noItems')}
           </Text>
         ) : null}
+        {/* Adding another medicine belongs after the last one, where the list ends. */}
+        <Button label={t('confirm.addMore')} variant="secondary" icon="plus" onPress={add} />
       </ScrollView>
 
-      <SafeAreaView edges={['bottom']} style={styles.bar}>
+      <ActionBar>
         {message ? (
           <Text
             variant="bodyMedium"
@@ -204,11 +205,21 @@ export default function Confirm() {
             {message}
           </Text>
         ) : null}
-        <Button label={t('confirm.addMore')} variant="secondary" onPress={add} />
-        <Button label={t('confirm.confirm')} loading={busy} onPress={confirm} />
-      </SafeAreaView>
+        <Button
+          label={t('confirm.confirm')}
+          size="lg"
+          icon="check-all"
+          loading={busy}
+          onPress={confirm}
+        />
+      </ActionBar>
 
-      <BottomSheet visible={!!success} onClose={finish} title={t('confirm.successTitle')}>
+      <BottomSheet
+        visible={!!success}
+        onClose={finish}
+        title={t('confirm.successTitle')}
+        footer={<Button label={t('confirm.goHome')} size="lg" onPress={finish} />}
+      >
         <View style={{ alignItems: 'center', gap: 10 }}>
           <Icon name="check-circle" size={56} color="taken" />
           <Text variant="titleMedium">
@@ -220,7 +231,6 @@ export default function Confirm() {
             {success?.summary}
           </Text>
         </View>
-        <Button label={t('confirm.goHome')} onPress={finish} />
       </BottomSheet>
     </View>
   );
@@ -243,15 +253,5 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 12,
     backgroundColor: colors.mintTint,
-  },
-  bar: {
-    backgroundColor: colors.surface,
-    paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 6,
-    gap: 8,
-    borderTopWidth: 1,
-    borderTopColor: colors.surfaceVariant,
-    ...elevation.bar,
   },
 });

@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { GluestackUIProvider } from '../src/components/ui/gluestack-ui-provider';
 import { PaymentGateProvider } from '../src/hooks/usePaymentGate';
 import {
   ensureChannel,
@@ -113,18 +114,20 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
       <SafeAreaProvider>
-        <QueryClientProvider client={queryClient}>
-          <PaymentGateProvider>
-            <StatusBar style="dark" />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: colors.background },
-                animation: 'fade_from_bottom',
-              }}
-            />
-          </PaymentGateProvider>
-        </QueryClientProvider>
+        <GluestackUIProvider>
+          <QueryClientProvider client={queryClient}>
+            <PaymentGateProvider>
+              <StatusBar style="dark" />
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: colors.background },
+                  animation: 'fade_from_bottom',
+                }}
+              />
+            </PaymentGateProvider>
+          </QueryClientProvider>
+        </GluestackUIProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

@@ -107,7 +107,33 @@ export default function DoctorSummaryScreen() {
   return (
     <>
       <Header title={t('doctorSummary.title')} />
-      <Screen edges={['bottom']}>
+      <Screen
+        edges={['bottom']}
+        footer={
+          summary ? (
+            // Side by side: both are equal choices for the same summary.
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Button
+                  label={t('doctorSummary.share')}
+                  icon="share-variant"
+                  variant="secondary"
+                  loading={pdfBusy === 'share'}
+                  onPress={share}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button
+                  label={t('doctorSummary.view')}
+                  icon="file-pdf-box"
+                  loading={pdfBusy === 'view'}
+                  onPress={view}
+                />
+              </View>
+            </View>
+          ) : undefined
+        }
+      >
         {loading ? <Loading label={t('doctorSummary.generating')} /> : null}
         {message ? <Banner icon="alert-circle-outline" text={message} /> : null}
         {!loading && !summary && !message ? (
@@ -132,19 +158,6 @@ export default function DoctorSummaryScreen() {
               />
             </Card>
             <Disclaimer text={t('doctorSummary.disclaimer')} />
-            <Button
-              label={t('doctorSummary.view')}
-              icon="file-pdf-box"
-              loading={pdfBusy === 'view'}
-              onPress={view}
-            />
-            <Button
-              label={t('doctorSummary.share')}
-              icon="share-variant"
-              variant="secondary"
-              loading={pdfBusy === 'share'}
-              onPress={share}
-            />
           </>
         ) : null}
       </Screen>

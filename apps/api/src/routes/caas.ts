@@ -12,7 +12,8 @@ import { useApiErrors } from './billing.js';
 
 /**
  * /api/v1/billing/caas: pay-per-use charging. The app sends a purpose, never an amount: the price
- * comes from server config, and equals what the payment sheet disclosed.
+ * comes from server config, and equals what the payment sheet disclosed. An account with no number
+ * names the phone to charge for that one payment.
  */
 export function caasRoutes(deps: { users: UserStore; caas: CaasService }) {
   return async function register(app: FastifyInstance): Promise<void> {
@@ -33,6 +34,7 @@ export function caasRoutes(deps: { users: UserStore; caas: CaasService }) {
         purpose: body.data.purpose,
         wording: body.data.consentWording,
         ip: req.ip,
+        msisdn: body.data.msisdn,
       });
       return reply.send(caasInitiateResponse.parse(res));
     });

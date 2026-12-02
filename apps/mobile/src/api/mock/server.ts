@@ -1043,7 +1043,13 @@ route('POST', '/billing/subscription/unsubscribe', true, async (_r, _p, w) => {
   return ok(subBody(w));
 });
 route('POST', '/billing/caas/initiate', true, async (req, _p, w) => {
-  const b = bodyOf<{ purpose: string }>(req);
+  const b = bodyOf<{ purpose: string; msisdn?: string }>(req);
+  // CaaS is open to non-subscribers: an account with no number names the phone to charge.
+  if (!w.msisdn) {
+    if (!b.msisdn) return fail(422, 'PHONE_REQUIRED');
+    const bad = numberProblem(b.msisdn);
+    if (bad) return bad;
+  }
   await sleep(500);
   const id = nid('chg');
   w.charges.set(id, { purpose: b.purpose, status: 'OTP_SENT', attempts: 0 });

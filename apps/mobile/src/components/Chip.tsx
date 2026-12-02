@@ -1,8 +1,9 @@
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH, radius } from '../theme/spacing';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
+import { Pressable } from './ui/pressable';
 
 interface ChipProps {
   label: string;

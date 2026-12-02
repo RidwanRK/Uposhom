@@ -72,7 +72,35 @@ export default function Forgot() {
   return (
     <>
       <Header title={notSet ? t('auth.forgot.setTitle') : t('auth.forgot.title')} />
-      <Screen edges={['bottom']} contentStyle={{ gap: 16 }}>
+      <Screen
+        edges={['bottom']}
+        contentStyle={{ gap: 16 }}
+        footer={
+          <>
+            {formError ? (
+              <Card tone={noAccount ? 'amber' : 'danger'} style={{ gap: 10, padding: 12 }}>
+                <Text variant="bodyLarge" accessibilityLiveRegion="polite">
+                  {formError}
+                </Text>
+                {noAccount ? (
+                  <Button
+                    label={t('auth.signIn.create')}
+                    variant="secondary"
+                    onPress={() => router.replace('/(auth)/account-type')}
+                  />
+                ) : null}
+              </Card>
+            ) : null}
+            <Button
+              label={t('auth.forgot.submit')}
+              size="lg"
+              loading={busy}
+              disabled={email.trim().length < 3 || !password || !confirm}
+              onPress={send}
+            />
+          </>
+        }
+      >
         <Card tone={notSet ? 'amber' : 'mint'}>
           <Text variant="bodyLarge">
             {notSet ? t('auth.forgot.notSet') : t('auth.forgot.hint')}
@@ -116,28 +144,6 @@ export default function Forgot() {
           autoComplete="new-password"
           textContentType="newPassword"
           error={errors.confirm}
-        />
-
-        {formError ? (
-          <Card tone={noAccount ? 'amber' : 'danger'} style={{ gap: 10 }}>
-            <Text variant="bodyLarge" accessibilityLiveRegion="polite">
-              {formError}
-            </Text>
-            {noAccount ? (
-              <Button
-                label={t('auth.signIn.create')}
-                variant="secondary"
-                onPress={() => router.replace('/(auth)/account-type')}
-              />
-            ) : null}
-          </Card>
-        ) : null}
-
-        <Button
-          label={t('auth.forgot.submit')}
-          loading={busy}
-          disabled={email.trim().length < 3 || !password || !confirm}
-          onPress={send}
         />
       </Screen>
     </>
