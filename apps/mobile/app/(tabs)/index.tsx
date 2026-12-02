@@ -55,7 +55,7 @@ export default function Home() {
   const userName = useSession((s) => s.user?.name);
   const { profile, isLoading: loadingProfile } = useActiveProfile();
   // A phone kept for one member: their doses, big, and no scanning or managing.
-  const { locked } = useDeviceLock();
+  const { locked, lockedProfile } = useDeviceLock();
   const { data, isLoading, isError, error, refetch, isRefetching } = useTodayDoses(profile?.id);
   const act = useDoseAction(profile?.id);
   const now = useNow();
@@ -110,8 +110,8 @@ export default function Home() {
     >
       <View style={{ gap: 2 }}>
         <Text variant="headlineMedium" accessibilityRole="header">
-          {locked && profile
-            ? `${greeting}, ${profile.name}`
+          {locked && lockedProfile
+            ? `${greeting}, ${lockedProfile.name}`
             : userName
               ? `${greeting}, ${userName}`
               : greeting}
@@ -176,11 +176,11 @@ export default function Home() {
       ) : null}
 
       {!canAct ? <Banner icon="eye-outline" text={t('home.viewerNote')} tone="mint" /> : null}
-      {locked && profile ? (
+      {locked && lockedProfile ? (
         <Banner
           icon="cellphone-lock"
           tone="mint"
-          text={t('deviceLock.lockedNote', { name: profile.name })}
+          text={t('deviceLock.lockedNote', { name: lockedProfile.name })}
         />
       ) : null}
 

@@ -162,13 +162,9 @@ export const api = {
       request({ method: 'POST', path: '/links', body: b, schema: okResponse }),
     changeRole: (linkId: string, role: LinkRole) =>
       request({ method: 'PUT', path: `/links/${linkId}`, body: { role }, schema: okResponse }),
-    removeLink: (linkId: string, stepUpToken: string) =>
-      request({
-        method: 'DELETE',
-        path: `/links/${linkId}`,
-        headers: { 'X-Step-Up-Token': stepUpToken },
-        schema: okResponse,
-      }),
+    /** No code is asked: the server only lets an admin remove someone (or a person leave). */
+    removeLink: (linkId: string) =>
+      request({ method: 'DELETE', path: `/links/${linkId}`, schema: okResponse }),
     setSecondaryCaregiver: (profileId: string, linkId: string) =>
       request({
         method: 'PUT',

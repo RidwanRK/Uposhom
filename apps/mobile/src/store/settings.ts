@@ -17,12 +17,17 @@ interface SettingsState {
    * then shows only that member's doses, and unlocking needs the account password.
    */
   lockedProfileId: string | null;
+  /**
+   * Other members the locked phone may also show (doses and vault), picked by the admin when
+   * locking. Empty: the member sees only themselves. Members added later are not included.
+   */
+  lockedAlsoSees: string[];
   /** largeText as it was before the lock turned it on, put back on unlock. */
   largeTextBeforeLock: boolean;
   setLanguage: (lang: Lang) => void;
   setLargeText: (v: boolean) => void;
   setActiveProfileId: (id: string | null) => void;
-  lockToProfile: (id: string) => void;
+  lockToProfile: (id: string, alsoSees?: string[]) => void;
   unlockDevice: () => void;
 }
 
@@ -33,6 +38,7 @@ export const useSettings = create<SettingsState>()(
       largeText: false,
       activeProfileId: null,
       lockedProfileId: null,
+      lockedAlsoSees: [],
       largeTextBeforeLock: false,
       setLanguage: (language) => {
         set({ language });
@@ -40,14 +46,20 @@ export const useSettings = create<SettingsState>()(
       },
       setLargeText: (largeText) => set({ largeText }),
       setActiveProfileId: (activeProfileId) => set({ activeProfileId }),
-      lockToProfile: (id) =>
+      lockToProfile: (id, alsoSees = []) =>
         set({
           lockedProfileId: id,
+          lockedAlsoSees: alsoSees.filter((p) => p !== id),
           activeProfileId: id,
           largeTextBeforeLock: get().largeText,
           largeText: true,
         }),
-      unlockDevice: () => set({ lockedProfileId: null, largeText: get().largeTextBeforeLock }),
+      unlockDevice: () =>
+        set({
+          lockedProfileId: null,
+          lockedAlsoSees: [],
+          largeText: get().largeTextBeforeLock,
+        }),
     }),
     {
       name: 'uposhom.settings',

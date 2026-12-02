@@ -282,7 +282,7 @@ export const en: Dictionary<typeof bn> = {
     subtitle: "Everyone's medicines in one place",
     members: 'Members',
     add: 'Add member',
-    limit: 'The free version has one profile. Get Premium to add more members.',
+    limit: 'Free covers you and one more member (2 in all). Get Premium to add more members.',
     adherence: 'Done',
     statusOk: 'All medicines taken',
     statusMissed: 'Critical medicine missed',
@@ -337,6 +337,9 @@ export const en: Dictionary<typeof bn> = {
     invite: 'Invite someone',
     invitePhone: 'Their mobile number',
     removePerson: 'Remove',
+    removeTitle: 'Remove {{name}}?',
+    removeBody:
+      'They will no longer be able to see or change this profile. You can add them again later.',
     stepUpTitle: 'Security code',
     stepUpBody: 'Enter the 6-digit code emailed to you to confirm this.',
     stepUpSend: 'Send code',
@@ -354,7 +357,10 @@ export const en: Dictionary<typeof bn> = {
     lockAction: 'Keep this phone for {{name}} only',
     lockTitle: 'Keep this phone for {{name}}?',
     lockBody:
-      "Turn this on for an elderly member's phone. It will show only their medicines and reminders, in large text. Family, reports, settings and other people's alerts stay hidden. Unlocking needs your password.",
+      "Turn this on for an elderly member's phone. It will show only their medicines, reminders and health vault, in large text. Family, settings, scanning and other people's alerts stay hidden. Unlocking needs your password.",
+    alsoSeesTitle: 'Who else can {{name}} see?',
+    alsoSeesHint:
+      'The members you pick will also have their medicines and health vault shown on this phone. Pick no one and they see only their own.',
     lockConfirm: 'Turn on',
     lockedNote: 'This phone is for {{name}} only.',
     unlock: 'Unlock phone',

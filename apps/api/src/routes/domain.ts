@@ -100,11 +100,10 @@ export function domainRoutes(domain: DomainService) {
       return okResponse.parse(await domain.changeRole(userOf(req), req.params.id, body.role));
     });
 
-    // Removing someone re-proves the phone first (A's step-up OTP).
-    app.delete<{ Params: { id: string } }>(
-      '/links/:id',
-      { preHandler: app.requireStepUp },
-      async (req) => okResponse.parse(await domain.removeLink(userOf(req), req.params.id)),
+    // Removing someone needs no extra code: only an admin of the profile can do it (or the person
+    // leaving), which removeLink checks.
+    app.delete<{ Params: { id: string } }>('/links/:id', async (req) =>
+      okResponse.parse(await domain.removeLink(userOf(req), req.params.id)),
     );
 
     app.put<{ Params: { id: string } }>('/profiles/:id/secondary-caregiver', async (req) => {

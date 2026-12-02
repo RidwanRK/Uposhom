@@ -19,7 +19,6 @@ import {
   SectionTitle,
 } from '../../src/components/Misc';
 import { Screen } from '../../src/components/Screen';
-import { StepUpSheet } from '../../src/components/StepUpSheet';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
 import { TimeStepper } from '../../src/components/TimeStepper';
@@ -54,6 +53,9 @@ export default function ProfileDetails() {
   const phoneLinking = usePhoneLinking();
   const lockToProfile = useSettings((s) => s.lockToProfile);
   const [lockOpen, setLockOpen] = useState(false);
+  // Other members the locked phone may also show. None by default: each member sees only themselves.
+  const [alsoSees, setAlsoSees] = useState<string[]>([]);
+  const others = (data?.profiles ?? []).filter((p) => p.id !== id);
 
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
@@ -63,6 +65,7 @@ export default function ProfileDetails() {
   const [busy, setBusy] = useState(false);
   const notify = useNotify();
   const [removeFor, setRemoveFor] = useState<ProfileLink | null>(null);
+  const [removeOpen, setRemoveOpen] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [invitePhone, setInvitePhone] = useState('');
   const [inviteRole, setInviteRole] = useState<LinkRole>('CAREGIVER');
@@ -292,7 +295,10 @@ export default function ProfileDetails() {
                       label={t('profile.removePerson')}
                       variant="ghost"
                       icon="account-remove-outline"
-                      onPress={() => setRemoveFor(l)}
+                      onPress={() => {
+                        setRemoveFor(l);
+                        setRemoveOpen(true);
+                      }}
                     />
                   ) : null}
                 </>
@@ -353,26 +359,69 @@ export default function ProfileDetails() {
         title={t('deviceLock.lockTitle', { name: profile.name })}
       >
         <Text variant="bodyLarge">{t('deviceLock.lockBody')}</Text>
+        {others.length > 0 ? (
+          <View style={{ gap: 8 }}>
+            <Text variant="titleMedium">
+              {t('deviceLock.alsoSeesTitle', { name: profile.name })}
+            </Text>
+            <Text variant="caption">{t('deviceLock.alsoSeesHint')}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {others.map((o) => {
+                const on = alsoSees.includes(o.id);
+                return (
+                  <Chip
+                    key={o.id}
+                    label={o.name}
+                    selected={on}
+                    onPress={() =>
+                      setAlsoSees(on ? alsoSees.filter((x) => x !== o.id) : [...alsoSees, o.id])
+                    }
+                  />
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
         <Button
           label={t('deviceLock.lockConfirm')}
           icon="cellphone-lock"
           onPress={() => {
-            lockToProfile(profile.id);
+            lockToProfile(profile.id, alsoSees);
             setLockOpen(false);
+            setAlsoSees([]);
             router.replace('/(tabs)');
           }}
         />
       </BottomSheet>
 
-      <StepUpSheet
-        visible={!!removeFor}
-        onClose={() => setRemoveFor(null)}
-        onToken={async (token) => {
-          if (removeFor) await api.circles.removeLink(removeFor.id, token);
-          setRemoveFor(null);
-          await refresh();
-        }}
-      />
+      <BottomSheet
+        visible={removeOpen}
+        onClose={() => setRemoveOpen(false)}
+        title={t('profile.removeTitle', { name: removeFor?.name ?? '' })}
+      >
+        <Text variant="bodyLarge">{t('profile.removeBody')}</Text>
+        <Button
+          label={t('profile.removePerson')}
+          icon="account-remove-outline"
+          variant="danger"
+          loading={busy}
+          onPress={async () => {
+            if (!removeFor) return;
+            setBusy(true);
+            try {
+              await api.circles.removeLink(removeFor.id);
+              await refresh();
+              setBusy(false);
+              // Close only once the content is settled: changing it while the sheet animates out
+              // leaves the sheet stuck on screen (web). removeFor stays set until the next open.
+              setRemoveOpen(false);
+            } catch (e) {
+              setBusy(false);
+              notify(errorMessage(e, t), 'error');
+            }
+          }}
+        />
+      </BottomSheet>
 
       <BottomSheet
         visible={inviteOpen}

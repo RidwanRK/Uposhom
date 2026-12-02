@@ -150,8 +150,16 @@ function useAuthGate(ready: boolean) {
 }
 
 /** Screens a phone locked to one family member may open: its own doses and nothing that manages. */
-const LOCKED_ALLOWED = new Set(['(auth)', 'symptoms', 'voice', 'legal', 'battery-setup']);
-const LOCKED_ALLOWED_TABS = new Set(['index', 'explore']);
+const LOCKED_ALLOWED = new Set([
+  '(auth)',
+  'symptoms',
+  'voice',
+  'legal',
+  'battery-setup',
+  'report',
+  'insights',
+]);
+const LOCKED_ALLOWED_TABS = new Set(['index', 'vault', 'explore']);
 
 /**
  * A locked phone (store/settings.ts lockedProfileId) is sent back to Home from anything else,

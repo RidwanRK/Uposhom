@@ -75,7 +75,7 @@ export const DOSE_RULES = {
   maxTodayDays: 14,
 } as const;
 
-export const PROFILE_LIMITS = { free: 1, premium: 7 } as const; // premium: the admin plus 6
+export const PROFILE_LIMITS = { free: 2, premium: 7 } as const; // the admin plus 1 (free) or plus 6 (premium)
 export const LINK_LIMITS = { perProfile: 10, inviteDays: 7 } as const;
 
 export interface DomainServiceDeps {
@@ -551,7 +551,7 @@ export function createDomainService(deps: DomainServiceDeps) {
     return { success: true };
   }
 
-  /** DELETE /links/:id (after a step-up OTP): an admin removes someone, or anyone leaves. */
+  /** DELETE /links/:id: an admin removes someone, or anyone leaves. No extra code is asked. */
   async function removeLink(userId: string, linkId: string): Promise<{ success: boolean }> {
     const { link, profile, callerRole } = await linkContext(userId, linkId);
     const leaving = link.userId === userId;

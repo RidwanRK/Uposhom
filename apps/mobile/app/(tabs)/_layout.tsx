@@ -6,7 +6,7 @@ import { useSettings } from '../../src/store/settings';
 
 /**
  * The 4-tab family navigation (design.md section 5): Home, Family, Vault, Explore. A phone locked
- * to one family member keeps only Home and Explore.
+ * to one family member keeps Home, Vault (read-only) and Explore.
  */
 export default function TabsLayout() {
   const t = useT();
@@ -34,7 +34,7 @@ export default function TabsLayout() {
         name="vault"
         options={{
           title: t('tabs.vault'),
-          ...({ tabBarIconName: 'folder-heart-outline', tabBarHidden: locked } as object),
+          ...({ tabBarIconName: 'folder-heart-outline' } as object),
         }}
       />
       <Tabs.Screen

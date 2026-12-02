@@ -50,7 +50,7 @@ describe('circle and profiles', () => {
     const first = (await h.api(user, 'GET', '/circles')).json();
     const again = (await h.api(user, 'GET', '/circles')).json();
     expect(circleResponse.parse(first)).toMatchObject({
-      circle: { tier: 'FREE', memberCount: 1, maxProfiles: 1 },
+      circle: { tier: 'FREE', memberCount: 1, maxProfiles: 2 },
       profiles: [
         {
           relationship: 'SELF',
@@ -66,25 +66,26 @@ describe('circle and profiles', () => {
     await h.app.close();
   });
 
-  it('Free allows only the own profile; Premium allows dependents', async () => {
+  it('Free allows the own profile and one more; Premium allows more dependents', async () => {
     const { h, user } = await setup();
-    const add = () =>
-      h.api(user, 'POST', '/profiles', { name: 'Abba', relationship: 'father', age: 72 });
-    const refused = await add();
-    expect(refused.statusCode).toBe(402);
-    expect(refused.json().error).toEqual({ code: 'PAYMENT_REQUIRED', message: 'PREMIUM' });
-
-    vi.spyOn(h.app.services.subscriptions, 'isPremium').mockResolvedValue(true);
-    const created = await add();
-    expect(created.statusCode).toBe(201);
-    expect(created.json()).toMatchObject({
+    const add = (name: string) =>
+      h.api(user, 'POST', '/profiles', { name, relationship: 'father', age: 72 });
+    const first = await add('Abba');
+    expect(first.statusCode, first.body).toBe(201);
+    expect(first.json()).toMatchObject({
       name: 'Abba',
       relationship: 'FATHER',
       age: 72,
       myRole: 'ADMIN',
     });
+    const refused = await add('Nana');
+    expect(refused.statusCode).toBe(402);
+    expect(refused.json().error).toEqual({ code: 'PAYMENT_REQUIRED', message: 'PREMIUM' });
+
+    vi.spyOn(h.app.services.subscriptions, 'isPremium').mockResolvedValue(true);
+    expect((await add('Nana')).statusCode).toBe(201);
     const circle = (await h.api(user, 'GET', '/circles')).json();
-    expect(circle.circle).toMatchObject({ tier: 'PREMIUM', memberCount: 2, maxProfiles: 7 });
+    expect(circle.circle).toMatchObject({ tier: 'PREMIUM', memberCount: 3, maxProfiles: 7 });
     await h.app.close();
   });
 

@@ -82,12 +82,16 @@ export function useActiveProfile(): {
   const { data, isLoading } = useCircle();
   const activeId = useSettings((s) => s.activeProfileId);
   const lockedId = useSettings((s) => s.lockedProfileId);
+  const alsoSees = useSettings((s) => s.lockedAlsoSees);
   const setActive = useSettings((s) => s.setActiveProfileId);
-  // A phone locked to one member sees that member only, never the rest of the family.
+  // A phone locked to one member sees that member, plus only the members the admin allowed.
   const profiles = useMemo(() => {
     const all = data?.profiles ?? [];
-    return lockedId ? all.filter((p) => p.id === lockedId) : all;
-  }, [data, lockedId]);
+    if (!lockedId) return all;
+    const visible = new Set([lockedId, ...alsoSees]);
+    const own = all.filter((p) => p.id === lockedId);
+    return [...own, ...all.filter((p) => p.id !== lockedId && visible.has(p.id))];
+  }, [data, lockedId, alsoSees]);
   const profile = profiles.find((p) => p.id === activeId) ?? profiles[0];
   return { profile, profiles, setActive, isLoading };
 }

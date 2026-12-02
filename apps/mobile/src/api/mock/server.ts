@@ -594,7 +594,7 @@ route('POST', '/auth/step-up/verify', true, (req, _p, w) => {
 });
 
 // ---- circles
-const maxProfiles = (w: World) => (w.tier === 'PREMIUM' ? 7 : 1);
+const maxProfiles = (w: World) => (w.tier === 'PREMIUM' ? 7 : 2);
 
 route('GET', '/circles', true, (_req, _p, w) => {
   const now = Date.now();
@@ -681,7 +681,6 @@ route('PUT', '/links/:id', true, (req, [id], w) => {
   return ok({ success: true });
 });
 route('DELETE', '/links/:id', true, (_req, [id], w) => {
-  if (!w.stepUp) return fail(403, 'STEP_UP_REQUIRED');
   for (const p of w.profiles) p.links = (p.links ?? []).filter((l) => l.id !== id);
   return ok({ success: true });
 });
