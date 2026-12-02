@@ -4,24 +4,34 @@ import {
   normalizeBdMsisdn,
   type ApplinkClient,
 } from '@uposhom/applink-client';
-import { createHash, randomBytes } from 'node:crypto';
-import { PASSWORD_MIN_LENGTH } from '@uposhom/shared';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { EMAIL_OTP_LENGTH, PASSWORD_MIN_LENGTH } from '@uposhom/shared';
 import { ApiError } from '../errors.js';
+import { codeEmail, type Mailer } from '../mail/mailer.js';
+import { maskEmail, normalizeEmail } from './email.js';
 import { burnPasswordCheck, hashPassword, verifyPassword } from './passwords.js';
 import type { AccountType, OtpPurpose, Stores, UserRecord } from '../stores/types.js';
 import { REFRESH_TOKEN_TTL_MS, hashRefreshToken, type Role, type TokenService } from './tokens.js';
 
 export const OTP_VALIDITY_SECONDS = 300; // Applink OTPs are valid five minutes
+/** Emailed codes can sit in a slow inbox for a while, so they live a little longer. */
+export const EMAIL_OTP_VALIDITY_SECONDS = 600;
 export const MAX_VERIFY_ATTEMPTS = 5;
 /**
- * Applink's sign-in OTP is five digits. Anything else is refused here, before Applink is called; a
- * five-digit code is then checked by Applink itself (otp/verify), never by us, so only the code
- * the phone received passes. Payment (CaaS) codes are a separate service (billing/caas.ts).
+ * Applink's OTP (Premium subscription, Family Link) is five digits. Anything else is refused here,
+ * before Applink is called; a five-digit code is then checked by Applink itself (otp/verify), never
+ * by us, so only the code the phone received passes. Payment (CaaS) codes are a separate service
+ * (billing/caas.ts).
  */
 export const OTP_DIGITS = 5;
 const OTP_FORMAT = new RegExp(`^\\d{${OTP_DIGITS}}$`);
+/** Our own emailed codes: sign-up, sign-in on a new device, password reset and step-up. */
+const EMAIL_OTP_FORMAT = new RegExp(`^\\d{${EMAIL_OTP_LENGTH}}$`);
 
-/** OTP requests are paid SMS: without these limits the endpoint is an SMS-bombing tool. */
+/**
+ * Per address (email or number) and per IP. SMS codes are paid and email costs sender reputation:
+ * without these limits the endpoints are a bombing tool.
+ */
 export const LIMITS = {
   perNumber: { limit: 3, windowMs: 10 * 60 * 1000 },
   perNumberDaily: { limit: 10, windowMs: 24 * 60 * 60 * 1000 },
@@ -31,7 +41,7 @@ export const LIMITS = {
 /** A device proven with a code skips the code at sign-in for this long (renewed on each use). */
 export const TRUSTED_DEVICE_TTL_MS = 180 * 24 * 60 * 60 * 1000;
 
-/** Wrong passwords lock the account; the IP limit slows guessing across many numbers. */
+/** Wrong passwords lock the account; the IP limit slows guessing across many accounts. */
 export const LOGIN_LIMITS = {
   lock: { limit: 5, lockMs: 15 * 60 * 1000 },
   perIp: { limit: 30, windowMs: 15 * 60 * 1000 },
@@ -39,6 +49,21 @@ export const LOGIN_LIMITS = {
 
 export function hashDeviceToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
+}
+
+/**
+ * An emailed code is stored only as this hash, bound to the address it went to. Six digits are few,
+ * so the attempt cap and the short expiry carry the weight; the hash keeps a database read from
+ * handing out live codes directly.
+ */
+function hashEmailCode(email: string, code: string): string {
+  return createHash('sha256').update(`uposhom/email-otp:${email}:${code}`).digest('hex');
+}
+
+function sameHash(a: string, b: string): boolean {
+  const x = Buffer.from(a, 'hex');
+  const y = Buffer.from(b, 'hex');
+  return x.length === y.length && timingSafeEqual(x, y);
 }
 
 /** Kept as an alias: the OTP flow predates the shared ApiError. */
@@ -69,16 +94,21 @@ function mapApplinkError(err: unknown): AuthError {
 
 export interface OtpServiceDeps {
   stores: Stores;
-  /** Undefined when the OTP endpoints are not configured: the service then reports SERVICE_TROUBLE. */
+  /**
+   * Applink, used only for the Premium subscription and Family Link codes. Undefined when the OTP
+   * endpoints are not configured: those flows then report SERVICE_TROUBLE.
+   */
   applink: ApplinkClient | undefined;
+  /** Sends the sign-up, sign-in, reset and step-up codes. Undefined: those report SERVICE_TROUBLE. */
+  mailer: Mailer | undefined;
   tokens: TokenService;
   log: { warn: (obj: object, msg: string) => void };
   now?: () => Date;
   /**
-   * Normalised numbers that hold the admin flag (ADMIN_MSISDNS). Applied at OTP sign-in. Undefined
+   * Lower-cased emails that hold the admin flag (ADMIN_EMAILS). Applied at every sign-in. Undefined
    * leaves the flag as it is in the database.
    */
-  adminMsisdns?: ReadonlySet<string>;
+  adminEmails?: ReadonlySet<string>;
 }
 
 export interface VerifiedSession {
@@ -96,38 +126,98 @@ export function maskMsisdn(msisdn: string): string {
   return `${local.slice(0, 3)}****${local.slice(-4)}`;
 }
 
+type EmailPurpose = Extract<OtpPurpose, 'SIGNUP' | 'LOGIN' | 'PASSWORD_RESET' | 'STEP_UP'>;
+type ApplinkPurpose = Extract<OtpPurpose, 'FAMILY_LINK' | 'SUBSCRIBE'>;
+
 export function createOtpService(deps: OtpServiceDeps) {
   const now = deps.now ?? (() => new Date());
 
-  /** Rate limits, consent (sign-up only), Applink request, and the stored OTP session. */
-  async function sendOtp(
-    msisdn: string,
-    ip: string,
-    purpose: OtpPurpose,
-    familyLink?: { userId: string; profileId: string },
-  ): Promise<{ maskedPhone: string; expiresInSeconds: number }> {
-    if (!deps.applink) throw new AuthError('SERVICE_TROUBLE', 503);
-
-    const t = now();
+  /** The per-address and per-IP limits, shared by emailed and Applink codes. */
+  async function limitSends(address: string, ip: string, t: Date): Promise<void> {
     const checks = [
-      [`otp:num:${msisdn}`, LIMITS.perNumber],
-      [`otp:day:${msisdn}`, LIMITS.perNumberDaily],
+      [`otp:num:${address}`, LIMITS.perNumber],
+      [`otp:day:${address}`, LIMITS.perNumberDaily],
       [`otp:ip:${ip}`, LIMITS.perIp],
     ] as const;
     for (const [key, rule] of checks) {
       const res = await deps.stores.rateLimit.hit(key, rule.limit, rule.windowMs, t);
       if (!res.allowed) throw new AuthError('RATE_LIMITED', 429, res.retryAfterSeconds);
     }
+  }
 
-    // The consent row is written before the request: verify activates an Applink subscription,
-    // and the screen that precedes this call discloses that (Master Plan section 8). A step-up
-    // code only re-proves a number that already consented.
-    if (purpose === 'SIGNUP') {
-      await deps.stores.consents.record({ msisdn, kind: 'SIGNUP_OTP_V1', channel: 'APP', ip }, t);
+  /**
+   * Rate limits, a random code, its hash in an OTP session, then the email. No Applink call: account
+   * codes are ours. If the mail server refuses it the session is closed, so nothing is left open.
+   */
+  async function sendEmailCode(
+    email: string,
+    ip: string,
+    purpose: EmailPurpose,
+  ): Promise<{ maskedEmail: string; expiresInSeconds: number }> {
+    if (!deps.mailer) throw new AuthError('SERVICE_TROUBLE', 503);
+    const t = now();
+    await limitSends(email, ip, t);
+
+    const code = randomInt(0, 10 ** EMAIL_OTP_LENGTH)
+      .toString()
+      .padStart(EMAIL_OTP_LENGTH, '0');
+    const session = await deps.stores.otpSessions.create({
+      address: email,
+      purpose,
+      referenceNo: hashEmailCode(email, code),
+      expiresAt: new Date(t.getTime() + EMAIL_OTP_VALIDITY_SECONDS * 1000),
+    });
+    try {
+      await deps.mailer.send({
+        to: email,
+        ...codeEmail(code, Math.round(EMAIL_OTP_VALIDITY_SECONDS / 60)),
+      });
+    } catch (err) {
+      await deps.stores.otpSessions.consume(session.id, t);
+      deps.log.warn(
+        { to: maskEmail(email), err: err instanceof Error ? err.name : 'unknown', purpose },
+        'otp email failed',
+      );
+      throw new AuthError('SERVICE_TROUBLE', 503);
     }
+    return { maskedEmail: maskEmail(email), expiresInSeconds: EMAIL_OTP_VALIDITY_SECONDS };
+  }
+
+  /** Attempt cap, expiry and purpose, then the hash. The last wrong try closes the session. */
+  async function checkEmailCode(email: string, code: string, purpose: EmailPurpose): Promise<void> {
+    const t = now();
+    const session = await deps.stores.otpSessions.findOpen(email, t);
+    // A code requested for one purpose can never be spent on another.
+    if (!session || session.purpose !== purpose || session.attempts >= MAX_VERIFY_ATTEMPTS) {
+      throw new AuthError('OTP_EXPIRED', 410);
+    }
+    // Count the attempt before comparing, so parallel guesses cannot exceed the cap.
+    const attempts = await deps.stores.otpSessions.incrementAttempts(session.id);
+    if (attempts > MAX_VERIFY_ATTEMPTS) throw new AuthError('OTP_EXPIRED', 410);
+    if (!sameHash(session.referenceNo, hashEmailCode(email, code))) {
+      if (attempts >= MAX_VERIFY_ATTEMPTS) await deps.stores.otpSessions.consume(session.id, t);
+      throw new AuthError('OTP_WRONG', 401);
+    }
+    await deps.stores.otpSessions.consume(session.id, t);
+  }
+
+  /** Rate limits, consent (Family Link), the Applink request, and the stored OTP session. */
+  async function sendOtp(
+    msisdn: string,
+    ip: string,
+    purpose: ApplinkPurpose,
+    opts: { familyLink?: { userId: string; profileId: string }; context?: string } = {},
+  ): Promise<{ maskedPhone: string; expiresInSeconds: number }> {
+    if (!deps.applink) throw new AuthError('SERVICE_TROUBLE', 503);
+
+    const t = now();
+    await limitSends(msisdn, ip, t);
+
     // Family Link verify activates an Applink subscription for the DEPENDENT's number, so their
     // consent is recorded against their profile before the code goes out. The admin who asked is
-    // kept as the user who showed them the disclosure.
+    // kept as the user who showed them the disclosure. (The Premium consent is recorded by the
+    // subscription service before it calls requestSubscription.)
+    const { familyLink } = opts;
     if (purpose === 'FAMILY_LINK' && familyLink) {
       await deps.stores.consents.record(
         {
@@ -158,23 +248,25 @@ export function createOtpService(deps: OtpServiceDeps) {
     }
     if (!referenceNo) throw new AuthError('SERVICE_TROUBLE', 503);
 
+    const context = familyLink?.profileId ?? opts.context;
     await deps.stores.otpSessions.create({
-      msisdn,
+      address: msisdn,
       purpose,
       referenceNo,
       expiresAt: new Date(t.getTime() + OTP_VALIDITY_SECONDS * 1000),
-      ...(familyLink ? { context: familyLink.profileId } : {}),
+      ...(context ? { context } : {}),
     });
     return { maskedPhone: maskMsisdn(msisdn), expiresInSeconds: OTP_VALIDITY_SECONDS };
   }
 
   /** Attempt cap, expiry, the Applink verify call, error mapping. Returns what Applink answered. */
-  async function checkOtp(msisdn: string, otp: string, purpose: OtpPurpose, context?: string) {
+  async function checkOtp(msisdn: string, otp: string, purpose: ApplinkPurpose, context?: string) {
     if (!deps.applink) throw new AuthError('SERVICE_TROUBLE', 503);
 
     const t = now();
     const session = await deps.stores.otpSessions.findOpen(msisdn, t);
-    // A code requested for one purpose (or one profile) can never be spent on another.
+    // A code requested for one purpose (or one profile, or one account) can never be spent on
+    // another.
     if (
       !session ||
       session.purpose !== purpose ||
@@ -205,10 +297,10 @@ export function createOtpService(deps: OtpServiceDeps) {
     return verified;
   }
 
-  /** Keeps the admin flag in line with ADMIN_MSISDNS. Only a proven number can pick it up. */
+  /** Keeps the admin flag in line with ADMIN_EMAILS. Only a proven address can pick it up. */
   async function syncAdmin(user: UserRecord): Promise<UserRecord> {
-    if (!deps.adminMsisdns) return user;
-    const isAdmin = deps.adminMsisdns.has(user.msisdn);
+    if (!deps.adminEmails) return user;
+    const isAdmin = user.email !== null && deps.adminEmails.has(user.email);
     if (isAdmin === user.isAdmin) return user;
     await deps.stores.users.setAdmin(user.id, isAdmin);
     return { ...user, isAdmin };
@@ -247,52 +339,55 @@ export function createOtpService(deps: OtpServiceDeps) {
     }
   }
 
+  /** A typed address in its one stored form, or INVALID_EMAIL. */
+  function emailOf(input: string): string {
+    const email = normalizeEmail(input);
+    if (!email) throw new AuthError('INVALID_EMAIL', 422);
+    return email;
+  }
+
   /**
-   * Sign-up, step 1: checks the form, refuses a number that already has an account (one per number,
-   * family OR pharmacy) before any paid SMS, then sends the code.
+   * Sign-up, step 1: checks the form, refuses an address that already has an account (one per
+   * email, family OR pharmacy), then emails the code.
    */
   async function requestSignup(input: {
-    msisdn: string;
+    email: string;
     accountType: AccountType;
     name: string;
     password: string;
     ip: string;
-  }): Promise<{ maskedPhone: string; expiresInSeconds: number }> {
-    const msisdn = normalizeBdMsisdn(input.msisdn);
-    if (!msisdn) throw new AuthError('NUMBER_NOT_ACCEPTED', 422);
+  }): Promise<{ maskedEmail: string; expiresInSeconds: number }> {
+    const email = emailOf(input.email);
     checkPassword(input.password);
-    const existing = await deps.stores.users.findByMsisdn(msisdn);
+    const existing = await deps.stores.users.findByEmail(email);
     if (existing) throw accountExists(existing);
-    return sendOtp(msisdn, input.ip, 'SIGNUP');
+    return sendEmailCode(email, input.ip, 'SIGNUP');
   }
 
   /** Sign-up, step 2: the code, then the account. The app sends the form again with the code. */
   async function verifySignup(input: {
-    msisdn: string;
+    email: string;
     otp: string;
     accountType: AccountType;
     name: string;
     password: string;
   }): Promise<VerifiedSession> {
-    const msisdn = normalizeBdMsisdn(input.msisdn);
-    if (!msisdn || !OTP_FORMAT.test(input.otp)) throw new AuthError('INVALID_INPUT', 400);
+    const email = normalizeEmail(input.email);
+    if (!email || !EMAIL_OTP_FORMAT.test(input.otp)) throw new AuthError('INVALID_INPUT', 400);
     checkPassword(input.password);
-    const existing = await deps.stores.users.findByMsisdn(msisdn);
+    const existing = await deps.stores.users.findByEmail(email);
     if (existing) throw accountExists(existing);
 
-    const verified = await checkOtp(msisdn, input.otp, 'SIGNUP');
-    // subscriberId and subscriptionStatus are stored exactly as returned and treated as opaque.
+    await checkEmailCode(email, input.otp, 'SIGNUP');
     const created = await deps.stores.users.createAccount({
-      msisdn,
+      email,
       accountType: input.accountType,
       name: input.name.trim(),
       passwordHash: await hashPassword(input.password),
-      subscriberId: verified.subscriberId ?? null,
-      subscriptionStatus: verified.subscriptionStatus ?? null,
     });
     if (!created) {
-      // Another sign-up for this number won the race.
-      const winner = await deps.stores.users.findByMsisdn(msisdn);
+      // Another sign-up for this address won the race.
+      const winner = await deps.stores.users.findByEmail(email);
       throw winner ? accountExists(winner) : new AuthError('SERVICE_TROUBLE', 503);
     }
     const user = await syncAdmin(created);
@@ -300,18 +395,18 @@ export function createOtpService(deps: OtpServiceDeps) {
   }
 
   /**
-   * Sign-in: phone and password. On a device proven before (a live deviceToken for this account)
-   * that is enough; otherwise a code goes to the number and verifyLogin finishes it. Wrong
-   * passwords lock the account for a while; the answer never says whether the number exists.
+   * Sign-in: email and password. On a device proven before (a live deviceToken for this account)
+   * that is enough; otherwise a code is emailed and verifyLogin finishes it. Wrong passwords lock
+   * the account for a while; the answer never says whether the address has an account.
    */
   async function login(input: {
-    msisdn: string;
+    email: string;
     password: string;
     deviceToken?: string | undefined;
     ip: string;
   }): Promise<
     | (VerifiedSession & { otpRequired: false })
-    | { otpRequired: true; maskedPhone: string; expiresInSeconds: number }
+    | { otpRequired: true; maskedEmail: string; expiresInSeconds: number }
   > {
     const t = now();
     const ipHit = await deps.stores.rateLimit.hit(
@@ -322,9 +417,9 @@ export function createOtpService(deps: OtpServiceDeps) {
     );
     if (!ipHit.allowed) throw new AuthError('RATE_LIMITED', 429, ipHit.retryAfterSeconds);
 
-    const msisdn = normalizeBdMsisdn(input.msisdn);
-    const found = msisdn ? await deps.stores.users.findByMsisdn(msisdn) : null;
-    if (!found) {
+    const email = normalizeEmail(input.email);
+    const found = email ? await deps.stores.users.findByEmail(email) : null;
+    if (!found || !found.email) {
       await burnPasswordCheck(input.password);
       throw new AuthError('WRONG_CREDENTIALS', 401);
     }
@@ -357,32 +452,29 @@ export function createOtpService(deps: OtpServiceDeps) {
       const user = await syncAdmin(found);
       return { ...(await issueSession(user)), otpRequired: false };
     }
-    const sent = await sendOtp(found.msisdn, input.ip, 'LOGIN');
+    const sent = await sendEmailCode(found.email, input.ip, 'LOGIN');
     return { ...sent, otpRequired: true };
   }
 
   /** Sign-in on a new device, step 2. The code exists only after a correct password. */
-  async function verifyLogin(input: { msisdn: string; otp: string }): Promise<VerifiedSession> {
-    const msisdn = normalizeBdMsisdn(input.msisdn);
-    if (!msisdn || !OTP_FORMAT.test(input.otp)) throw new AuthError('INVALID_INPUT', 400);
-    const found = await deps.stores.users.findByMsisdn(msisdn);
+  async function verifyLogin(input: { email: string; otp: string }): Promise<VerifiedSession> {
+    const email = normalizeEmail(input.email);
+    if (!email || !EMAIL_OTP_FORMAT.test(input.otp)) throw new AuthError('INVALID_INPUT', 400);
+    const found = await deps.stores.users.findByEmail(email);
     if (!found) throw new AuthError('OTP_EXPIRED', 410);
-    const verified = await checkOtp(msisdn, input.otp, 'LOGIN');
-    sameSubscriber(found, verified);
+    await checkEmailCode(email, input.otp, 'LOGIN');
     const user = await syncAdmin(found);
     return { ...(await issueSession(user)), deviceToken: await trustDevice(user.id) };
   }
 
   /**
-   * Forgot password, step 1. Also how an account from before passwords sets its first one. A
-   * number with no account gets NO_ACCOUNT rather than a paid SMS.
+   * Forgot password, step 1. An address with no account gets NO_ACCOUNT rather than an email.
    */
-  async function requestPasswordReset(input: { msisdn: string; ip: string }) {
-    const msisdn = normalizeBdMsisdn(input.msisdn);
-    if (!msisdn) throw new AuthError('NUMBER_NOT_ACCEPTED', 422);
-    const found = await deps.stores.users.findByMsisdn(msisdn);
+  async function requestPasswordReset(input: { email: string; ip: string }) {
+    const email = emailOf(input.email);
+    const found = await deps.stores.users.findByEmail(email);
     if (!found) throw new AuthError('NO_ACCOUNT', 404);
-    return sendOtp(msisdn, input.ip, 'PASSWORD_RESET');
+    return sendEmailCode(email, input.ip, 'PASSWORD_RESET');
   }
 
   /**
@@ -390,17 +482,16 @@ export function createOtpService(deps: OtpServiceDeps) {
    * device is signed out; this device is signed in and remembered.
    */
   async function verifyPasswordReset(input: {
-    msisdn: string;
+    email: string;
     otp: string;
     password: string;
   }): Promise<VerifiedSession> {
-    const msisdn = normalizeBdMsisdn(input.msisdn);
-    if (!msisdn || !OTP_FORMAT.test(input.otp)) throw new AuthError('INVALID_INPUT', 400);
+    const email = normalizeEmail(input.email);
+    if (!email || !EMAIL_OTP_FORMAT.test(input.otp)) throw new AuthError('INVALID_INPUT', 400);
     checkPassword(input.password);
-    const found = await deps.stores.users.findByMsisdn(msisdn);
+    const found = await deps.stores.users.findByEmail(email);
     if (!found) throw new AuthError('OTP_EXPIRED', 410);
-    const verified = await checkOtp(msisdn, input.otp, 'PASSWORD_RESET');
-    sameSubscriber(found, verified);
+    await checkEmailCode(email, input.otp, 'PASSWORD_RESET');
 
     await deps.stores.users.setPassword(found.id, await hashPassword(input.password));
     await deps.stores.sessions.revokeAllForUser(found.id, now());
@@ -414,54 +505,79 @@ export function createOtpService(deps: OtpServiceDeps) {
     return { ...(await issueSession(user)), deviceToken: await trustDevice(user.id) };
   }
 
-  /** A fresh code for the signed-in user's own number, before a sensitive action. */
+  /** A fresh code to the signed-in user's own email, before a sensitive action. */
   async function requestStepUp(input: { userId: string; ip: string }) {
     const user = await deps.stores.users.findById(input.userId);
     if (!user) throw new AuthError('INVALID_REFRESH', 401);
-    return sendOtp(user.msisdn, input.ip, 'STEP_UP');
+    if (!user.email) throw new AuthError('EMAIL_REQUIRED', 409);
+    return sendEmailCode(user.email, input.ip, 'STEP_UP');
   }
 
-  /** Proves the person holding the phone is the signed-in user. Returns a five-minute token. */
+  /** Proves the person reading the inbox is the signed-in user. Returns a five-minute token. */
   async function verifyStepUp(input: { userId: string; otp: string }): Promise<string> {
-    if (!OTP_FORMAT.test(input.otp)) throw new AuthError('INVALID_INPUT', 400);
+    if (!EMAIL_OTP_FORMAT.test(input.otp)) throw new AuthError('INVALID_INPUT', 400);
     const user = await deps.stores.users.findById(input.userId);
     if (!user) throw new AuthError('INVALID_REFRESH', 401);
-    const verified = await checkOtp(user.msisdn, input.otp, 'STEP_UP');
-    // Whoever answered must be the subscriber we know. A different id means a different person.
-    if (user.subscriberId && verified.subscriberId && verified.subscriberId !== user.subscriberId) {
-      throw new AuthError('OTP_WRONG', 401);
-    }
+    if (!user.email) throw new AuthError('OTP_EXPIRED', 410);
+    await checkEmailCode(user.email, input.otp, 'STEP_UP');
     return deps.tokens.signStepUp(user.id, now());
   }
 
   /**
-   * Premium subscription, step 1 (Applink OTP API): a code to the signed-in user's own number. The
-   * caller records the plan consent BEFORE this, because a successful verify activates the
-   * subscription at Applink.
+   * The number a Premium subscription will bill. One number per account and one account per
+   * number: once a number is verified on the account it is the only one accepted, and a number
+   * verified on another account is refused.
    */
-  async function requestSubscription(input: { userId: string; ip: string }) {
-    const user = await deps.stores.users.findById(input.userId);
+  async function subscriptionTarget(userId: string, rawMsisdn: string) {
+    const user = await deps.stores.users.findById(userId);
     if (!user) throw new AuthError('INVALID_REFRESH', 401);
-    return sendOtp(user.msisdn, input.ip, 'SUBSCRIBE');
+    const msisdn = normalizeBdMsisdn(rawMsisdn);
+    if (!msisdn) throw new AuthError('NUMBER_NOT_ACCEPTED', 422);
+    if (user.msisdn && user.msisdn !== msisdn) throw new AuthError('PHONE_MISMATCH', 409);
+    const holder = await deps.stores.users.findByMsisdn(msisdn);
+    if (holder && holder.id !== user.id) throw new AuthError('PHONE_IN_USE', 409);
+    return { user, msisdn };
+  }
+
+  /**
+   * Premium subscription, step 1 (Applink OTP API): a code to the number the person typed. The code
+   * is bound to this account. The caller records the plan consent BEFORE this, because a successful
+   * verify activates the subscription at Applink.
+   */
+  async function requestSubscription(input: { userId: string; msisdn: string; ip: string }) {
+    const { msisdn } = await subscriptionTarget(input.userId, input.msisdn);
+    return sendOtp(msisdn, input.ip, 'SUBSCRIBE', { context: input.userId });
   }
 
   /**
    * Premium subscription, step 2: Applink verifies the code and, per its docs, activates the
-   * subscription. Returns what Applink answered (subscriberId and subscriptionStatus, as given).
+   * subscription. The number and its subscriber id are then bound to the account. Returns what
+   * Applink answered (subscriberId and subscriptionStatus, as given).
    */
-  async function verifySubscription(input: { userId: string; otp: string }) {
+  async function verifySubscription(input: {
+    userId: string;
+    msisdn: string;
+    otp: string;
+  }): Promise<{ msisdn: string; subscriberId: string; subscriptionStatus: string | null }> {
     if (!OTP_FORMAT.test(input.otp)) throw new AuthError('INVALID_INPUT', 400);
-    const user = await deps.stores.users.findById(input.userId);
-    if (!user) throw new AuthError('INVALID_REFRESH', 401);
-    const verified = await checkOtp(user.msisdn, input.otp, 'SUBSCRIBE');
+    const { user, msisdn } = await subscriptionTarget(input.userId, input.msisdn);
+    const verified = await checkOtp(msisdn, input.otp, 'SUBSCRIBE', user.id);
     // Whoever answered must be the subscriber we know. A different id means a different person.
-    if (user.subscriberId && verified.subscriberId && verified.subscriberId !== user.subscriberId) {
-      throw new AuthError('OTP_WRONG', 401);
+    sameSubscriber(user, verified);
+    const subscriberId = verified.subscriberId ?? user.subscriberId;
+    if (!subscriberId) {
+      deps.log.warn({ subscriber: maskAddress(msisdn) }, 'otp verify returned no subscriber id');
+      throw new AuthError('SERVICE_TROUBLE', 503);
     }
-    return {
-      subscriberId: verified.subscriberId ?? user.subscriberId,
+    // subscriberId and subscriptionStatus are stored exactly as returned and treated as opaque.
+    const attached = await deps.stores.users.attachPhone({
+      userId: user.id,
+      msisdn,
+      subscriberId,
       subscriptionStatus: verified.subscriptionStatus ?? null,
-    };
+    });
+    if (!attached) throw new AuthError('PHONE_IN_USE', 409); // another account won the race
+    return { msisdn, subscriberId, subscriptionStatus: verified.subscriptionStatus ?? null };
   }
 
   /**
@@ -477,8 +593,7 @@ export function createOtpService(deps: OtpServiceDeps) {
     const msisdn = normalizeBdMsisdn(input.msisdn);
     if (!msisdn) throw new AuthError('NUMBER_NOT_ACCEPTED', 422);
     return sendOtp(msisdn, input.ip, 'FAMILY_LINK', {
-      userId: input.userId,
-      profileId: input.profileId,
+      familyLink: { userId: input.userId, profileId: input.profileId },
     });
   }
 
@@ -512,7 +627,7 @@ export function createOtpService(deps: OtpServiceDeps) {
     return { user, role, token, refreshToken: refresh.token };
   }
 
-  /** Rotates the refresh token. No Applink call: an expired access token must never cost a paid OTP. */
+  /** Rotates the refresh token. No code is sent: an expired access token must never cost one. */
   async function refresh(refreshToken: string): Promise<{ token: string; refreshToken: string }> {
     const oldHash = hashRefreshToken(refreshToken);
     const t = now();

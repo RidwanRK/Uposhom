@@ -9,11 +9,22 @@ export type AccountType = 'INDIVIDUAL' | 'PHARMACY';
 
 export interface UserRecord {
   id: string;
-  /** Normalised 8801XXXXXXXXX. Becomes `phone_enc` (encrypted) in Postgres. */
-  msisdn: string;
+  /**
+   * Trimmed and lower-cased: the sign-in identity. Becomes `email_enc` (encrypted) in Postgres. Null
+   * only for accounts made before email sign-in.
+   */
+  email: string | null;
+  /**
+   * Normalised 8801XXXXXXXXX, encrypted as `phone_enc` in Postgres. Null until a number is verified
+   * while subscribing to Premium (one account per number).
+   */
+  msisdn: string | null;
   accountType: AccountType;
   isAdmin: boolean;
-  /** Exactly as Applink returned it from OTP verify: opaque, possibly masked. Never client-visible. */
+  /**
+   * Exactly as Applink returned it from the Premium subscription OTP verify: opaque, possibly
+   * masked. Never client-visible. Null until a number is verified.
+   */
   subscriberId: string | null;
   applinkSubscriptionStatus: string | null;
   /** Typed at sign-up. Null for accounts made before names were asked. */
@@ -29,29 +40,42 @@ export interface UserRecord {
 
 export interface UserStore {
   findById(id: string): Promise<UserRecord | null>;
+  /** By the normalised (lower-cased) email. */
+  findByEmail(email: string): Promise<UserRecord | null>;
+  /** By the verified Premium number. Accounts with no number are never found here. */
   findByMsisdn(msisdn: string): Promise<UserRecord | null>;
   /** Callbacks identify people by the opaque subscriber id, never by the typed number. */
   findBySubscriberId(subscriberId: string): Promise<UserRecord | null>;
   /**
    * Erases everything the Applink side holds about this person (right to delete): sessions,
-   * consents, OTP sessions, the SMS log and subscription mirror for their subscriber id,
+   * consents, OTP sessions (to their email and their number), the SMS log and subscription mirror for their subscriber id,
    * entitlements and usage counters, and the account itself. Charges are ANONYMISED, not deleted:
    * the ledger is needed to investigate a dispute and then holds no link to a person. A STOP
    * entry is kept on purpose so the number is never messaged again.
    */
   erase(userId: string): Promise<void>;
   /**
-   * Creates a password account after the sign-up code was verified. One account per number: returns
-   * null, and changes nothing, when the number already has one (of either type).
+   * Creates a password account after the emailed sign-up code was verified. One account per email:
+   * returns null, and changes nothing, when the address already has one (of either type). The
+   * account has no number until Premium.
    */
   createAccount(input: {
-    msisdn: string;
+    email: string;
     accountType: AccountType;
     name: string;
     passwordHash: string;
-    subscriberId: string | null;
-    subscriptionStatus: string | null;
   }): Promise<UserRecord | null>;
+  /**
+   * Binds a number verified by the Premium subscription OTP, with the subscriber id Applink gave
+   * for it. One account per number: returns false, and changes nothing, when another account holds
+   * the number or the subscriber id, or this account already holds a different number.
+   */
+  attachPhone(input: {
+    userId: string;
+    msisdn: string;
+    subscriberId: string;
+    subscriptionStatus: string | null;
+  }): Promise<boolean>;
   /** The stored scrypt hash, or null when no password is set. Never leaves the auth service. */
   passwordHash(userId: string): Promise<string | null>;
   /** Sets (or replaces) the password and clears any lockout. */
@@ -67,47 +91,57 @@ export interface UserStore {
   ): Promise<Date | null>;
   clearFailedLogins(userId: string): Promise<void>;
   /**
-   * Insert or update by msisdn, with no password. `accountType` is only applied on insert. Seeds
-   * accounts in tests; accounts made this way set a password through the reset flow.
+   * Insert or update by msisdn, with no password: an account whose number is already verified.
+   * `accountType` and `email` are only applied on insert. Seeds accounts in tests; accounts made
+   * this way set a password through the reset flow.
    */
   upsertVerified(input: {
     msisdn: string;
+    email?: string | null;
     accountType: AccountType;
     subscriberId: string | null;
     subscriptionStatus: string | null;
   }): Promise<UserRecord>;
-  /** Grants or withdraws the admin flag (agent-trace screen). Set from ADMIN_MSISDNS at sign-in. */
+  /** Grants or withdraws the admin flag (agent-trace screen). Set from ADMIN_EMAILS at sign-in. */
   setAdmin(userId: string, isAdmin: boolean): Promise<void>;
 }
 
+/**
+ * SIGNUP, LOGIN, PASSWORD_RESET and STEP_UP codes are ours, emailed. FAMILY_LINK and SUBSCRIBE codes
+ * are Applink's, texted to a number.
+ */
 export type OtpPurpose =
   'SIGNUP' | 'LOGIN' | 'PASSWORD_RESET' | 'STEP_UP' | 'FAMILY_LINK' | 'SUBSCRIBE';
 
 export interface OtpSessionRecord {
   id: string;
-  msisdn: string;
+  /** Where the code went: a lower-cased email, or a normalised number for an Applink code. */
+  address: string;
   purpose: OtpPurpose;
-  /** Kept server-side only. Never logged, never returned to the app. */
+  /**
+   * Applink's referenceNo, or for an emailed code the hash of the code. Kept server-side only.
+   * Never logged, never returned to the app.
+   */
   referenceNo: string;
   attempts: number;
   expiresAt: Date;
   consumedAt: Date | null;
   createdAt: Date;
-  /** What the code is for beyond its purpose: for FAMILY_LINK, the profile id. */
+  /** What the code is for beyond its purpose: the profile id (FAMILY_LINK) or user id (SUBSCRIBE). */
   context: string | null;
 }
 
 export interface OtpSessionStore {
-  /** Invalidates any earlier open session for the number, then stores this one. */
+  /** Invalidates any earlier open session for the address, then stores this one. */
   create(input: {
-    msisdn: string;
+    address: string;
     purpose: OtpPurpose;
     referenceNo: string;
     expiresAt: Date;
     context?: string;
   }): Promise<OtpSessionRecord>;
-  /** Latest unconsumed, unexpired session for the number. */
-  findOpen(msisdn: string, now: Date): Promise<OtpSessionRecord | null>;
+  /** Latest unconsumed, unexpired session for the address. */
+  findOpen(address: string, now: Date): Promise<OtpSessionRecord | null>;
   incrementAttempts(id: string): Promise<number>;
   consume(id: string, now: Date): Promise<void>;
 }
@@ -170,7 +204,7 @@ export interface SessionStore {
 }
 
 /**
- * Devices proven with an SMS code. Sign-in on one of them needs only the password. The app holds
+ * Devices proven with an emailed code. Sign-in on one of them needs only the password. The app holds
  * the token; we keep its SHA-256 hash.
  */
 export interface TrustedDeviceStore {

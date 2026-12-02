@@ -9,8 +9,13 @@ export const subscriptionStatusResponse = z.object({
 });
 export type SubscriptionStatusResponse = z.infer<typeof subscriptionStatusResponse>;
 
-/** Step 1 of subscribing: the consent the person ticked. The server records it, then sends the OTP. */
+/**
+ * Step 1 of subscribing: the phone number to bill and the consent the person ticked. The server
+ * records the consent, then Applink texts an OTP to that number. A number already verified on the
+ * account must be the one sent; a number held by another account is refused.
+ */
 export const subscribeBody = z.object({
+  msisdn: z.string(),
   consentAccepted: z.literal(true),
   /** Exact wording shown on screen, stored as consent evidence. */
   consentWording: z.string(),
@@ -22,8 +27,11 @@ export const subscribeOtpRequestResponse = z.object({
   expiresInSeconds: z.number(),
 });
 
-/** Step 2: the code the person received. A successful verify activates the subscription. */
-export const subscribeOtpVerifyBody = z.object({ otp: z.string() });
+/**
+ * Step 2: the same number and the code it received. A successful verify binds the number to the
+ * account and activates the subscription.
+ */
+export const subscribeOtpVerifyBody = z.object({ msisdn: z.string(), otp: z.string() });
 
 export const caasPurpose = z.enum(['SCAN', 'DOCTOR_SUMMARY', 'REPORT_EXPLAIN']);
 export type CaasPurpose = z.infer<typeof caasPurpose>;

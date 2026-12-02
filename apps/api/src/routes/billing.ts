@@ -57,25 +57,38 @@ export function billingRoutes(deps: BillingRouteDeps) {
 
     // Subscribing follows Applink's OTP API (docs/otp): the OTP is sent to the subscriber, the
     // subscriber enters it in the app, and a successful verify activates the subscription.
-    // Step 1: the ticked consent is recorded, then the code goes to the signed-in user's own number.
+    // Step 1: the ticked consent is recorded, then the code goes to the number the person typed
+    // (the one already on the account, if it has one).
     app.post('/subscription/otp/request', async (req, reply) => {
       const body = subscribeBody.safeParse(req.body);
-      if (!body.success) throw new ApiError('CONSENT_REQUIRED', 400);
+      if (!body.success) {
+        // Consent missing or not ticked comes first; with consent given, the number is what is wrong.
+        const raw = (req.body ?? {}) as { consentAccepted?: unknown; consentWording?: unknown };
+        const consented = raw.consentAccepted === true && typeof raw.consentWording === 'string';
+        throw new ApiError(consented ? 'INVALID_INPUT' : 'CONSENT_REQUIRED', 400);
+      }
       const user = await currentUser(req.auth?.userId ?? '');
       const sent = await deps.subscriptions.requestOtp(
         user,
-        { wording: body.data.consentWording, ip: req.ip },
+        { msisdn: body.data.msisdn, wording: body.data.consentWording, ip: req.ip },
         deps.otp,
       );
       return reply.send(subscribeOtpRequestResponse.parse({ success: true, ...sent }));
     });
 
-    // Step 2: the code. Applink verifies it and answers with the subscription status.
+    // Step 2: the number and its code. Applink verifies it and answers with the subscription
+    // status; the number is then bound to the account.
     app.post('/subscription/otp/verify', async (req, reply) => {
       const body = subscribeOtpVerifyBody.safeParse(req.body);
       if (!body.success) throw new ApiError('INVALID_INPUT', 400);
       const user = await currentUser(req.auth?.userId ?? '');
-      return reply.send(await deps.subscriptions.verifyOtp(user, body.data.otp, deps.otp));
+      return reply.send(
+        await deps.subscriptions.verifyOtp(
+          user,
+          { msisdn: body.data.msisdn, code: body.data.otp },
+          deps.otp,
+        ),
+      );
     });
 
     app.post('/subscription/unsubscribe', async (req, reply) => {

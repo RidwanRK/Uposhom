@@ -12,20 +12,20 @@ import { useT } from '../../src/i18n';
 import { useSession, type PendingAuth } from '../../src/store/session';
 import { authErrorCode, authErrorText, isAccountExists } from '../../src/utils/authErrors';
 import { toBn, toLatinDigits, pad2 } from '../../src/utils/bangla';
-import { isOtpComplete } from '../../src/utils/otp';
+import { EMAIL_OTP_LENGTH, isOtpComplete } from '../../src/utils/otp';
 
 /** Checks the code for whatever is waiting: a sign-up, a new-device sign-in or a reset. */
 function verifyPending(p: PendingAuth, otp: string) {
   switch (p.mode) {
     case 'signup':
       return api.auth.verifySignup(
-        { msisdn: p.msisdn, accountType: p.accountType, name: p.name, password: p.password },
+        { email: p.email, accountType: p.accountType, name: p.name, password: p.password },
         otp,
       );
     case 'login':
-      return api.auth.verifyLogin(p.msisdn, otp);
+      return api.auth.verifyLogin(p.email, otp);
     case 'reset':
-      return api.auth.verifyPasswordReset(p.msisdn, otp, p.password);
+      return api.auth.verifyPasswordReset(p.email, otp, p.password);
   }
 }
 
@@ -35,23 +35,23 @@ async function resendPending(p: PendingAuth): Promise<number> {
     case 'signup':
       return (
         await api.auth.requestSignup({
-          msisdn: p.msisdn,
+          email: p.email,
           accountType: p.accountType,
           name: p.name,
           password: p.password,
         })
       ).expiresInSeconds;
     case 'login': {
-      const r = await api.auth.login(p.msisdn, p.password);
-      return r.otpRequired ? r.expiresInSeconds : 300;
+      const r = await api.auth.login(p.email, p.password);
+      return r.otpRequired ? r.expiresInSeconds : 600;
     }
     case 'reset':
-      return (await api.auth.requestPasswordReset(p.msisdn)).expiresInSeconds;
+      return (await api.auth.requestPasswordReset(p.email)).expiresInSeconds;
   }
 }
 
 /**
- * The 5-digit SMS code, a 5-minute countdown, resend after it. Used for sign-up, for the first
+ * The 6-digit emailed code, a 10-minute countdown, resend after it. Used for sign-up, for the first
  * sign-in on a new phone and for a password reset; the form waiting for it is in pendingAuth.
  */
 export default function Otp() {
@@ -61,7 +61,7 @@ export default function Otp() {
     expiresAt?: string;
   }>();
   const pending = useSession((s) => s.pendingAuth);
-  const [deadline, setDeadline] = useState(Number(expiresAt) || Date.now() + 300000);
+  const [deadline, setDeadline] = useState(Number(expiresAt) || Date.now() + 600000);
   const [left, setLeft] = useState(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
   const [otp, setOtp] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -100,9 +100,9 @@ export default function Otp() {
         setError(t('auth.otp.expired'));
         setLeft(0);
       } else if (isAccountExists(code)) {
-        // The number got an account while the code was on its way: sign in instead.
+        // The address got an account while the code was on its way: sign in instead.
         setError(authErrorText(e, t));
-        router.replace({ pathname: '/(auth)/sign-in', params: { msisdn: pending.msisdn } });
+        router.replace({ pathname: '/(auth)/sign-in', params: { email: pending.email } });
       } else {
         // Too many tries, the service being down, and so on: say which, in plain Bangla.
         setError(authErrorText(e, t));
@@ -135,12 +135,15 @@ export default function Otp() {
       <Header title={t('auth.otp.title')} />
       <Screen edges={['bottom']} contentStyle={{ gap: 20 }}>
         <View style={{ alignItems: 'center', gap: 6 }}>
-          <Halo icon="message-lock-outline" tint="sky" size={120} />
+          <Halo icon="email-lock-outline" tint="sky" size={120} />
           <Text variant="bodyLarge" color="onSurfaceVariant" style={{ marginTop: 8 }}>
             {t('auth.otp.sentTo')}
           </Text>
           <Text variant="headlineSmall" color="onSurface">
-            {toBn(masked ?? '')}
+            {masked ?? ''}
+          </Text>
+          <Text variant="bodyMedium" color="onSurfaceVariant" style={{ textAlign: 'center' }}>
+            {t('auth.otp.checkSpam')}
           </Text>
         </View>
         <Text variant="titleMedium" style={{ textAlign: 'center' }}>
@@ -155,6 +158,7 @@ export default function Otp() {
           }}
           error={error}
           autoFocus
+          length={EMAIL_OTP_LENGTH}
         />
         <Text
           variant="bodyMedium"
@@ -169,7 +173,7 @@ export default function Otp() {
         <Button
           label={t('auth.otp.verify')}
           loading={busy}
-          disabled={!isOtpComplete(otp) || left === 0}
+          disabled={!isOtpComplete(otp, EMAIL_OTP_LENGTH) || left === 0}
           onPress={verify}
         />
         {left === 0 ? (

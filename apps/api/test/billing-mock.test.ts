@@ -100,13 +100,23 @@ describe('CaaS and Subscription against the Applink mock', () => {
     const h = await harness({ applink: mock.client('') });
     // The mock's OTP verify sample answers with this subscriber id.
     const MOCK_SUB = 'tel:8801416177301';
-    const user = await h.addUser(MOCK_SUB, { msisdn: '8801416177301' });
+    // An account as sign-up makes it: an email and no number. The number is typed for Premium.
+    const user = (await h.stores.users.createAccount({
+      email: 'mock@example.com',
+      accountType: 'INDIVIDUAL',
+      name: 'Mock',
+      passwordHash: 'scrypt$x',
+    }))!;
     const sent = await h.api(user, 'POST', '/billing/subscription/otp/request', {
+      msisdn: '01416177301',
       consentAccepted: true,
       consentWording: 'Pay 30 BDT monthly.',
     });
     expect(sent.statusCode, sent.body).toBe(200);
-    const sub = await h.api(user, 'POST', '/billing/subscription/otp/verify', { otp: '12345' });
+    const sub = await h.api(user, 'POST', '/billing/subscription/otp/verify', {
+      msisdn: '01416177301',
+      otp: '12345',
+    });
     expect(sub.statusCode, sub.body).toBe(200);
     expect(sub.json().status).toBe('ACTIVE'); // the mock's OTP verify sample answers REGISTERED
 

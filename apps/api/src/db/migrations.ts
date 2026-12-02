@@ -8,8 +8,8 @@
  * these files as the first migrations or translate them into Drizzle schema: the table and column
  * names are meant to survive unchanged. Never edit a migration that has shipped; add a new one.
  *
- * Phone numbers are never stored in the clear: `phone_enc` is AES-256-GCM and `msisdn_hash` is a
- * keyed hash used only for lookup (see security/phone-crypto.ts).
+ * Phone numbers and emails are never stored in the clear: `phone_enc` / `email_enc` are AES-256-GCM
+ * and `msisdn_hash` / `email_hash` are keyed hashes used only for lookup (security/phone-crypto.ts).
  */
 export interface Migration {
   id: string;
@@ -217,6 +217,22 @@ CREATE TABLE trusted_devices (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX trusted_devices_user ON trusted_devices (user_id);
+`,
+  },
+  {
+    id: '0006_email_accounts',
+    sql: `
+-- Accounts are keyed by email: one per address, family OR pharmacy. The sign-up, new-device, reset
+-- and step-up codes are emailed by us; Applink is not called to sign anyone in. The number is asked
+-- only when subscribing to Premium, so it is empty until then. msisdn_hash stays UNIQUE, so one
+-- number still belongs to at most one account. Like the number, the email is stored encrypted
+-- (email_enc) with a keyed hash for lookup (email_hash), both under PHONE_ENC_KEY.
+ALTER TABLE users ADD COLUMN email_hash text UNIQUE;
+ALTER TABLE users ADD COLUMN email_enc text;
+ALTER TABLE users ALTER COLUMN msisdn_hash DROP NOT NULL;
+ALTER TABLE users ALTER COLUMN phone_enc DROP NOT NULL;
+-- otp_sessions now holds emailed codes too: msisdn_hash and phone_enc then hold the email's hash and
+-- ciphertext, and reference_no the hash of the code.
 `,
   },
 ];

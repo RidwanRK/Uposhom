@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import Fastify, { type FastifyInstance } from 'fastify';
 import type { ApplinkClient } from '@uposhom/applink-client';
 import { createOtpService } from './auth/otp-service.js';
+import { createLogMailer, createSmtpMailer, type Mailer } from './mail/mailer.js';
 import { registerAuthGuard } from './auth/guard.js';
 import { DEFAULT_BILLING, type BillingConfig } from './billing/config.js';
 import { createTokenService } from './auth/tokens.js';
@@ -38,7 +39,13 @@ export type AppConfig = Pick<Config, 'NODE_ENV'> &
       | 'SUPPORT_EMAIL'
       | 'SUPPORT_PHONE'
       | 'JWT_SECRET'
-      | 'ADMIN_MSISDNS'
+      | 'ADMIN_EMAILS'
+      | 'SMTP_HOST'
+      | 'SMTP_PORT'
+      | 'SMTP_SECURE'
+      | 'SMTP_USER'
+      | 'SMTP_PASS'
+      | 'MAIL_FROM'
       | 'APPLINK_OTP_REQUEST_URL'
       | 'APPLINK_OTP_VERIFY_URL'
       | 'APPLINK_SMS_SEND_URL'
@@ -53,6 +60,11 @@ export type AppConfig = Pick<Config, 'NODE_ENV'> &
 export interface AppDeps {
   stores?: Stores;
   applink?: ApplinkClient | undefined;
+  /**
+   * Sends the account codes. Defaults to SMTP from SMTP_HOST; without it, the server log in
+   * development and nothing (SERVICE_TROUBLE) otherwise. Tests pass a capturing one.
+   */
+  mailer?: Mailer | undefined;
   callbackSink?: CallbackSink;
   queue?: JobQueue;
   /** Seams to the domain layer (workstream B). Defaults change no state. */
@@ -171,12 +183,28 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}): FastifyInstance
   // Without a configured secret (development and tests only) tokens last as long as the process.
   const tokens = createTokenService(config.JWT_SECRET ?? randomBytes(32).toString('hex'), deps.now);
   registerAuthGuard(app, tokens);
+  const mailer: Mailer | undefined =
+    'mailer' in deps
+      ? deps.mailer
+      : config.SMTP_HOST && config.MAIL_FROM
+        ? createSmtpMailer({
+            host: config.SMTP_HOST,
+            port: config.SMTP_PORT ?? 587,
+            secure: config.SMTP_SECURE ?? false,
+            user: config.SMTP_USER,
+            pass: config.SMTP_PASS,
+            from: config.MAIL_FROM,
+          })
+        : config.NODE_ENV === 'development'
+          ? createLogMailer({ warn: (obj, msg) => app.log.warn(obj, msg) })
+          : undefined;
   const otp = createOtpService({
     stores,
     applink,
+    mailer,
     tokens,
     log: { warn: (obj, msg) => app.log.warn(obj, msg) },
-    ...(config.ADMIN_MSISDNS ? { adminMsisdns: new Set(config.ADMIN_MSISDNS) } : {}),
+    ...(config.ADMIN_EMAILS ? { adminEmails: new Set(config.ADMIN_EMAILS) } : {}),
     ...(deps.now ? { now: deps.now } : {}),
   });
   domainHooks.attach(app, {
