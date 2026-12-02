@@ -226,6 +226,95 @@ describe('initiate', () => {
   });
 });
 
+describe('accounts with no number (CaaS is open to non-subscribers)', () => {
+  /** An email account that never subscribed, so it has no number or subscriber id. */
+  const freeUser = async (h: H, email = 'free@example.com') => {
+    const user = await h.stores.users.createAccount({
+      email,
+      accountType: 'INDIVIDUAL',
+      name: 'Free',
+      passwordHash: 'x',
+    });
+    if (!user) throw new Error('account not created');
+    return user;
+  };
+
+  it('asks for the phone to charge, and calls nothing until it has one', async () => {
+    const h = await harness({ applink: charging() });
+    const user = await freeUser(h);
+    const res = await initiate(h, user);
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error.code).toBe('PHONE_REQUIRED');
+    expect(h.applink.startCharge).not.toHaveBeenCalled();
+    expect(await h.stores.charges.listOpen(new Date('2100-01-01'), 10)).toEqual([]);
+    await h.app.close();
+  });
+
+  it('refuses a number that is not a Bangladeshi mobile number', async () => {
+    const h = await harness({ applink: charging() });
+    const user = await freeUser(h);
+    const res = await initiate(h, user, 'SCAN', { msisdn: '12345' });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error.code).toBe('NUMBER_NOT_ACCEPTED');
+    expect(h.applink.startCharge).not.toHaveBeenCalled();
+    await h.app.close();
+  });
+
+  it('charges the typed number end to end, and never saves it to the account', async () => {
+    const h = await harness({ applink: charging() });
+    const user = await freeUser(h);
+    const typed = '01959-979377';
+    const res = await initiate(h, user, 'DOCTOR_SUMMARY', { msisdn: typed });
+    expect(res.statusCode).toBe(200);
+    const { chargeId } = res.json();
+    expect(h.applink.startCharge).toHaveBeenCalledWith(
+      expect.objectContaining({ subscriberId: 'tel:8801959979377' }),
+    );
+    expect((await h.stores.charges.get(chargeId))?.subscriberId).toBe('tel:8801959979377');
+
+    await verify(h, user, chargeId);
+    expect(h.applink.confirmCharge).toHaveBeenCalledWith(
+      expect.objectContaining({ subscriberId: 'tel:8801959979377' }),
+    );
+    await h.callback('caas/charging-notification', note(chargeId, { paidAmount: '2.00' }));
+    await settle(h);
+    expect((await h.stores.charges.get(chargeId))?.status).toBe('SETTLED');
+    expect(await h.stores.entitlements.available(user.id, 'DOCTOR_SUMMARY')).toBe(1);
+
+    const after = await h.stores.users.findById(user.id);
+    expect(after).toMatchObject({ msisdn: null, subscriberId: null });
+    expect(await h.stores.users.findByMsisdn('8801959979377')).toBeNull();
+    await h.app.close();
+  });
+
+  it('an account with a Premium number is charged on it, whatever number is typed', async () => {
+    const h = await harness({ applink: charging() });
+    const user = await h.addUser();
+    expect((await initiate(h, user, 'SCAN', { msisdn: '01711000000' })).statusCode).toBe(200);
+    expect(h.applink.startCharge).toHaveBeenCalledWith(
+      expect.objectContaining({ subscriberId: SUB }),
+    );
+    await h.app.close();
+  });
+
+  it('limits how often one phone is texted, across accounts', async () => {
+    const h = await harness({ applink: charging() });
+    const a = await freeUser(h, 'a@example.com');
+    const b = await freeUser(h, 'b@example.com');
+    const target = { msisdn: '01959979377' };
+    for (let i = 0; i < 5; i++) {
+      const user = i % 2 ? a : b;
+      expect((await initiate(h, user, 'SCAN', target)).statusCode).toBe(200);
+    }
+    const limited = await initiate(h, a, 'SCAN', target);
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json().error.code).toBe('RATE_LIMITED');
+    // Another phone is unaffected.
+    expect((await initiate(h, a, 'SCAN', { msisdn: '01711000000' })).statusCode).toBe(200);
+    await h.app.close();
+  });
+});
+
 describe('verify', () => {
   it('submits with the requestCorrelator (not our id), reports PENDING, and settles nothing', async () => {
     const h = await harness({ applink: charging() });

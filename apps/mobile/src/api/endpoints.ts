@@ -293,11 +293,12 @@ export const api = {
         path: '/billing/subscription/unsubscribe',
         schema: subscriptionStatusResponse,
       }),
-    caasInitiate: (purpose: CaasPurpose, consentWording: string) =>
+    /** `msisdn` only when the account has no number: the phone to charge for this one payment. */
+    caasInitiate: (purpose: CaasPurpose, consentWording: string, msisdn?: string) =>
       request({
         method: 'POST',
         path: '/billing/caas/initiate',
-        body: { purpose, consentWording },
+        body: { purpose, consentWording, ...(msisdn ? { msisdn } : {}) },
         schema: caasInitiateResponse,
       }),
     caasVerify: (chargeId: string, otp: string) =>

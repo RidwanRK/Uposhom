@@ -29,6 +29,8 @@ export type ApiErrorCode =
   // Premium number: the account already has a different one / another account holds this one
   | 'PHONE_MISMATCH'
   | 'PHONE_IN_USE'
+  // pay-per-use: the account has no number, so the payment must name the phone to charge
+  | 'PHONE_REQUIRED'
   // billing
   | 'CONSENT_REQUIRED'
   | 'NOT_REGISTERED'

@@ -547,6 +547,8 @@ export const en: Dictionary<typeof bn> = {
     noBalance: 'Not enough balance',
     failed: 'The payment did not go through.',
     slow: 'The operator has not confirmed yet. If you were charged, open this again in a little while to see the summary. You will not be charged again.',
+    phoneLabel: 'Mobile number to charge',
+    phoneHint: 'A Banglalink number. The payment code is sent to it. This number is not saved.',
     purposes: {
       SCAN: "This month's scan limit is used up. One extra scan",
       DOCTOR_SUMMARY: 'Summary PDF for the doctor',
@@ -713,6 +715,7 @@ export const en: Dictionary<typeof bn> = {
     INVALID_EMAIL: 'This email address is not valid. Check it and try again.',
     EMAIL_REQUIRED: 'This account has no email. Please contact support.',
     PHONE_IN_USE: 'This number is already linked to another Uposhom account.',
+    PHONE_REQUIRED: 'Enter the mobile number to charge.',
     PHONE_MISMATCH: 'Your account already has a different verified number. Use that number.',
   },
   manualReasons: {
