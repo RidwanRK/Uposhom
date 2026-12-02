@@ -25,11 +25,12 @@ function app(
     now?: () => Date;
     stores?: ReturnType<typeof createMemoryStores>;
     mail?: ReturnType<typeof captureMailer> | undefined;
+    config?: Partial<AppConfig>;
   } = {},
 ) {
   const mail = 'mail' in opts ? opts.mail : captureMailer();
   const a = buildApp(
-    { NODE_ENV: 'test', JWT_SECRET: SECRET },
+    { NODE_ENV: 'test', JWT_SECRET: SECRET, ...opts.config },
     {
       stores: opts.stores ?? createMemoryStores(),
       applink: noApplink,
@@ -195,12 +196,12 @@ describe('Sign-up: name, email, password, then the emailed code', () => {
     expect(limited.statusCode).toBe(429);
     expect(limited.json().error.code).toBe('RATE_LIMITED');
     expect(limited.json().error.retryAfterSeconds).toBeGreaterThan(0);
-    expect(a.mail.sent).toHaveLength(3);
+    expect(a.mail.sent).toHaveLength(DEFAULT_AUTH_RATE_LIMITS.otpPerNumber);
     await a.close();
   });
 
   it('rate-limits code requests per IP', async () => {
-    const a = app();
+    const a = app({ config: { OTP_LIMIT_PER_IP: 10 } });
     let last = 200;
     for (let i = 0; i < 11; i++) {
       last = (

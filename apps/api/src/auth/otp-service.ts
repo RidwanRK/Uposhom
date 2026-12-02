@@ -29,19 +29,38 @@ const OTP_FORMAT = new RegExp(`^\\d{${OTP_DIGITS}}$`);
 const EMAIL_OTP_FORMAT = new RegExp(`^\\d{${EMAIL_OTP_LENGTH}}$`);
 
 /**
- * Per address (email or number) and per IP. SMS codes are paid and email costs sender reputation:
- * without these limits the endpoints are a bombing tool.
+ * How many codes and sign-ins are allowed before the server answers RATE_LIMITED. Codes go to an
+ * address (an email, or a number for Applink's paid SMS), so some cap keeps the endpoints from being
+ * a bombing tool; the defaults are loose enough for a team testing on one Wi-Fi. Each count can be
+ * changed from the server's .env (OTP_LIMIT_*, LOGIN_LIMIT_PER_IP), and AUTH_RATE_LIMITS=off turns
+ * them all off.
  */
-export const LIMITS = {
-  perNumber: { limit: 3, windowMs: 10 * 60 * 1000 },
-  perNumberDaily: { limit: 10, windowMs: 24 * 60 * 60 * 1000 },
-  perIp: { limit: 10, windowMs: 10 * 60 * 1000 },
-} as const;
+export interface AuthRateLimits {
+  /** Codes per address (email or number) in 10 minutes. */
+  otpPerNumber: number;
+  /** Codes per address (email or number) in 24 hours. */
+  otpPerNumberDaily: number;
+  /** Codes per IP address in 10 minutes (everyone on one Wi-Fi shares an address). */
+  otpPerIp: number;
+  /** Sign-in attempts per IP address in 15 minutes. */
+  loginPerIp: number;
+}
+
+export const DEFAULT_AUTH_RATE_LIMITS: AuthRateLimits = {
+  otpPerNumber: 10,
+  otpPerNumberDaily: 50,
+  otpPerIp: 60,
+  loginPerIp: 200,
+};
+
+const OTP_WINDOW_MS = 10 * 60 * 1000;
+const OTP_DAILY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const LOGIN_IP_WINDOW_MS = 15 * 60 * 1000;
 
 /** A device proven with a code skips the code at sign-in for this long (renewed on each use). */
 export const TRUSTED_DEVICE_TTL_MS = 180 * 24 * 60 * 60 * 1000;
 
-/** Wrong passwords lock the account; the IP limit slows guessing across many accounts. */
+/** Wrong passwords lock the account. Not affected by AUTH_RATE_LIMITS: it protects the account. */
 export const LOGIN_LIMITS = {
   lock: { limit: 5, lockMs: 15 * 60 * 1000 },
 } as const;
@@ -108,6 +127,8 @@ export interface OtpServiceDeps {
    * leaves the flag as it is in the database.
    */
   adminEmails?: ReadonlySet<string>;
+  /** Overrides for DEFAULT_AUTH_RATE_LIMITS, or false to switch the code and sign-in caps off. */
+  rateLimits?: Partial<AuthRateLimits> | false;
 }
 
 export interface VerifiedSession {
@@ -135,13 +156,14 @@ export function createOtpService(deps: OtpServiceDeps) {
 
   /** The per-address and per-IP limits, shared by emailed and Applink codes. */
   async function limitSends(address: string, ip: string, t: Date): Promise<void> {
+    if (!limits) return; // AUTH_RATE_LIMITS=off
     const checks = [
-      [`otp:num:${address}`, LIMITS.perNumber],
-      [`otp:day:${address}`, LIMITS.perNumberDaily],
-      [`otp:ip:${ip}`, LIMITS.perIp],
+      [`otp:num:${address}`, limits.otpPerNumber, OTP_WINDOW_MS],
+      [`otp:day:${address}`, limits.otpPerNumberDaily, OTP_DAILY_WINDOW_MS],
+      [`otp:ip:${ip}`, limits.otpPerIp, OTP_WINDOW_MS],
     ] as const;
-    for (const [key, rule] of checks) {
-      const res = await deps.stores.rateLimit.hit(key, rule.limit, rule.windowMs, t);
+    for (const [key, limit, windowMs] of checks) {
+      const res = await deps.stores.rateLimit.hit(key, limit, windowMs, t);
       if (!res.allowed) throw new AuthError('RATE_LIMITED', 429, res.retryAfterSeconds);
     }
   }
