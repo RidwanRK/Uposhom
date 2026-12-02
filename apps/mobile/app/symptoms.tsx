@@ -129,7 +129,45 @@ export default function Symptoms() {
   return (
     <>
       <Header title={t('symptoms.title')} />
-      <Screen edges={['bottom']}>
+      <Screen
+        edges={['bottom']}
+        footer={
+          phase === 'summary' && summary ? (
+            <>
+              <Button
+                label={t('symptoms.doctorButton')}
+                size="lg"
+                icon="file-document-outline"
+                onPress={() =>
+                  router.push({
+                    pathname: '/doctor-summary',
+                    params: summary.id ? { summaryId: summary.id } : {},
+                  })
+                }
+              />
+              <Button label={t('symptoms.newEntry')} variant="ghost" onPress={restart} />
+            </>
+          ) : phase !== 'summary' ? (
+            <>
+              <Button
+                label={t('symptoms.send')}
+                size="lg"
+                icon="send"
+                loading={busy}
+                disabled={!text.trim()}
+                onPress={() => void submit()}
+              />
+              {phase === 'question' ? (
+                <Button
+                  label={t('symptoms.skip')}
+                  variant="ghost"
+                  onPress={() => void submit({ skip: true })}
+                />
+              ) : null}
+            </>
+          ) : undefined
+        }
+      >
         {phase === 'describe' ? (
           <>
             <Card tone="peach" style={{ alignItems: 'center' }}>
@@ -198,19 +236,6 @@ export default function Symptoms() {
               placeholder={t('symptoms.textPlaceholder')}
               multiline
             />
-            <Button
-              label={t('symptoms.send')}
-              loading={busy}
-              disabled={!text.trim()}
-              onPress={() => void submit()}
-            />
-            {phase === 'question' ? (
-              <Button
-                label={t('symptoms.skip')}
-                variant="ghost"
-                onPress={() => void submit({ skip: true })}
-              />
-            ) : null}
           </View>
         ) : null}
 
@@ -230,17 +255,6 @@ export default function Symptoms() {
               />
             </Card>
             <Disclaimer text={t('symptoms.disclaimer')} />
-            <Button
-              label={t('symptoms.doctorButton')}
-              icon="file-document-outline"
-              onPress={() =>
-                router.push({
-                  pathname: '/doctor-summary',
-                  params: summary.id ? { summaryId: summary.id } : {},
-                })
-              }
-            />
-            <Button label={t('symptoms.newEntry')} variant="ghost" onPress={restart} />
           </View>
         ) : null}
       </Screen>

@@ -119,45 +119,57 @@ export default function AddDependent() {
     return (
       <>
         <Header title={t('addDependent.consentTitle')} onBack={() => router.back()} />
-        <Screen edges={['bottom']}>
+        <Screen
+          edges={['bottom']}
+          footer={
+            <>
+              {!codeSent ? (
+                <Button
+                  label={t('addDependent.consentSend')}
+                  size="lg"
+                  loading={busy}
+                  onPress={sendCode}
+                />
+              ) : (
+                <Button
+                  label={t('addDependent.consentVerify')}
+                  size="lg"
+                  loading={busy}
+                  disabled={!isOtpComplete(otp)}
+                  onPress={verify}
+                />
+              )}
+              <Button
+                label={t('addDependent.consentSkip')}
+                variant="ghost"
+                onPress={() => router.back()}
+              />
+            </>
+          }
+        >
           <Card tone="mint">
             <Text variant="bodyLarge" color="onSurface">
               {t('addDependent.consentBody')}
             </Text>
           </Card>
           {!codeSent ? (
-            <>
-              <Button label={t('addDependent.consentSend')} loading={busy} onPress={sendCode} />
-              {error ? (
-                <Text variant="bodyMedium" style={{ color: colors.emergency }}>
-                  {error}
-                </Text>
-              ) : null}
-            </>
+            error ? (
+              <Text variant="bodyMedium" style={{ color: colors.emergency }}>
+                {error}
+              </Text>
+            ) : null
           ) : (
-            <>
-              <TextField
-                label={t('auth.otp.label')}
-                value={otp}
-                onChangeText={(v) => setOtp(cleanOtp(v))}
-                keyboardType="number-pad"
-                maxLength={OTP_LENGTH}
-                error={error}
-                style={{ fontSize: 28, textAlign: 'center', letterSpacing: 8 }}
-              />
-              <Button
-                label={t('addDependent.consentVerify')}
-                loading={busy}
-                disabled={!isOtpComplete(otp)}
-                onPress={verify}
-              />
-            </>
+            <TextField
+              label={t('auth.otp.label')}
+              value={otp}
+              onChangeText={(v) => setOtp(cleanOtp(v))}
+              keyboardType="number-pad"
+              maxLength={OTP_LENGTH}
+              error={error}
+              autoFocus
+              style={{ fontSize: 28, textAlign: 'center', letterSpacing: 8 }}
+            />
           )}
-          <Button
-            label={t('addDependent.consentSkip')}
-            variant="ghost"
-            onPress={() => router.back()}
-          />
         </Screen>
       </>
     );
@@ -166,7 +178,29 @@ export default function AddDependent() {
   return (
     <>
       <Header title={t('addDependent.title')} />
-      <Screen edges={['bottom']}>
+      <Screen
+        edges={['bottom']}
+        footer={
+          <>
+            {error ? (
+              <Text
+                variant="bodyMedium"
+                style={{ color: colors.emergency, textAlign: 'center' }}
+                accessibilityLiveRegion="assertive"
+              >
+                {error}
+              </Text>
+            ) : null}
+            <Button
+              label={t('addDependent.save')}
+              size="lg"
+              icon="account-check-outline"
+              loading={busy}
+              onPress={save}
+            />
+          </>
+        }
+      >
         <TextField label={t('addDependent.name')} value={name} onChangeText={setName} />
         <TextField
           label={t('addDependent.age')}
@@ -217,12 +251,6 @@ export default function AddDependent() {
             onChange={(v) => setMeals({ ...meals, night: v })}
           />
         </Card>
-        {error ? (
-          <Text variant="bodyMedium" style={{ color: colors.emergency }}>
-            {error}
-          </Text>
-        ) : null}
-        <Button label={t('addDependent.save')} loading={busy} onPress={save} />
       </Screen>
     </>
   );

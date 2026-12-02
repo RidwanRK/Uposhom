@@ -116,7 +116,22 @@ export default function Voice() {
   return (
     <>
       <Header title={t('voice.title')} />
-      <Screen edges={['bottom']}>
+      <Screen
+        edges={['bottom']}
+        footer={
+          showInput ? (
+            <Button
+              label={t('voice.ask')}
+              size="lg"
+              icon="send"
+              disabled={!text.trim()}
+              onPress={() => void ask(text)}
+            />
+          ) : phase === 'answer' ? (
+            <Button label={t('voice.askAgain')} size="lg" icon="microphone" onPress={reset} />
+          ) : undefined
+        }
+      >
         <Card tone="lilac" style={{ alignItems: 'center', gap: 6 }}>
           <Text variant="headlineSmall" style={{ textAlign: 'center' }}>
             {t('voice.prompt')}
@@ -161,7 +176,6 @@ export default function Voice() {
               onChangeText={setText}
               placeholder={t('symptoms.textPlaceholder')}
             />
-            <Button label={t('voice.ask')} disabled={!text.trim()} onPress={() => void ask(text)} />
           </View>
         ) : null}
 
@@ -182,7 +196,6 @@ export default function Voice() {
               variant="secondary"
               onPress={() => speak(answer)}
             />
-            <Button label={t('voice.askAgain')} variant="ghost" onPress={reset} />
           </View>
         ) : null}
       </Screen>

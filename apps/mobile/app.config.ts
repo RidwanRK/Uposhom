@@ -58,10 +58,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'expo-font',
       {
         fonts: [
-          './assets/fonts/NotoSansBengali-Regular.ttf',
-          './assets/fonts/NotoSansBengali-Medium.ttf',
-          './assets/fonts/NotoSansBengali-SemiBold.ttf',
-          './assets/fonts/NotoSansBengali-Bold.ttf',
+          './assets/fonts/HindSiliguri-Regular.ttf',
+          './assets/fonts/HindSiliguri-Medium.ttf',
+          './assets/fonts/HindSiliguri-SemiBold.ttf',
+          './assets/fonts/HindSiliguri-Bold.ttf',
         ],
       },
     ],

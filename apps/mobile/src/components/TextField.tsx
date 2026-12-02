@@ -1,11 +1,17 @@
-import { useState } from 'react';
-import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
-import { colors } from '../theme/colors';
-import { fonts } from '../theme/typography';
-import { MIN_TOUCH, radius } from '../theme/spacing';
+import { useState, type ReactNode } from 'react';
+import type { TextInputProps } from 'react-native';
 import { useSettings, TEXT_SCALE_LARGE } from '../store/settings';
+import { colors } from '../theme/colors';
+import { MIN_TOUCH } from '../theme/spacing';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
+import {
+  FormControl,
+  FormControlError,
+  FormControlHelper,
+  FormControlLabel,
+} from './ui/form-control';
+import { Input, InputField, InputSlot } from './ui/input';
 
 interface Props extends TextInputProps {
   label?: string;
@@ -13,98 +19,89 @@ interface Props extends TextInputProps {
   hint?: string;
   /** Leading icon, e.g. 'magnify' for a search box (which is then pill-shaped). */
   icon?: IconName;
+  /** Something at the end of the box, e.g. a clear button. */
+  trailing?: ReactNode;
 }
 
-/** Rounded input with a green ring while typing and a red one on error. 56dp tall. */
+type FocusEvent = Parameters<NonNullable<TextInputProps['onFocus']>>[0];
+
+/**
+ * Labelled input built on gluestack-ui FormControl + Input (src/components/ui). 56dp tall, a green
+ * ring while typing and a red one with a message on error. Labels, hints and errors use the app's
+ * Text so Bangla never clips, and the text grows with the larger-text setting.
+ */
 export function TextField({
   label,
   error,
   hint,
   icon,
+  trailing,
   style,
   multiline,
   onFocus,
   onBlur,
+  editable,
   ...rest
 }: Props) {
   const large = useSettings((s) => s.largeText);
   const [focused, setFocused] = useState(false);
   const size = 16 * (large ? TEXT_SCALE_LARGE : 1);
-  const borderColor = error ? colors.emergency : focused ? colors.primary : colors.outline;
   return (
-    <View style={{ gap: 6 }}>
-      {label ? <Text variant="titleMedium">{label}</Text> : null}
-      <View
-        style={[
-          styles.box,
-          {
-            borderColor,
-            borderWidth: focused || error ? 2 : 1.5,
-            minHeight: multiline ? 112 : MIN_TOUCH,
-            alignItems: multiline ? 'flex-start' : 'center',
-            borderRadius: icon ? radius.pill : radius.md,
-            paddingLeft: icon ? 16 : 0,
-          },
-        ]}
-      >
+    <FormControl isInvalid={!!error} isDisabled={editable === false} style={{ gap: 6 }}>
+      {label ? (
+        <FormControlLabel style={{ marginBottom: 0 }}>
+          <Text variant="titleMedium">{label}</Text>
+        </FormControlLabel>
+      ) : null}
+      <Input shape={icon ? 'pill' : 'rounded'} multiline={!!multiline}>
         {icon ? (
-          <View style={multiline ? { paddingTop: 14 } : null}>
+          <InputSlot style={multiline ? { paddingTop: 14, alignSelf: 'flex-start' } : null}>
             <Icon name={icon} size={24} color={focused ? 'primary' : 'onSurfaceVariant'} />
-          </View>
+          </InputSlot>
         ) : null}
-        <TextInput
+        <InputField
           accessibilityLabel={label}
           placeholderTextColor={colors.onSurfaceVariant}
           multiline={multiline}
           textAlignVertical={multiline ? 'top' : 'center'}
-          onFocus={(e) => {
+          onFocus={(e: FocusEvent) => {
             setFocused(true);
             onFocus?.(e);
           }}
-          onBlur={(e) => {
+          onBlur={(e: FocusEvent) => {
             setFocused(false);
             onBlur?.(e);
           }}
           {...rest}
           style={[
-            styles.input,
             {
               fontSize: size,
               lineHeight: size * 1.4,
+              includeFontPadding: false,
               minHeight: multiline ? 108 : MIN_TOUCH - 4,
+              color: colors.onSurface,
             },
             style,
           ]}
         />
-      </View>
+        {trailing ? <InputSlot style={{ paddingRight: 4 }}>{trailing}</InputSlot> : null}
+      </Input>
       {error ? (
-        <Text
-          variant="bodyMedium"
-          style={{ color: colors.emergency }}
-          accessibilityLiveRegion="polite"
-        >
-          {error}
-        </Text>
+        <FormControlError style={{ marginTop: 0, alignItems: 'flex-start', gap: 6 }}>
+          <Icon name="alert-circle" size={20} color="emergency" />
+          <Text
+            variant="bodyMedium"
+            style={{ color: colors.emergency, flex: 1 }}
+            accessibilityLiveRegion="polite"
+          >
+            {error}
+          </Text>
+        </FormControlError>
       ) : hint ? (
-        <Text variant="caption">{hint}</Text>
+        <FormControlHelper style={{ marginTop: 0 }}>
+          <Text variant="caption">{hint}</Text>
+        </FormControlHelper>
       ) : null}
-    </View>
+    </FormControl>
   );
 }
-
-const styles = StyleSheet.create({
-  box: {
-    flexDirection: 'row',
-    gap: 4,
-    backgroundColor: colors.surface,
-    overflow: 'hidden',
-  },
-  input: {
-    flex: 1,
-    fontFamily: fonts.regular,
-    includeFontPadding: false,
-    color: colors.onSurface,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-});

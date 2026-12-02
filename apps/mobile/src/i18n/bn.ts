@@ -169,7 +169,7 @@ export const bn = {
   home: {
     title: 'আজকের রুটিন',
     adherence: 'সম্পন্ন',
-    swipeHint: 'ডানে টানুন: খাওয়া হয়েছে',
+    swipeHint: 'অথবা কার্ডটি ডানে টানুন',
     quickSymptoms: 'লক্ষণ জানান',
     quickAsk: 'ওষুধের কথা জিজ্ঞাসা করুন',
     empty: 'আজকের জন্য কোনো ওষুধ নেই।',
@@ -209,6 +209,7 @@ export const bn = {
     critical: 'জরুরি ওষুধ',
     criticalBadge: 'জরুরি ওষুধ (Critical)',
     swipeToTake: 'খাওয়া হয়েছে',
+    markTaken: 'খেয়েছি',
     skipTitle: 'কেন বাদ দিচ্ছেন?',
     skipReasons: {
       nausea: 'বমি বমি ভাব',

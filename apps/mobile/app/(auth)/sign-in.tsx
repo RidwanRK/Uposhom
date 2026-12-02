@@ -12,6 +12,7 @@ import { PasswordField } from '../../src/components/PasswordField';
 import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
+import { Divider } from '../../src/components/ui/divider';
 import { useT } from '../../src/i18n';
 import { useSession } from '../../src/store/session';
 import { useSettings } from '../../src/store/settings';
@@ -81,6 +82,15 @@ export default function SignIn() {
 
   return (
     <HeroLayout
+      footer={
+        <Button
+          label={t('auth.signIn.submit')}
+          size="lg"
+          loading={busy}
+          disabled={password.length === 0 || (!useSaved && typed.trim().length < 3)}
+          onPress={submit}
+        />
+      }
       hero={
         <>
           <View style={{ alignSelf: 'stretch' }}>
@@ -152,6 +162,16 @@ export default function SignIn() {
         onSubmitEditing={() => void submit()}
       />
 
+      {/* Forgot sits right under the password, where someone who is stuck is already looking. */}
+      <Button
+        label={t('auth.signIn.forgot')}
+        variant="ghost"
+        icon="lock-reset"
+        fullWidth={false}
+        style={{ marginTop: -10, paddingHorizontal: 8 }}
+        onPress={() => router.push({ pathname: '/(auth)/forgot', params: email ? { email } : {} })}
+      />
+
       {!knownDevice ? (
         <View style={styles.note}>
           <Icon name="email-fast-outline" size={20} color="onSurfaceVariant" />
@@ -161,33 +181,28 @@ export default function SignIn() {
         </View>
       ) : null}
 
-      <Button
-        label={t('auth.signIn.submit')}
-        loading={busy}
-        disabled={password.length === 0 || (!useSaved && typed.trim().length < 3)}
-        onPress={submit}
-      />
-      <Button
-        label={t('auth.signIn.forgot')}
-        variant="ghost"
-        onPress={() => router.push({ pathname: '/(auth)/forgot', params: email ? { email } : {} })}
-      />
-      {useSaved ? (
+      {/* Other ways in, kept apart from signing in so they are not pressed by mistake. */}
+      <View style={styles.others}>
+        <Divider style={{ marginBottom: 6 }} />
+        {useSaved ? (
+          <Button
+            label={t('auth.signIn.another')}
+            variant="secondary"
+            icon="account-switch-outline"
+            onPress={() => {
+              setUseSaved(false);
+              setPassword('');
+              setError(null);
+            }}
+          />
+        ) : null}
         <Button
-          label={t('auth.signIn.another')}
-          variant="secondary"
-          onPress={() => {
-            setUseSaved(false);
-            setPassword('');
-            setError(null);
-          }}
+          label={t('auth.signIn.create')}
+          variant="tonal"
+          icon="account-plus-outline"
+          onPress={() => router.push('/(auth)/account-type')}
         />
-      ) : null}
-      <Button
-        label={t('auth.signIn.create')}
-        variant="tonal"
-        onPress={() => router.push('/(auth)/account-type')}
-      />
+      </View>
     </HeroLayout>
   );
 }
@@ -195,4 +210,5 @@ export default function SignIn() {
 const styles = StyleSheet.create({
   saved: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   note: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  others: { gap: 10, marginTop: 4 },
 });

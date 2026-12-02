@@ -176,7 +176,7 @@ export const en: Dictionary<typeof bn> = {
   home: {
     title: "Today's routine",
     adherence: 'Done',
-    swipeHint: 'Swipe right: taken',
+    swipeHint: 'Or swipe the card to the right',
     quickSymptoms: 'Report symptoms',
     quickAsk: 'Ask about medicines',
     empty: 'No medicines for today.',
@@ -216,6 +216,7 @@ export const en: Dictionary<typeof bn> = {
     critical: 'Critical medicine',
     criticalBadge: 'Critical medicine',
     swipeToTake: 'Taken',
+    markTaken: 'I took it',
     skipTitle: 'Why are you skipping?',
     skipReasons: {
       nausea: 'Feeling sick',

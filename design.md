@@ -56,12 +56,12 @@ flowchart LR
 Bengali script features distinct horizontal upper joining lines (*matra*) and vertical vowel diacritics (*kar* and *fola*) that extend above and below the baseline. Standard Android fonts often clip these accents. 
 
 ### 3.1 Font Family Integration
-- **Primary Font**: `Noto Sans Bengali` (Google Fonts), bundled locally in `apps/mobile/assets/fonts/NotoSansBengali-*.ttf` and loaded with `expo-font`.
-- **Secondary Monospace/Numbers**: `Roboto` or `Noto Sans` for Latin medical codes (e.g. `1+0+1 BDPC`, `500mg`).
+- **Primary Font**: `Hind Siliguri` (Indian Type Foundry, SIL Open Font License, from Google Fonts), the Bangla UI face most readers in Bangladesh already know. Regular, Medium, SemiBold and Bold are bundled in `apps/mobile/assets/fonts/HindSiliguri-*.ttf` (licence in `HindSiliguri-OFL.txt`) and embedded with the `expo-font` config plugin. Headings use SemiBold for a calm look; only large numbers use Bold. A `fontWeight` passed to `<Text>` switches to the matching file instead of a synthesised bold.
+- **Latin and digits**: Hind Siliguri includes Latin letters and digits, so codes like `1+0+1 BDPC` and `500mg` use the same family. The doctor-summary PDF keeps the system `Noto Sans Bengali`, which every Android print view has.
 
 ### 3.2 Bangla Type Scaling & Line-Height Multipliers
 > [!IMPORTANT]
-> All Bangla text styles specify a line-height of **1.35x to 1.45x the font size** and set `includeFontPadding: false`, to eliminate glyph clipping of top and bottom matras (e.g., `ী`, `ূ`, `ৈ`, `ৌ`, `্র`) on Android. Every screen uses the shared `<Text>` component below and never the raw React Native `Text`.
+> All Bangla text styles specify a line-height of **1.4x to 1.5x the font size** and set `includeFontPadding: false`, to eliminate glyph clipping of top and bottom matras (e.g., `ী`, `ূ`, `ৈ`, `ৌ`, `্র`) on Android. Every screen uses the shared `<Text>` component below and never the raw React Native `Text`.
 
 ```ts
 // apps/mobile/src/theme/typography.ts
@@ -69,21 +69,21 @@ import { TextStyle } from 'react-native';
 import { colors } from './colors';
 
 export const fonts = {
-  regular: 'NotoSansBengali-Regular',
-  medium: 'NotoSansBengali-Medium',
-  semibold: 'NotoSansBengali-SemiBold',
-  bold: 'NotoSansBengali-Bold',
+  regular: 'HindSiliguri-Regular',
+  medium: 'HindSiliguri-Medium',
+  semibold: 'HindSiliguri-SemiBold',
+  bold: 'HindSiliguri-Bold',
 } as const;
 
 const base: TextStyle = { includeFontPadding: false, color: colors.onSurface };
 
 export const typography = {
-  headlineLarge:  { ...base, fontFamily: fonts.bold,     fontSize: 28, lineHeight: 38 },
-  headlineMedium: { ...base, fontFamily: fonts.semibold, fontSize: 22, lineHeight: 30 },
-  titleLarge:     { ...base, fontFamily: fonts.semibold, fontSize: 18, lineHeight: 26, color: colors.primary },
+  headlineLarge:  { ...base, fontFamily: fonts.semibold, fontSize: 28, lineHeight: 40 },
+  headlineMedium: { ...base, fontFamily: fonts.semibold, fontSize: 22, lineHeight: 31 },
+  titleLarge:     { ...base, fontFamily: fonts.semibold, fontSize: 19, lineHeight: 27 },
   bodyLarge:      { ...base, fontFamily: fonts.regular,  fontSize: 16, lineHeight: 24 },
-  bodyMedium:     { ...base, fontFamily: fonts.regular,  fontSize: 14, lineHeight: 20, color: colors.onSurfaceVariant },
-  labelLarge:     { ...base, fontFamily: fonts.bold,     fontSize: 15, lineHeight: 20, color: colors.onPrimary },
+  bodyMedium:     { ...base, fontFamily: fonts.regular,  fontSize: 14, lineHeight: 21, color: colors.onSurfaceVariant },
+  labelLarge:     { ...base, fontFamily: fonts.semibold, fontSize: 15, lineHeight: 21, color: colors.onPrimary },
 } satisfies Record<string, TextStyle>;
 ```
 

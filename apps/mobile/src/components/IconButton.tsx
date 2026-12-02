@@ -1,9 +1,10 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH, elevation } from '../theme/spacing';
 import { toBn } from '../utils/bangla';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
+import { Pressable } from './ui/pressable';
 
 interface Props {
   icon: IconName;

@@ -168,36 +168,6 @@ export default function Home() {
         />
       ) : null}
 
-      <View style={{ gap: 12 }}>
-        <SectionTitle>{t('home.quickTitle')}</SectionTitle>
-        <View style={styles.tiles}>
-          <ActionTile
-            icon="line-scan"
-            tint="sky"
-            label={t('home.tiles.scan')}
-            onPress={() => router.push('/scan')}
-          />
-          <ActionTile
-            icon="stethoscope"
-            tint="rose"
-            label={t('home.tiles.symptoms')}
-            onPress={() => router.push('/symptoms')}
-          />
-          <ActionTile
-            icon="chat-question-outline"
-            tint="lilac"
-            label={t('home.tiles.ask')}
-            onPress={() => router.push('/voice')}
-          />
-          <ActionTile
-            icon="pill-multiple"
-            tint="peach"
-            label={t('home.tiles.find')}
-            onPress={() => router.push('/(tabs)/explore')}
-          />
-        </View>
-      </View>
-
       {!canAct ? <Banner icon="eye-outline" text={t('home.viewerNote')} tone="mint" /> : null}
 
       {loadingProfile || (isLoading && !data) ? (
@@ -236,6 +206,37 @@ export default function Home() {
           </View>
         ))
       )}
+
+      {/* Quick actions after the doses: taking today's medicine is the first job here. */}
+      <View style={{ gap: 12 }}>
+        <SectionTitle>{t('home.quickTitle')}</SectionTitle>
+        <View style={styles.tiles}>
+          <ActionTile
+            icon="line-scan"
+            tint="sky"
+            label={t('home.tiles.scan')}
+            onPress={() => router.push('/scan')}
+          />
+          <ActionTile
+            icon="stethoscope"
+            tint="rose"
+            label={t('home.tiles.symptoms')}
+            onPress={() => router.push('/symptoms')}
+          />
+          <ActionTile
+            icon="chat-question-outline"
+            tint="lilac"
+            label={t('home.tiles.ask')}
+            onPress={() => router.push('/voice')}
+          />
+          <ActionTile
+            icon="pill-multiple"
+            tint="peach"
+            label={t('home.tiles.find')}
+            onPress={() => router.push('/(tabs)/explore')}
+          />
+        </View>
+      </View>
 
       <FactsCarousel />
 

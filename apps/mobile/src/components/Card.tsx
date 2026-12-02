@@ -25,7 +25,7 @@ const TONES: Record<Tone, string> = {
 };
 
 /**
- * 20dp rounded card. White cards float on a soft shadow with a hairline edge; tinted cards sit flat
+ * 24dp rounded card with roomy padding. White cards float on a soft shadow with a hairline edge; tinted cards sit flat
  * on the page like pastel tiles.
  */
 export function Card({ tone = 'surface', borderColor, style, ...rest }: Props) {
@@ -37,7 +37,7 @@ export function Card({ tone = 'surface', borderColor, style, ...rest }: Props) {
         {
           backgroundColor: TONES[tone],
           borderRadius: radius.lg,
-          padding: 16,
+          padding: 18,
           borderWidth: borderColor ? 2 : white ? 1 : 0,
           borderColor: borderColor ?? colors.outlineSoft,
         },

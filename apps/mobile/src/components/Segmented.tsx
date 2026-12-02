@@ -1,7 +1,8 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH, elevation, radius } from '../theme/spacing';
 import { Text } from './Text';
+import { Pressable } from './ui/pressable';
 
 interface Props<T extends string> {
   options: { value: T; label: string }[];

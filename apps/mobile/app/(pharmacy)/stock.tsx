@@ -208,9 +208,7 @@ export default function Stock() {
         {searching && catalogue.isError ? (
           <ErrorState error={catalogue.error} onRetry={() => void catalogue.refetch()} />
         ) : null}
-        {additions.length > 0 ? (
-          <SectionTitle>{t('pharmacy.fromCatalogue')}</SectionTitle>
-        ) : null}
+        {additions.length > 0 ? <SectionTitle>{t('pharmacy.fromCatalogue')}</SectionTitle> : null}
         {additions.map((d) => {
           const names = medicineNames(d.nameEn, d.nameBn);
           return (
@@ -232,7 +230,12 @@ export default function Stock() {
                 accessibilityLabel={`${names.primary} ${t('pharmacy.addInStock')}`}
                 onPress={() =>
                   toggle.mutate({
-                    drug: { drugId: d.id, nameEn: d.nameEn, nameBn: d.nameBn, strength: d.strength },
+                    drug: {
+                      drugId: d.id,
+                      nameEn: d.nameEn,
+                      nameBn: d.nameBn,
+                      strength: d.strength,
+                    },
                     status: 'IN_STOCK',
                   })
                 }
