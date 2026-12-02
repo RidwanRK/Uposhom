@@ -2,15 +2,15 @@ import { Tabs } from 'expo-router';
 import { TabBar } from '../../src/components/TabBar';
 import { TopBar } from '../../src/components/TopBar';
 import { useT } from '../../src/i18n';
-import { useSettings } from '../../src/store/settings';
+import { useSession } from '../../src/store/session';
 
 /**
- * The 4-tab family navigation (design.md section 5): Home, Family, Vault, Explore. A phone locked
- * to one family member keeps Home, Vault (read-only) and Explore.
+ * The 4-tab family navigation (design.md section 5): Home, Family, Vault, Explore. A family
+ * member's own phone keeps Home, Vault (read-only) and Explore.
  */
 export default function TabsLayout() {
   const t = useT();
-  const locked = useSettings((s) => !!s.lockedProfileId);
+  const locked = useSession((s) => s.user?.role === 'FAMILY_MEMBER');
   return (
     <Tabs
       tabBar={(props) => <TabBar {...props} />}

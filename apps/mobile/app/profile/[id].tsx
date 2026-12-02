@@ -10,6 +10,7 @@ import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
 import { Badge, Chip } from '../../src/components/Chip';
 import { Header } from '../../src/components/Header';
+import { MemberPhones } from '../../src/components/MemberPhones';
 import {
   Avatar,
   Banner,
@@ -51,10 +52,7 @@ export default function ProfileDetails() {
   const profile = data?.profiles.find((p) => p.id === id);
   const isAdmin = profile?.myRole === 'ADMIN';
   const phoneLinking = usePhoneLinking();
-  const lockToProfile = useSettings((s) => s.lockToProfile);
-  const [lockOpen, setLockOpen] = useState(false);
-  // Other members the locked phone may also show. None by default: each member sees only themselves.
-  const [alsoSees, setAlsoSees] = useState<string[]>([]);
+  // The other members, for choosing who else a member's connected phone may see.
   const others = (data?.profiles ?? []).filter((p) => p.id !== id);
 
   const [name, setName] = useState('');
@@ -320,17 +318,9 @@ export default function ProfileDetails() {
 
         <AppointmentsSection profileId={profile.id} canEdit={profile.myRole !== 'VIEWER'} />
 
-        {isAdmin ? (
-          <Card style={{ gap: 10 }}>
-            <SectionTitle>{t('deviceLock.section')}</SectionTitle>
-            <Text variant="caption">{t('deviceLock.sectionHint', { name: profile.name })}</Text>
-            <Button
-              label={t('deviceLock.lockAction', { name: profile.name })}
-              icon="cellphone-lock"
-              variant="secondary"
-              onPress={() => setLockOpen(true)}
-            />
-          </Card>
+        {/* The admin's own profile is their account: only other members get a connected phone. */}
+        {isAdmin && profile.relationship !== 'SELF' ? (
+          <MemberPhones profile={profile} others={others} />
         ) : null}
 
         {isAdmin && profile.relationship !== 'SELF' ? (
@@ -369,47 +359,6 @@ export default function ProfileDetails() {
           </Card>
         ) : null}
       </Screen>
-
-      <BottomSheet
-        visible={lockOpen}
-        onClose={() => setLockOpen(false)}
-        title={t('deviceLock.lockTitle', { name: profile.name })}
-      >
-        <Text variant="bodyLarge">{t('deviceLock.lockBody')}</Text>
-        {others.length > 0 ? (
-          <View style={{ gap: 8 }}>
-            <Text variant="titleMedium">
-              {t('deviceLock.alsoSeesTitle', { name: profile.name })}
-            </Text>
-            <Text variant="caption">{t('deviceLock.alsoSeesHint')}</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {others.map((o) => {
-                const on = alsoSees.includes(o.id);
-                return (
-                  <Chip
-                    key={o.id}
-                    label={o.name}
-                    selected={on}
-                    onPress={() =>
-                      setAlsoSees(on ? alsoSees.filter((x) => x !== o.id) : [...alsoSees, o.id])
-                    }
-                  />
-                );
-              })}
-            </View>
-          </View>
-        ) : null}
-        <Button
-          label={t('deviceLock.lockConfirm')}
-          icon="cellphone-lock"
-          onPress={() => {
-            lockToProfile(profile.id, alsoSees);
-            setLockOpen(false);
-            setAlsoSees([]);
-            router.replace('/(tabs)');
-          }}
-        />
-      </BottomSheet>
 
       <BottomSheet
         visible={deleteOpen}

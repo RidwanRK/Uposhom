@@ -11,7 +11,11 @@ import {
   linkVerifyBody,
   confirmBody,
   confirmResponse,
+  createMemberCodeBody,
+  createMemberCodeResponse,
   createProfileBody,
+  memberDevicesResponse,
+  updateMemberDeviceBody,
   doseActionBody,
   doseActionResponse,
   profile,
@@ -19,6 +23,7 @@ import {
   updateProfileBody,
 } from '@uposhom/shared';
 import { DomainError, useDomainErrors } from '../domain/errors.js';
+import type { MemberService } from '../domain/members.js';
 import type { DomainService } from '../domain/service.js';
 
 const parse = <T>(schema: z.ZodType<T>, value: unknown): T => {
@@ -56,7 +61,7 @@ const userOf = (req: FastifyRequest): string => {
  * user and is scoped by their links to profiles. Responses are checked against the shared zod
  * contracts on the way out, so the app and the server cannot drift apart silently.
  */
-export function domainRoutes(domain: DomainService) {
+export function domainRoutes(domain: DomainService, members: MemberService) {
   return async function register(app: FastifyInstance): Promise<void> {
     useDomainErrors(app);
     app.addHook('preHandler', app.authenticate);
@@ -77,6 +82,24 @@ export function domainRoutes(domain: DomainService) {
     // An admin removes a family member. No extra code: deleteProfile checks the caller is an admin.
     app.delete<{ Params: { id: string } }>('/profiles/:id', async (req) =>
       okResponse.parse(await domain.deleteProfile(userOf(req), req.params.id)),
+    );
+
+    // A member's own phone (domain/members.ts): the admin makes a one-time code, sees the
+    // connected phones, changes who else each may see, and disconnects them.
+    app.post<{ Params: { id: string } }>('/profiles/:id/member-devices', async (req, reply) => {
+      const body = parse(createMemberCodeBody, req.body ?? {});
+      const res = await members.createCode(userOf(req), req.params.id, body.alsoSees);
+      return reply.code(201).send(createMemberCodeResponse.parse(res));
+    });
+    app.get<{ Params: { id: string } }>('/profiles/:id/member-devices', async (req) =>
+      memberDevicesResponse.parse(await members.list(userOf(req), req.params.id)),
+    );
+    app.put<{ Params: { id: string } }>('/member-devices/:id', async (req) => {
+      const body = parse(updateMemberDeviceBody, req.body);
+      return okResponse.parse(await members.update(userOf(req), req.params.id, body.alsoSees));
+    });
+    app.delete<{ Params: { id: string } }>('/member-devices/:id', async (req) =>
+      okResponse.parse(await members.remove(userOf(req), req.params.id)),
     );
 
     // Family Link: an OTP to a dependent's own phone binds that number to their profile.

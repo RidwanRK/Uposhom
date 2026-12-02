@@ -19,7 +19,7 @@ import {
 } from '../../src/components/Misc';
 import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
-import { qk, useActiveProfile, useDeviceLock, useTodayDoses } from '../../src/hooks/queries';
+import { qk, useActiveProfile, useMemberPhone, useTodayDoses } from '../../src/hooks/queries';
 import { usePaymentGate } from '../../src/hooks/usePaymentGate';
 import { useLang, useT } from '../../src/i18n';
 import { medicineNames } from '../../src/utils/drug';
@@ -34,8 +34,8 @@ export default function Vault() {
   const t = useT();
   const [seg, setSeg] = useState<Seg>('rx');
   const { profile } = useActiveProfile();
-  // A phone kept for one member reads the vault but adds nothing (scans and uploads may cost).
-  const { locked } = useDeviceLock();
+  // A member's own phone reads the vault but adds nothing (scans, uploads and checks may cost).
+  const { member: locked } = useMemberPhone();
 
   return (
     <ScrollView
@@ -49,22 +49,22 @@ export default function Vault() {
         </Text>
         <Text variant="bodyMedium">{t('vault.subtitle')}</Text>
       </View>
-      <View style={styles.quick}>
-        {locked ? null : (
+      {locked ? null : (
+        <View style={styles.quick}>
           <ActionCard
             icon="line-scan"
             tint="sky"
             label={t('vault.addScan')}
             onPress={() => router.push('/scan')}
           />
-        )}
-        <ActionCard
-          icon="stethoscope"
-          tint="rose"
-          label={t('vault.symptoms')}
-          onPress={() => router.push('/symptoms')}
-        />
-      </View>
+          <ActionCard
+            icon="stethoscope"
+            tint="rose"
+            label={t('vault.symptoms')}
+            onPress={() => router.push('/symptoms')}
+          />
+        </View>
+      )}
       <Segmented<Seg>
         value={seg}
         onChange={setSeg}

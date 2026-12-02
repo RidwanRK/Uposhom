@@ -9,6 +9,7 @@ import {
   caasVerifyResponse,
   circleResponse,
   confirmResponse,
+  createMemberCodeResponse,
   doctorSummaryResponse,
   doseActionResponse,
   drugSearchResponse,
@@ -17,6 +18,7 @@ import {
   insightsResponse,
   journalResponse,
   loginResponse,
+  memberDevicesResponse,
   myPharmacyResponse,
   okResponse,
   otpRequestResponse,
@@ -114,12 +116,22 @@ export const api = {
         anon: true,
         schema: okResponse,
       }),
-    /** The signed-in user's password again, no SMS: unlocking a phone locked to one member. */
-    confirmPassword: (password: string) =>
+    /** A family member's own phone signs in with the admin's 6-digit code. No account needed. */
+    memberPair: (code: string) =>
       request({
         method: 'POST',
-        path: '/auth/password/confirm',
-        body: { password },
+        path: '/auth/member/pair',
+        body: { code },
+        schema: authSessionResponse,
+        anon: true,
+      }),
+    /** A member's phone disconnects itself: the admin can connect it again with a new code. */
+    memberLogout: (refreshToken?: string | null) =>
+      request({
+        method: 'POST',
+        path: '/auth/member/logout',
+        body: { refreshToken: refreshToken ?? '' },
+        anon: true,
         schema: okResponse,
       }),
     requestStepUp: () =>
@@ -146,6 +158,29 @@ export const api = {
       request({ method: 'PUT', path: `/profiles/${id}`, body: b, schema: profile }),
     deleteProfile: (id: string) =>
       request({ method: 'DELETE', path: `/profiles/${id}`, schema: okResponse }),
+    /** A member's own phone: the admin's one-time code, and the phones already connected. */
+    createMemberCode: (profileId: string, alsoSees: string[]) =>
+      request({
+        method: 'POST',
+        path: `/profiles/${profileId}/member-devices`,
+        body: { alsoSees },
+        schema: createMemberCodeResponse,
+      }),
+    memberDevices: (profileId: string) =>
+      request({
+        method: 'GET',
+        path: `/profiles/${profileId}/member-devices`,
+        schema: memberDevicesResponse,
+      }),
+    updateMemberDevice: (deviceId: string, alsoSees: string[]) =>
+      request({
+        method: 'PUT',
+        path: `/member-devices/${deviceId}`,
+        body: { alsoSees },
+        schema: okResponse,
+      }),
+    removeMemberDevice: (deviceId: string) =>
+      request({ method: 'DELETE', path: `/member-devices/${deviceId}`, schema: okResponse }),
     requestLink: (id: string, msisdn: string) =>
       request({
         method: 'POST',

@@ -19,8 +19,11 @@ import type { JobQueue } from '../queue/types.js';
 import { createPhoneCrypto } from '../security/phone-crypto.js';
 import type { Services } from '../services/index.js';
 import type { Stores } from '../stores/types.js';
+import type { TokenService } from '../auth/tokens.js';
 import { domainRoutes } from '../routes/domain.js';
 import { featureRoutes } from '../routes/features.js';
+import { memberAuthRoutes } from '../routes/member-auth.js';
+import { createMemberService, scopeForMembers, type MemberService } from './members.js';
 import { createFeatureService, type FeatureService } from './features.js';
 import { CARE_JOBS, createCareJobs, type CareJobs } from './care-jobs.js';
 import { LADDER_JOB, createLadderRunner, type LadderRunner } from './escalation.js';
@@ -50,6 +53,8 @@ declare module 'fastify' {
     features: FeatureService;
     /** Nightly retention for agent_traces and audit_log (tests call it directly). */
     purgeDomainData: () => Promise<{ agentTraces: number; auditLog: number }>;
+    /** A family member's own phone: codes, sign-in and its limits (domain/members.ts). */
+    members: MemberService;
   }
 }
 
@@ -121,11 +126,14 @@ export function createDomainHooks() {
       familyLink?: DomainServiceDeps['familyLink'];
       /** FAMILY_PHONE_LINKING=on. */
       phoneLinking?: boolean;
+      /** Signs the access tokens of members' connected phones. */
+      tokens: TokenService;
     },
   ): void {
     const { stores, services, queue } = ctx;
     const now = ctx.now ?? (() => new Date());
-    const store = ctx.options?.store ?? createMemoryDomainStore();
+    // Every service gets the member-scoped store: a member's phone sees only what it is allowed.
+    const store = scopeForMembers(ctx.options?.store ?? createMemoryDomainStore());
     const log = {
       info: (obj: object, msg: string) => app.log.info(obj, msg),
       warn: (obj: object, msg: string) => app.log.warn(obj, msg),
@@ -252,7 +260,15 @@ export function createDomainHooks() {
     app.decorate('ladder', ladder);
     app.decorate('careJobs', care);
     app.decorate('purgeDomainData', purgeDomainData);
-    void app.register(domainRoutes(domain), { prefix: '/api/v1' });
+    const members = createMemberService({
+      store,
+      tokens: ctx.tokens,
+      rateLimit: stores.rateLimit,
+      now,
+    });
+    app.decorate('members', members);
+    void app.register(domainRoutes(domain, members), { prefix: '/api/v1' });
+    void app.register(memberAuthRoutes(members), { prefix: '/api/v1/auth/member' });
 
     // The app's remaining endpoints: scans, reports, journal, voice, insights, drugs, pharmacies,
     // settings. C's AI does the thinking; B's store keeps the results; A's entitlements gate them.

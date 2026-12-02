@@ -109,8 +109,10 @@ export const useSession = create<SessionState>((set, get) => ({
       ]);
       const savedAccount = saved ? (JSON.parse(saved) as SavedAccount) : null;
       const sessionUser = user ? (JSON.parse(user) as SessionUser) : null;
-      // A session from before email sign-in (no email on the user) is dropped: sign in again.
-      const current = sessionUser?.email ? sessionUser : null;
+      // A session from before email sign-in (no email on the user) is dropped: sign in again. A
+      // member's connected phone has no email by design and is kept.
+      const current =
+        sessionUser?.email || sessionUser?.role === 'FAMILY_MEMBER' ? sessionUser : null;
       set({
         accessToken: current ? access : null,
         refreshToken: current ? refresh : null,

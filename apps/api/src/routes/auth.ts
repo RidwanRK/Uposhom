@@ -5,7 +5,6 @@ import {
   loginResponse,
   loginVerifyBody,
   otpRequestResponse,
-  passwordConfirmBody,
   passwordResetRequestBody,
   passwordResetVerifyBody,
   refreshBody,
@@ -110,16 +109,6 @@ export function authRoutes(otp: OtpService) {
       const body = passwordResetVerifyBody.safeParse(req.body);
       if (!body.success) throw new AuthError('INVALID_INPUT', 400);
       return reply.send(sessionBody(await otp.verifyPasswordReset(body.data)));
-    });
-
-    // The signed-in user's own password again, with no code: unlocking a phone that was locked to
-    // one family member. Wrong passwords count towards the sign-in lock.
-    app.post('/password/confirm', { preHandler: app.authenticate }, async (req, reply) => {
-      if (!req.auth) throw new AuthError('UNAUTHENTICATED', 401);
-      const body = passwordConfirmBody.safeParse(req.body);
-      if (!body.success) throw new AuthError('INVALID_INPUT', 400);
-      await otp.confirmPassword({ userId: req.auth.userId, password: body.data.password });
-      return reply.send({ success: true });
     });
 
     // Step-up: re-prove the account before a sensitive action. The code goes to the signed-in

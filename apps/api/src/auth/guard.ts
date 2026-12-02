@@ -26,6 +26,28 @@ declare module 'fastify' {
 const deny = (reply: FastifyReply, status: number, code: string): FastifyReply =>
   reply.code(status).send({ success: false, error: { code } });
 
+/**
+ * Everything a family member's connected phone (role FAMILY_MEMBER) may call; anything else is
+ * refused here, before any handler runs. What it may see within these is limited again by the
+ * domain store (domain/members.ts): its own profile, plus the ones the admin allowed.
+ */
+const MEMBER_ROUTES: ReadonlySet<string> = new Set([
+  'GET /api/v1/circles',
+  'GET /api/v1/doses/today',
+  'POST /api/v1/doses/:id/action',
+  'GET /api/v1/profiles/:id/appointments',
+  'GET /api/v1/reports',
+  'GET /api/v1/reports/:id',
+  'GET /api/v1/insights/:id',
+  'GET /api/v1/drugs/search',
+  'GET /api/v1/drugs/generics',
+  'GET /api/v1/pharmacies',
+]);
+
+export function memberMayCall(method: string, routeUrl: string | undefined): boolean {
+  return MEMBER_ROUTES.has(`${method} ${routeUrl ?? ''}`);
+}
+
 /** Decorates the app with `authenticate` and `requireStepUp`. Call before registering routes. */
 export function registerAuthGuard(app: FastifyInstance, tokens: TokenService): void {
   app.decorateRequest('auth', null);
@@ -35,6 +57,9 @@ export function registerAuthGuard(app: FastifyInstance, tokens: TokenService): v
     const match = typeof header === 'string' ? /^Bearer (\S+)$/.exec(header) : null;
     const claims = match?.[1] ? await tokens.verifyAccess(match[1]) : null;
     if (!claims || !match?.[1]) return void deny(reply, 401, 'UNAUTHENTICATED');
+    if (claims.role === 'FAMILY_MEMBER' && !memberMayCall(req.method, req.routeOptions.url)) {
+      return void deny(reply, 403, 'FORBIDDEN');
+    }
     req.auth = { ...claims, token: match[1] };
   });
 

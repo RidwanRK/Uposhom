@@ -47,6 +47,7 @@ import {
 } from '@uposhom/shared';
 import { bnDate } from './care-jobs.js';
 import { DomainError } from './errors.js';
+import { isMemberPrincipal } from './members.js';
 import type { DomainService } from './service.js';
 import type { DomainStore, PharmacyRecord, PrescriptionItemRecord } from './types.js';
 
@@ -293,15 +294,18 @@ export function createFeatureService(deps: FeatureDeps) {
   async function getReport(userId: string, id: string): Promise<ReportDetail> {
     const found = await store.reports.findById(id);
     if (!found) throw new DomainError('NOT_FOUND', 404);
-    const { profile } = await domain.access(userId, found.report.profileId, false);
-    if (profile.userId !== userId) {
+    const { profile, role } = await domain.access(userId, found.report.profileId, false);
+    // A member's phone is not a user: it is logged by device. Its own reports are not logged.
+    const member = isMemberPrincipal(userId);
+    const ownReport = member ? role === 'CAREGIVER' : profile.userId === userId;
+    if (!ownReport) {
       await store.audit.record({
-        actorUserId: userId,
+        actorUserId: member ? null : userId,
         action: 'READ_REPORT',
         subjectType: 'report',
         subjectId: id,
         profileId: profile.id,
-        detail: null,
+        detail: member ? { memberDevice: userId } : null,
         at: deps.now(),
       });
     }

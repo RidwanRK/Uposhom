@@ -22,6 +22,11 @@ export type DomainErrorCode =
   /** The profile's own person cannot be removed or demoted by others. */
   | 'OWN_PROFILE'
   | 'LIMIT_REACHED'
+  /** A member-phone code that is wrong, used or expired, or a member refresh token that is dead. */
+  | 'INVALID_CODE'
+  | 'INVALID_REFRESH'
+  /** Too many tries: `retryAfterSeconds` is not sent, the app just says to wait. */
+  | 'RATE_LIMITED'
   /** The AI service (OpenRouter) failed or is not reachable: try again later. */
   | 'AI_UNAVAILABLE';
 

@@ -19,6 +19,7 @@ import type {
   EscalationRecord,
   InviteRecord,
   LinkRecord,
+  MemberDeviceRecord,
   PrescriptionItemRecord,
   PrescriptionRecord,
   ProfileRecord,
@@ -36,6 +37,7 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
   const logs: DoseLogRecord[] = [];
   const escalations = new Map<string, EscalationRecord>(); // by idempotency key
   const invites = new Map<string, InviteRecord>();
+  const memberDevices = new Map<string, MemberDeviceRecord>();
   const devices = new Map<string, DeviceRecord>(); // by Expo token
   const notices = new Map<string, NoticeRecord>(); // by ref
   const traces: TraceRecord[] = [];
@@ -59,6 +61,7 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
   const removeProfile = (profileId: string) => {
     for (const [id, l] of links) if (l.profileId === profileId) links.delete(id);
     for (const [id, i] of invites) if (i.profileId === profileId) invites.delete(id);
+    for (const [id, m] of memberDevices) if (m.profileId === profileId) memberDevices.delete(id);
     for (const [k, n] of notices) if (n.profileId === profileId) notices.delete(k);
     for (const [id, a] of appointments) if (a.profileId === profileId) appointments.delete(id);
     for (const [id, r] of reports) if (r.report.profileId === profileId) reports.delete(id);
@@ -184,6 +187,60 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
       },
       async remove(id) {
         return links.delete(id);
+      },
+    },
+    memberDevices: {
+      async create(device) {
+        memberDevices.set(device.id, copy(device));
+      },
+      async findById(id) {
+        const d = memberDevices.get(id);
+        return d ? copy(d) : null;
+      },
+      async findByPairHash(hash) {
+        const d = [...memberDevices.values()].find((x) => x.pairHash === hash);
+        return d ? copy(d) : null;
+      },
+      async findByRefreshHash(hash) {
+        const d = [...memberDevices.values()].find((x) => x.refreshHash === hash);
+        return d ? copy(d) : null;
+      },
+      async listForProfile(profileId) {
+        return [...memberDevices.values()]
+          .filter((d) => d.profileId === profileId)
+          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+          .map(copy);
+      },
+      async pair(id, pairHash, refreshHash, refreshExpiresAt, at) {
+        const d = memberDevices.get(id);
+        if (!d || d.pairHash !== pairHash) return false;
+        Object.assign(d, {
+          pairHash: null,
+          pairExpiresAt: null,
+          refreshHash,
+          refreshExpiresAt,
+          pairedAt: at,
+          lastSeenAt: at,
+        });
+        return true;
+      },
+      async rotate(id, oldHash, newHash, expiresAt, at) {
+        const d = memberDevices.get(id);
+        if (!d || d.refreshHash !== oldHash) return false;
+        Object.assign(d, { refreshHash: newHash, refreshExpiresAt: expiresAt, lastSeenAt: at });
+        return true;
+      },
+      async setAlsoSees(id, alsoSees) {
+        const d = memberDevices.get(id);
+        if (d) d.alsoSees = [...alsoSees];
+      },
+      async remove(id) {
+        memberDevices.delete(id);
+      },
+      async removePending(profileId) {
+        for (const [id, d] of memberDevices) {
+          if (d.profileId === profileId && d.pairedAt === null) memberDevices.delete(id);
+        }
       },
     },
     invites: {

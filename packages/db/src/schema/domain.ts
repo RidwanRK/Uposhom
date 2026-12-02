@@ -183,6 +183,39 @@ export const invites = pgTable(
   ],
 );
 
+/**
+ * A family member's own phone, connected by the admin with a one-time code. It signs in as this row
+ * (no email, password or number) and sees only `profile_id` plus the profiles in `also_sees`. Only
+ * hashes are stored: of the pairing code (until used) and of the rotating refresh token.
+ */
+export const memberDevices = pgTable(
+  'member_devices',
+  {
+    id: text('id').primaryKey(),
+    profileId: text('profile_id')
+      .notNull()
+      .references(() => profiles.id, { onDelete: 'cascade' }),
+    createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+    alsoSees: jsonb('also_sees').$type<string[]>().notNull().default([]),
+    pairHash: text('pair_hash'),
+    pairExpiresAt: timestamp('pair_expires_at', { withTimezone: true }),
+    refreshHash: text('refresh_hash'),
+    refreshExpiresAt: timestamp('refresh_expires_at', { withTimezone: true }),
+    pairedAt: timestamp('paired_at', { withTimezone: true }),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('member_devices_profile').on(t.profileId),
+    uniqueIndex('member_devices_pair')
+      .on(t.pairHash)
+      .where(sql`pair_hash IS NOT NULL`),
+    uniqueIndex('member_devices_refresh')
+      .on(t.refreshHash)
+      .where(sql`refresh_hash IS NOT NULL`),
+  ],
+);
+
 export const deviceTokens = pgTable(
   'device_tokens',
   {

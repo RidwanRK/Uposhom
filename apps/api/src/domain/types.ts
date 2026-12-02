@@ -262,6 +262,24 @@ export interface DeviceRecord {
   lastSeenAt: Date;
 }
 
+/** A family member's own phone, connected with a one-time code (see members.ts). */
+export interface MemberDeviceRecord {
+  /** `mdv_...`: also the principal id the phone acts as. */
+  id: string;
+  profileId: string;
+  createdBy: string | null;
+  /** Other profiles this phone may see (read only). */
+  alsoSees: string[];
+  /** SHA-256 of the pairing code; null once used. */
+  pairHash: string | null;
+  pairExpiresAt: Date | null;
+  refreshHash: string | null;
+  refreshExpiresAt: Date | null;
+  pairedAt: Date | null;
+  lastSeenAt: Date | null;
+  createdAt: Date;
+}
+
 export interface InviteRecord {
   id: string;
   profileId: string;
@@ -345,6 +363,26 @@ export interface DomainStore {
      * is linked to the profile already (the invite is then closed without a second link).
      */
     accept(inviteId: string, link: LinkRecord, at: Date): Promise<boolean>;
+  };
+  memberDevices: {
+    create(device: MemberDeviceRecord): Promise<void>;
+    findById(id: string): Promise<MemberDeviceRecord | null>;
+    /** The unused code's device, whatever its expiry (the caller checks it). */
+    findByPairHash(hash: string): Promise<MemberDeviceRecord | null>;
+    findByRefreshHash(hash: string): Promise<MemberDeviceRecord | null>;
+    /** Every phone (connected or waiting for its code) of this profile, oldest first. */
+    listForProfile(profileId: string): Promise<MemberDeviceRecord[]>;
+    /**
+     * Uses the code: clears it and sets the first refresh token, atomically. False when the code
+     * was used already (two phones typing the same code at once).
+     */
+    pair(id: string, pairHash: string, refreshHash: string, refreshExpiresAt: Date, at: Date): Promise<boolean>;
+    /** Replaces the refresh hash if it is still `oldHash`. False otherwise (a reused token). */
+    rotate(id: string, oldHash: string, newHash: string, expiresAt: Date, at: Date): Promise<boolean>;
+    setAlsoSees(id: string, alsoSees: string[]): Promise<void>;
+    remove(id: string): Promise<void>;
+    /** Unused codes of this profile, so a new code replaces the old one. */
+    removePending(profileId: string): Promise<void>;
   };
   prescriptions: {
     findById(id: string): Promise<PrescriptionRecord | null>;

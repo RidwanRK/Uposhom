@@ -12,6 +12,7 @@ import {
   familyCircles,
   invites,
   links,
+  memberDevices,
   notices,
   pharmacies,
   pharmacyStock,
@@ -338,6 +339,68 @@ export function createPostgresDomainStore(db: Db): DomainStore {
       async remove(id) {
         const rows = await db.delete(links).where(eq(links.id, id)).returning({ id: links.id });
         return rows.length > 0;
+      },
+    },
+    memberDevices: {
+      async create(device) {
+        await db.insert(memberDevices).values(device);
+      },
+      async findById(id) {
+        const [r] = await db.select().from(memberDevices).where(eq(memberDevices.id, id));
+        return r ?? null;
+      },
+      async findByPairHash(hash) {
+        const [r] = await db.select().from(memberDevices).where(eq(memberDevices.pairHash, hash));
+        return r ?? null;
+      },
+      async findByRefreshHash(hash) {
+        const [r] = await db
+          .select()
+          .from(memberDevices)
+          .where(eq(memberDevices.refreshHash, hash));
+        return r ?? null;
+      },
+      async listForProfile(profileId) {
+        return db
+          .select()
+          .from(memberDevices)
+          .where(eq(memberDevices.profileId, profileId))
+          .orderBy(asc(memberDevices.createdAt), asc(memberDevices.id));
+      },
+      async pair(id, pairHash, refreshHash, refreshExpiresAt, at) {
+        // One statement: of two phones typing the same code at once, only one wins.
+        const rows = await db
+          .update(memberDevices)
+          .set({
+            pairHash: null,
+            pairExpiresAt: null,
+            refreshHash,
+            refreshExpiresAt,
+            pairedAt: at,
+            lastSeenAt: at,
+          })
+          .where(and(eq(memberDevices.id, id), eq(memberDevices.pairHash, pairHash)))
+          .returning({ id: memberDevices.id });
+        return rows.length > 0;
+      },
+      async rotate(id, oldHash, newHash, expiresAt, at) {
+        const rows = await db
+          .update(memberDevices)
+          .set({ refreshHash: newHash, refreshExpiresAt: expiresAt, lastSeenAt: at })
+          .where(and(eq(memberDevices.id, id), eq(memberDevices.refreshHash, oldHash)))
+          .returning({ id: memberDevices.id });
+        return rows.length > 0;
+      },
+      async setAlsoSees(id, alsoSees) {
+        await db.update(memberDevices).set({ alsoSees }).where(eq(memberDevices.id, id));
+      },
+      async remove(id) {
+        await db.delete(memberDevices).where(eq(memberDevices.id, id));
+      },
+      async removePending(profileId) {
+        await db
+          .delete(memberDevices)
+          .where(and(eq(memberDevices.profileId, profileId), isNull(memberDevices.pairedAt)));
       },
     },
     invites: {

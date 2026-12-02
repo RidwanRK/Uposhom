@@ -28,6 +28,7 @@ import { maskEmail } from '../auth/email.js';
 import { ApiError } from '../errors.js';
 import type { DoseReplyCode } from '../ports.js';
 import { DomainError } from './errors.js';
+import { isMemberPrincipal } from './members.js';
 import { isExpoPushToken } from './push.js';
 import type {
   ActionChannel,
@@ -263,6 +264,8 @@ export function createDomainService(deps: DomainServiceDeps) {
   const { store } = deps;
 
   async function ensureCircle(userId: string) {
+    // A member's phone belongs to a family already; it never gets one of its own.
+    if (isMemberPrincipal(userId)) throw new DomainError('FORBIDDEN', 403);
     const found = await deps.store.circles.findByOwner(userId);
     if (found) return found;
     const now = deps.now();
@@ -603,7 +606,31 @@ export function createDomainService(deps: DomainServiceDeps) {
     return { success: true };
   }
 
+  /** GET /circles on a member's phone: their own profile first, then the ones the admin allowed. */
+  async function memberCircle(deviceId: string): Promise<CircleResponse> {
+    const linked = await store.profiles.listForUser(deviceId);
+    const own = linked[0]?.profile;
+    const circle = own ? await store.circles.findById(own.circleId) : null;
+    if (!own || !circle) throw new DomainError('NOT_FOUND', 404);
+    const premium = await deps.isPremium(circle.ownerUserId);
+    return {
+      circle: {
+        id: circle.id,
+        tier: premium ? 'PREMIUM' : 'FREE',
+        memberCount: await store.profiles.countInCircle(circle.id),
+        maxProfiles: premium ? PROFILE_LIMITS.premium : PROFILE_LIMITS.free,
+        phoneLinking: false,
+        memberProfileId: own.id,
+      },
+      // Who else is linked to each profile is the admin's business, not the member's.
+      profiles: await Promise.all(
+        linked.map(async (l) => ({ ...(await profileDto(l.profile, l.role)), links: [] })),
+      ),
+    };
+  }
+
   async function getCircle(userId: string): Promise<CircleResponse> {
+    if (isMemberPrincipal(userId)) return memberCircle(userId);
     await acceptInvites(userId);
     const circle = await ensureCircle(userId);
     const premium = await deps.isPremium(userId);
@@ -826,7 +853,7 @@ export function createDomainService(deps: DomainServiceDeps) {
   ): Promise<TodayDosesResponse> {
     let profileId = opts.profileId;
     if (!profileId) {
-      await ensureCircle(userId);
+      if (!isMemberPrincipal(userId)) await ensureCircle(userId);
       const linked = await store.profiles.listForUser(userId);
       profileId = (linked.find((l) => l.profile.userId === userId) ?? linked[0])?.profile.id;
       if (!profileId) throw new DomainError('NOT_FOUND', 404);
@@ -929,7 +956,9 @@ export function createDomainService(deps: DomainServiceDeps) {
     const dose = await store.doses.findById(doseId);
     if (!dose) throw new DomainError('NOT_FOUND', 404);
     await access(userId, dose.profileId, true);
-    const updated = await applyAction(dose, body, channel, userId);
+    // A member's phone is not a user: the log keeps no actor for it (like an SMS reply).
+    const actor = isMemberPrincipal(userId) ? null : userId;
+    const updated = await applyAction(dose, body, channel, actor);
     const now = deps.now();
     return {
       success: true,

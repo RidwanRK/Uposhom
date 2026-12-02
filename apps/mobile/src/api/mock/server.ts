@@ -405,11 +405,13 @@ interface Route {
   re: RegExp;
   auth: boolean;
   handler: Handler;
+  key: string;
 }
 const routes: Route[] = [];
 const route = (method: string, pattern: string, auth: boolean, handler: Handler) =>
   routes.push({
     method,
+    key: `${method} ${pattern}`,
     re: new RegExp(`^${pattern.replace(/:[a-zA-Z]+/g, '([^/]+)')}$`),
     auth,
     handler,
@@ -573,12 +575,139 @@ route('POST', '/auth/refresh', false, (req) => {
   return ok({ token: `mock.${m[1]}.access`, refreshToken });
 });
 route('POST', '/auth/logout', true, () => ok({ success: true }));
-route('POST', '/auth/password/confirm', true, async (req, _p, w) => {
-  const { password } = bodyOf<{ password: string }>(req);
+// ---- member phones: the admin makes a one-time code; the member's phone signs in with it and sees
+// only that member (plus the members the admin picked, read only). Mirrors apps/api members.ts.
+interface MemberDev {
+  id: string;
+  userId: string;
+  profileId: string;
+  alsoSees: string[];
+  code: string | null;
+  codeExpires: number;
+  createdAt: string;
+  pairedAt: string | null;
+  lastSeenAt: string | null;
+}
+const memberDevs = new Map<string, MemberDev>();
+const devView = (d: MemberDev) => ({
+  id: d.id,
+  status: d.pairedAt ? 'CONNECTED' : 'PENDING',
+  alsoSees: d.alsoSees,
+  createdAt: d.createdAt,
+  pairedAt: d.pairedAt,
+  lastSeenAt: d.lastSeenAt,
+});
+const MEMBER_TOKEN = /^mock\.([^.]+)\.member\.([^.]+)\.(access|refresh)$/;
+function memberOf(token: string | null): MemberDev | null {
+  const m = MEMBER_TOKEN.exec(token ?? '');
+  const d = m?.[2] ? memberDevs.get(m[2]) : undefined;
+  return d?.pairedAt && worldsById.has(d.userId) ? d : null;
+}
+/** Same list as apps/api/src/auth/guard.ts MEMBER_ROUTES. */
+const MEMBER_ROUTES = new Set([
+  'GET /circles',
+  'GET /doses/today',
+  'POST /doses/:id/action',
+  'GET /profiles/:id/appointments',
+  'GET /reports',
+  'GET /reports/:id',
+  'GET /insights/:id',
+  'GET /drugs/search',
+  'GET /drugs/generics',
+  'GET /pharmacies',
+]);
+let memberAttempts: number[] = [];
+
+route('POST', '/auth/member/pair', false, async (req) => {
   await sleep(300);
-  if (!password) return fail(400, 'INVALID_INPUT');
-  const acct = accounts.get(w.email);
-  if (!acct || acct.password !== password) return fail(401, 'WRONG_CREDENTIALS');
+  const now = Date.now();
+  memberAttempts = memberAttempts.filter((t) => now - t < 15 * MIN);
+  if (memberAttempts.length >= 10) return fail(429, 'RATE_LIMITED');
+  memberAttempts.push(now);
+  const { code } = bodyOf<{ code: string }>(req);
+  const d = [...memberDevs.values()].find((x) => x.code && x.code === code);
+  if (!d || d.codeExpires < now) return fail(400, 'INVALID_CODE');
+  const w = worldsById.get(d.userId);
+  const p = w?.profiles.find((x) => x.id === d.profileId);
+  if (!w || !p) return fail(400, 'INVALID_CODE');
+  d.code = null;
+  d.pairedAt = d.lastSeenAt = new Date(now).toISOString();
+  const base = `mock.${w.userId}.member.${d.id}`;
+  return ok({
+    success: true,
+    token: `${base}.access`,
+    refreshToken: `${base}.refresh`,
+    user: { id: d.id, email: null, msisdn: null, role: 'FAMILY_MEMBER', name: p.name },
+    circle: null,
+  });
+});
+route('POST', '/auth/member/refresh', false, (req) => {
+  const { refreshToken } = bodyOf<{ refreshToken: string }>(req);
+  const d = refreshToken?.endsWith('.refresh') ? memberOf(refreshToken) : null;
+  if (!d) return fail(401, 'INVALID_REFRESH');
+  return ok({ token: refreshToken.replace(/\.refresh$/, '.access'), refreshToken });
+});
+route('POST', '/auth/member/logout', false, (req) => {
+  const d = memberOf(req.token);
+  if (d) memberDevs.delete(d.id);
+  return ok({ success: true });
+});
+
+function adminProfile(w: World, id: string | undefined) {
+  if (w.role !== 'FAMILY_ADMIN') return null;
+  return w.profiles.find((x) => x.id === id) ?? null;
+}
+function sameFamily(w: World, ids: string[] | undefined): string[] | null {
+  const list = [...new Set(ids ?? [])];
+  return list.every((id) => w.profiles.some((p) => p.id === id)) ? list : null;
+}
+route('POST', '/profiles/:id/member-devices', true, (req, [id], w) => {
+  const p = adminProfile(w, id);
+  if (!p) return fail(403, 'FORBIDDEN');
+  if (p.relationship === 'SELF') return fail(409, 'OWN_PROFILE');
+  const alsoSees = sameFamily(w, bodyOf<{ alsoSees?: string[] }>(req).alsoSees);
+  if (!alsoSees) return fail(400, 'ALSO_SEES');
+  for (const d of memberDevs.values())
+    if (d.profileId === p.id && !d.pairedAt) memberDevs.delete(d.id);
+  const now = Date.now();
+  const d: MemberDev = {
+    id: nid('mdv'),
+    userId: w.userId,
+    profileId: p.id,
+    alsoSees: alsoSees.filter((x) => x !== p.id),
+    code: String(Math.floor(100000 + Math.random() * 900000)),
+    codeExpires: now + 15 * MIN,
+    createdAt: new Date(now).toISOString(),
+    pairedAt: null,
+    lastSeenAt: null,
+  };
+  memberDevs.set(d.id, d);
+  return ok(
+    { device: devView(d), code: d.code, expiresAt: new Date(d.codeExpires).toISOString() },
+    201,
+  );
+});
+route('GET', '/profiles/:id/member-devices', true, (_req, [id], w) => {
+  const p = adminProfile(w, id);
+  if (!p) return fail(403, 'FORBIDDEN');
+  const now = Date.now();
+  const devices = [...memberDevs.values()]
+    .filter((d) => d.profileId === p.id && (d.pairedAt || d.codeExpires > now))
+    .map(devView);
+  return ok({ devices });
+});
+route('PUT', '/member-devices/:id', true, (req, [id], w) => {
+  const d = memberDevs.get(id ?? '');
+  if (!d || d.userId !== w.userId || w.role !== 'FAMILY_ADMIN') return fail(404, 'NOT_FOUND');
+  const alsoSees = sameFamily(w, bodyOf<{ alsoSees?: string[] }>(req).alsoSees);
+  if (!alsoSees) return fail(400, 'ALSO_SEES');
+  d.alsoSees = alsoSees.filter((x) => x !== d.profileId);
+  return ok(devView(d));
+});
+route('DELETE', '/member-devices/:id', true, (_req, [id], w) => {
+  const d = memberDevs.get(id ?? '');
+  if (!d || d.userId !== w.userId || w.role !== 'FAMILY_ADMIN') return fail(404, 'NOT_FOUND');
+  memberDevs.delete(d.id);
   return ok({ success: true });
 });
 route('POST', '/auth/step-up/request', true, async (_req, _p, w) => {
@@ -681,6 +810,7 @@ route('DELETE', '/profiles/:id', true, (_req, [id], w) => {
   if (p.relationship === 'SELF') return fail(409, 'OWN_PROFILE');
   w.profiles = w.profiles.filter((x) => x.id !== id);
   w.doses = w.doses.filter((d) => d.profileId !== id);
+  for (const d of memberDevs.values()) if (d.profileId === id) memberDevs.delete(d.id);
   return ok({ success: true });
 });
 route('PUT', '/links/:id', true, (req, [id], w) => {
@@ -1306,6 +1436,43 @@ route('GET', '/admin/traces', true, (_r, _p, w) =>
 
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * A member phone's call: the handler runs on a copy of the family that holds only the member and
+ * the members the admin picked (no links), and only the member's own doses can be marked.
+ */
+async function memberCall(
+  r: Route,
+  req: MockReq,
+  params: string[],
+  admin: World,
+  d: MemberDev,
+): Promise<MockRes> {
+  const ids = [d.profileId, ...d.alsoSees];
+  const profiles = ids
+    .map((id) => admin.profiles.find((p) => p.id === id))
+    .filter((p): p is Profile => !!p)
+    .map((p) => ({ ...p, links: [] }));
+  const visible = (id: string | undefined) => !!id && profiles.some((p) => p.id === id);
+  const scoped: World = { ...admin, profiles };
+  if (r.key === 'GET /doses/today') {
+    const pid = (req.query.profileId as string | undefined) ?? d.profileId;
+    if (!visible(pid)) return fail(403, 'FORBIDDEN');
+  }
+  if (r.key === 'POST /doses/:id/action') {
+    const dose = admin.doses.find((x) => x.id === params[0]);
+    if (!dose || dose.profileId !== d.profileId) return fail(403, 'FORBIDDEN');
+  }
+  if (r.key === 'GET /profiles/:id/appointments' || r.key === 'GET /insights/:id') {
+    if (!visible(params[0])) return fail(403, 'FORBIDDEN');
+  }
+  const res = await r.handler(req, params, scoped);
+  if (r.key === 'GET /circles' && res.status === 200) {
+    const body = res.json as { circle: Record<string, unknown> };
+    return ok({ ...body, circle: { ...body.circle, memberProfileId: d.profileId } });
+  }
+  return res;
+}
+
 export async function mockRequest(req: MockReq): Promise<MockRes> {
   await sleep(120); // feel like a network
   for (const r of routes) {
@@ -1313,6 +1480,14 @@ export async function mockRequest(req: MockReq): Promise<MockRes> {
     const m = r.re.exec(req.path);
     if (!m) continue;
     let w: World | null = null;
+    if (r.auth && MEMBER_TOKEN.test(req.token ?? '')) {
+      const d = memberOf(req.token);
+      const admin = d ? worldsById.get(d.userId) : undefined;
+      if (!d || !admin || !req.token?.endsWith('.access')) return fail(401, 'UNAUTHORIZED');
+      if (!MEMBER_ROUTES.has(r.key)) return fail(403, 'FORBIDDEN');
+      d.lastSeenAt = new Date().toISOString();
+      return memberCall(r, req, m.slice(1), admin, d);
+    }
     if (r.auth) {
       w = worldFor(req.token);
       if (!w) return fail(401, 'UNAUTHORIZED');

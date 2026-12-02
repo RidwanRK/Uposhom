@@ -69,6 +69,14 @@ export default function AccountType() {
         sub={t('auth.accountType.pharmacySub')}
         onPress={() => choose('PHARMACY')}
       />
+      {/* A family member whose medicines someone else manages: no account, just the admin's code. */}
+      <TypeCard
+        icon="cellphone-key"
+        tint="sky"
+        title={t('member.startTitle')}
+        sub={t('member.startSub')}
+        onPress={() => router.push('/(auth)/member-code')}
+      />
       <Button
         label={t('auth.signIn.haveAccount')}
         variant="ghost"
