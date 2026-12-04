@@ -1,23 +1,18 @@
 import { router } from 'expo-router';
-import { useEffect } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withTiming,
-} from 'react-native-reanimated';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import type { Profile } from '@uposhom/shared';
 import { Button } from '../../src/components/Button';
+import { Card } from '../../src/components/Card';
+import { Badge } from '../../src/components/Chip';
 import { Icon } from '../../src/components/Icon';
 import { IconButton } from '../../src/components/IconButton';
 import { Avatar, Banner, ErrorState, Loading } from '../../src/components/Misc';
+import { Meter, PressableScale, PulseDot } from '../../src/components/Motion';
 import { Text } from '../../src/components/Text';
 import { useCircle } from '../../src/hooks/queries';
 import { bn, useT } from '../../src/i18n';
 import { TINT_CYCLE, colors, tints, type TintName } from '../../src/theme/colors';
-import { MIN_TOUCH, radius } from '../../src/theme/spacing';
+import { MIN_TOUCH } from '../../src/theme/spacing';
 import { formatPercentBn } from '../../src/utils/bangla';
 
 type RelKey = keyof typeof bn.family.relationship;
@@ -44,7 +39,7 @@ export default function Family() {
     >
       <View style={styles.titleRow}>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="headlineMedium" accessibilityRole="header">
+          <Text variant="headlineLarge" accessibilityRole="header">
             {t('family.title')}
           </Text>
           <Text variant="bodyMedium">{t('family.subtitle')}</Text>
@@ -94,114 +89,58 @@ function ProfileCard({ profile, tint }: { profile: Profile; tint: TintName }) {
   const rel = (
     profile.relationship in bn.family.relationship ? profile.relationship : 'OTHER'
   ) as RelKey;
+  const statusText = missed ? t('family.statusMissed') : t('family.statusOk');
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
-      accessibilityLabel={profile.name}
+      accessibilityLabel={`${profile.name}, ${statusText}`}
       onPress={() => router.push(`/profile/${profile.id}`)}
     >
-      <View
-        style={[
-          styles.card,
-          { backgroundColor: tints[tint].bg },
-          missed && { borderWidth: 2, borderColor: colors.tertiary },
-        ]}
-      >
-        <Avatar emoji={profile.avatar} size={64} bg={colors.surface} />
-        <View style={{ flex: 1, gap: 6 }}>
-          <View style={styles.nameRow}>
-            <Text variant="titleMedium" numberOfLines={2} style={{ flexShrink: 1 }}>
-              {profile.name}
-            </Text>
-            <View style={styles.rel}>
-              <Text variant="caption" style={{ color: tints[tint].fg, fontWeight: '700' }}>
-                {t(`family.relationship.${rel}`)}
+      {/* Neutral white card; the coloured avatar carries the person's identity. */}
+      <Card borderColor={missed ? colors.snooze : undefined} style={styles.card}>
+        <View style={styles.topRow}>
+          <Avatar emoji={profile.avatar} size={56} bg={tints[tint].bg} border={colors.outlineVariant} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <View style={styles.nameRow}>
+              <Text variant="titleLarge" numberOfLines={2} style={{ flexShrink: 1 }}>
+                {profile.name}
+              </Text>
+              {missed ? <PulseDot color={colors.snooze} size={12} /> : null}
+            </View>
+            <View style={styles.nameRow}>
+              <Badge tone="gray" label={t(`family.relationship.${rel}`)} />
+              <Text
+                variant="bodyMedium"
+                style={{ color: missed ? colors.onSnoozeSoft : colors.taken, flexShrink: 1 }}
+              >
+                {statusText}
               </Text>
             </View>
           </View>
-          <View style={styles.statusRow}>
-            <StatusDot
-              missed={missed}
-              label={missed ? t('family.statusMissed') : t('family.statusOk')}
-            />
-            <Text variant="caption" color="onSurface" style={{ flex: 1 }}>
-              {missed ? t('family.statusMissed') : t('family.statusOk')}
+          <Icon name="chevron-right" size={24} color="onSurfaceVariant" />
+        </View>
+        <View style={{ gap: 4 }}>
+          <View style={styles.meterRow}>
+            <Text variant="labelSmall">{t('family.adherence')}</Text>
+            <Text variant="monoSmall" style={{ color: good ? colors.taken : colors.snooze }}>
+              {rate == null ? '—' : formatPercentBn(rate)}
             </Text>
           </View>
-          <View style={styles.meter}>
-            <View style={styles.track}>
-              <View
-                style={[
-                  styles.fill,
-                  {
-                    width: `${Math.max(0, Math.min(100, rate ?? 0))}%`,
-                    backgroundColor: good ? colors.taken : colors.tertiary,
-                  },
-                ]}
-              />
-            </View>
-            <Text variant="caption" color="onSurface" style={{ fontWeight: '700' }}>
-              {rate == null ? '—' : formatPercentBn(rate)} {t('family.adherence')}
-            </Text>
-          </View>
+          <Meter
+            value={Math.max(0, Math.min(100, rate ?? 0)) / 100}
+            color={good ? colors.taken : colors.snooze}
+          />
         </View>
-        <View style={styles.chevron}>
-          <Icon name="chevron-right" size={24} color="onSurface" />
-        </View>
-      </View>
-    </Pressable>
-  );
-}
-
-/** Green dot when all is well, pulsing amber dot while a missed critical dose waits for the caregiver. */
-function StatusDot({ missed, label }: { missed: boolean; label: string }) {
-  const reduce = useReducedMotion();
-  const scale = useSharedValue(1);
-  useEffect(() => {
-    if (missed && !reduce) scale.value = withRepeat(withTiming(1.5, { duration: 800 }), -1, true);
-    else scale.value = 1;
-  }, [missed, reduce, scale]);
-  const style = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-    opacity: missed ? 2 - scale.value : 1,
-  }));
-  return (
-    <Animated.View
-      accessibilityLabel={label}
-      style={[styles.dot, { backgroundColor: missed ? colors.tertiary : colors.taken }, style]}
-    />
+      </Card>
+    </PressableScale>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingTop: 4, gap: 14, paddingBottom: 32 },
+  content: { paddingHorizontal: 20, paddingTop: 4, gap: 16, paddingBottom: 32 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    minHeight: MIN_TOUCH * 1.6,
-    padding: 14,
-    borderRadius: radius.lg,
-  },
+  card: { gap: 12, minHeight: MIN_TOUCH * 1.6 },
+  topRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   nameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
-  rel: {
-    backgroundColor: colors.surface,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
-    borderRadius: 999,
-  },
-  meter: { gap: 4 },
-  track: { height: 8, borderRadius: 4, backgroundColor: colors.surface, overflow: 'hidden' },
-  fill: { height: 8, borderRadius: 4 },
-  chevron: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  dot: { width: 12, height: 12, borderRadius: 6 },
+  meterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 });

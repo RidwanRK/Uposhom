@@ -9,14 +9,15 @@ import {
 import { TIPS } from '../data/tips';
 import { useLang, useT } from '../i18n';
 import { colors } from '../theme/colors';
+import { radius } from '../theme/spacing';
 import { toBn } from '../utils/bangla';
-import { IconTile } from './Misc';
+import { Icon } from './Icon';
 import { Text } from './Text';
 
 const INTERVAL_MS = 6000;
 
 /**
- * Health Advice Carousel (design.md 6.1): mintTint card, auto-swipes every 6s. It never moves against
+ * Health Advice Carousel (redesign home: স্বাস্থ্য টিপস): a tint-sun card, auto-swipes every 6s. It never moves against
  * the user's will: it pauses while touched, stops entirely when Android's "remove animations" is on,
  * and always has manual swipe plus position dots.
  */
@@ -65,11 +66,13 @@ export function FactsCarousel() {
       accessibilityLabel={t('tips.title')}
     >
       <View style={styles.header}>
-        <IconTile icon="lightbulb-on-outline" tint="sun" size={40} />
-        <Text variant="titleLarge" style={{ flex: 1 }}>
+        <View style={styles.tile}>
+          <Icon name="lightbulb-on-outline" size={24} color="onTintSun" />
+        </View>
+        <Text variant="titleMedium" style={{ flex: 1, color: colors.onTintSun }}>
           {t('tips.title')}
         </Text>
-        <Text variant="caption">
+        <Text variant="labelSmall" style={{ color: colors.onTintSun }}>
           {t('tips.position', { n: toBn(index + 1), total: toBn(TIPS.length) })}
         </Text>
       </View>
@@ -106,11 +109,11 @@ export function FactsCarousel() {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.sandSoft,
-    borderRadius: 20,
-    paddingVertical: 14,
+    backgroundColor: colors.tintSun,
+    borderRadius: radius.xl,
+    paddingVertical: 16,
     borderWidth: 1,
-    borderColor: '#F3E2C4',
+    borderColor: 'rgba(189,201,196,0.7)',
   },
   header: {
     flexDirection: 'row',
@@ -119,7 +122,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 10,
   },
+  tile: {
+    width: 44,
+    height: 44,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceContainerLowest,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingTop: 6 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#E6CFA6' },
-  dotOn: { width: 20, backgroundColor: colors.primary },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(124,74,0,0.25)' },
+  dotOn: { width: 20, backgroundColor: colors.onTintSun },
 });

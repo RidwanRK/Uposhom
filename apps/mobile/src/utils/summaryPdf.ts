@@ -34,13 +34,13 @@ export function summaryHtml(
   const list = (items: string[]) => (items.length ? items.map(esc).join('<br/>') : '');
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"/>
 <style>
-  body { font-family: 'Noto Sans Bengali', 'Noto Sans', sans-serif; color: #1a2421; padding: 24px; font-size: 16px; line-height: 1.6; }
-  h1 { color: #0d5c52; font-size: 24px; margin: 0 0 4px; }
-  .meta { color: #3f4d49; margin-bottom: 16px; }
+  body { font-family: 'Noto Sans Bengali', 'Noto Sans', sans-serif; color: #181d1b; padding: 24px; font-size: 16px; line-height: 1.6; }
+  h1 { color: #00614f; font-size: 24px; margin: 0 0 4px; }
+  .meta { color: #3e4945; margin-bottom: 16px; }
   table { width: 100%; border-collapse: collapse; }
-  th { text-align: left; width: 34%; vertical-align: top; padding: 8px; background: #e8f5e9; border: 1px solid #b2c7c1; }
-  td { padding: 8px; border: 1px solid #b2c7c1; vertical-align: top; }
-  .note { margin-top: 20px; padding: 12px; background: #f6faf8; border: 1px solid #b2c7c1; color: #3f4d49; }
+  th { text-align: left; width: 34%; vertical-align: top; padding: 8px; background: #ddf7ec; border: 1px solid #bdc9c4; }
+  td { padding: 8px; border: 1px solid #bdc9c4; vertical-align: top; }
+  .note { margin-top: 20px; padding: 12px; background: #f6faf7; border: 1px solid #bdc9c4; color: #3e4945; }
 </style></head><body>
 <h1>${esc(l.title)}</h1>
 <div class="meta">${esc(profileName)} · ${esc(dateText)}</div>

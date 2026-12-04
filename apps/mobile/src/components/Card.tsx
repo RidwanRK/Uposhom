@@ -1,32 +1,48 @@
 import { View, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 import { colors, tints } from '../theme/colors';
-import { elevation, radius } from '../theme/spacing';
+import { BORDER_WIDTH, elevation, radius } from '../theme/spacing';
 
 type Tone =
-  'surface' | 'mint' | 'container' | 'amber' | 'danger' | 'sand' | 'sky' | 'peach' | 'lilac';
+  | 'surface'
+  | 'low'
+  | 'mint'
+  | 'container'
+  | 'amber'
+  | 'danger'
+  | 'taken'
+  | 'sand'
+  | 'sun'
+  | 'sky'
+  | 'peach'
+  | 'lilac'
+  | 'rose';
 
 interface Props extends ViewProps {
   tone?: Tone;
-  /** Border colour override (used for confidence highlighting). */
+  /** Border colour override (used for confidence and status highlighting). */
   borderColor?: string;
   style?: StyleProp<ViewStyle>;
 }
 
 const TONES: Record<Tone, string> = {
-  surface: colors.surface,
-  mint: colors.mintTint,
-  container: colors.primaryContainer,
-  amber: colors.amberSoft,
-  danger: colors.dangerSoft,
-  sand: colors.sandSoft,
+  surface: colors.surfaceContainerLowest,
+  low: colors.surfaceContainerLow,
+  mint: tints.mint.bg,
+  container: tints.mint.bg,
+  amber: colors.snoozeSoft,
+  danger: colors.emergencySoft,
+  taken: colors.takenSoft,
+  sand: tints.sun.bg,
+  sun: tints.sun.bg,
   sky: tints.sky.bg,
   peach: tints.peach.bg,
   lilac: tints.lilac.bg,
+  rose: tints.rose.bg,
 };
 
 /**
- * 24dp rounded card with roomy padding. White cards float on a soft shadow with a hairline edge; tinted cards sit flat
- * on the page like pastel tiles.
+ * design.md card-elevated: a 28dp squircle with a 1.5dp outline-variant edge. White cards rest on
+ * the emerald ambient shadow; tinted cards sit flat on the page like pastel tiles.
  */
 export function Card({ tone = 'surface', borderColor, style, ...rest }: Props) {
   const white = tone === 'surface';
@@ -36,10 +52,10 @@ export function Card({ tone = 'surface', borderColor, style, ...rest }: Props) {
       style={[
         {
           backgroundColor: TONES[tone],
-          borderRadius: radius.lg,
-          padding: 18,
-          borderWidth: borderColor ? 2 : white ? 1 : 0,
-          borderColor: borderColor ?? colors.outlineSoft,
+          borderRadius: radius.xl,
+          padding: 16,
+          borderWidth: borderColor ? 2 : BORDER_WIDTH,
+          borderColor: borderColor ?? (white ? colors.outlineVariant : 'rgba(189,201,196,0.6)'),
         },
         white ? elevation.card : null,
         style,

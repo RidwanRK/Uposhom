@@ -2,13 +2,20 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useT } from '../i18n';
 import { colors, tints, type TintName } from '../theme/colors';
-import { MIN_TOUCH, radius } from '../theme/spacing';
+import { BORDER_WIDTH, MIN_TOUCH, radius } from '../theme/spacing';
 import { ApiError } from '../api/client';
 import { Button } from './Button';
 import { Icon, type IconName } from './Icon';
+import { PressableScale } from './Motion';
 import { Text } from './Text';
 import { Pressable } from './ui/pressable';
 import { Spinner } from './ui/spinner';
+
+const BANNER = {
+  amber: { bg: colors.snoozeSoft, border: 'rgba(180,83,9,0.35)', fg: colors.snooze },
+  mint: { bg: colors.tintMint, border: colors.outlineVariant, fg: colors.primary },
+  info: { bg: colors.tintSky, border: colors.outlineVariant, fg: colors.snooze },
+} as const;
 
 /** Soft info banner (battery setup nudge, offline notice, results of an action). */
 export function Banner({
@@ -22,20 +29,13 @@ export function Banner({
   text: string;
   actionLabel?: string;
   onAction?: () => void;
-  tone?: 'amber' | 'mint';
+  /** amber: needs attention (snooze-soft). mint: good news. info: tertiary, for explainers. */
+  tone?: 'amber' | 'mint' | 'info';
 }) {
-  const amber = tone === 'amber';
-  const fg = amber ? colors.tertiary : colors.primary;
+  const c = BANNER[tone];
+  const fg = c.fg;
   return (
-    <View
-      style={[
-        styles.banner,
-        {
-          backgroundColor: amber ? colors.amberSoft : colors.mintTint,
-          borderColor: amber ? '#F6CDB2' : '#BFE3D3',
-        },
-      ]}
-    >
+    <View style={[styles.banner, { backgroundColor: c.bg, borderColor: c.border }]}>
       <View style={styles.bannerIcon}>
         <Icon name={icon} size={22} color={fg} />
       </View>
@@ -147,7 +147,7 @@ export function ErrorState({ error, onRetry }: { error?: unknown; onRetry?: () =
 export function SectionTitle({ children, right }: { children: string; right?: ReactNode }) {
   return (
     <View style={styles.sectionTitle}>
-      <Text variant="titleLarge" accessibilityRole="header" style={{ flexShrink: 1 }}>
+      <Text variant="headlineMedium" accessibilityRole="header" style={{ flexShrink: 1 }}>
         {children}
       </Text>
       {right}
@@ -205,13 +205,16 @@ export function Avatar({
   emoji,
   size = 52,
   ring,
-  bg = colors.primaryContainer,
+  bg = colors.tintMint,
+  border,
 }: {
   emoji?: string;
   size?: number;
   /** White ring, for avatars on a coloured background. */
   ring?: boolean;
   bg?: string;
+  /** A hairline edge (outline-variant) for avatars on white. */
+  border?: string;
 }) {
   return (
     <View
@@ -222,8 +225,8 @@ export function Avatar({
         backgroundColor: bg,
         alignItems: 'center',
         justifyContent: 'center',
-        borderWidth: ring ? 2.5 : 0,
-        borderColor: colors.surface,
+        borderWidth: ring ? 2.5 : border ? 1 : 0,
+        borderColor: border ?? colors.surface,
       }}
     >
       <Text variant="headlineSmall" style={{ fontSize: size * 0.5, lineHeight: size * 0.7 }}>
@@ -249,7 +252,7 @@ export function IconTile({
       style={{
         width: size,
         height: size,
-        borderRadius: Math.round(size * 0.32),
+        borderRadius: size >= 40 ? radius.md : radius.sm,
         backgroundColor: c.bg,
         alignItems: 'center',
         justifyContent: 'center',
@@ -260,7 +263,10 @@ export function IconTile({
   );
 }
 
-/** Quick action: a big pastel icon tile with a short label under it (Home grid). */
+/**
+ * Quick action (redesign home "দ্রুত কাজ"): a pastel rounded tile with the icon and a short label
+ * inside, four in a row, with the spring press.
+ */
 export function ActionTile({
   icon,
   label,
@@ -273,19 +279,21 @@ export function ActionTile({
   onPress: () => void;
 }) {
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={styles.actionTile}
+      style={[styles.actionTile, { backgroundColor: tints[tint].bg }]}
     >
-      <View style={[styles.actionIcon, { backgroundColor: tints[tint].bg }]}>
-        <Icon name={icon} size={30} color={tints[tint].fg} />
-      </View>
-      <Text variant="bodyMedium" color="onSurface" style={styles.actionLabel} numberOfLines={2}>
+      <Icon name={icon} size={26} color={tints[tint].fg} />
+      <Text
+        variant="labelSmall"
+        style={[styles.actionLabel, { color: tints[tint].fg }]}
+        numberOfLines={2}
+      >
         {label}
       </Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -302,7 +310,7 @@ export function ActionCard({
   onPress: () => void;
 }) {
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
@@ -314,7 +322,7 @@ export function ActionCard({
       <Text variant="titleMedium" style={{ flex: 1 }} numberOfLines={2}>
         {label}
       </Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -325,12 +333,12 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 14,
     borderRadius: radius.lg,
-    borderWidth: 1,
+    borderWidth: BORDER_WIDTH,
   },
   bannerIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 40,
+    height: 40,
+    borderRadius: radius.md,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
@@ -346,8 +354,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
     padding: 14,
-    backgroundColor: colors.surfaceVariant,
-    borderRadius: radius.md,
+    backgroundColor: colors.surfaceContainerLow,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    borderRadius: radius.lg,
     alignItems: 'flex-start',
   },
   empty: { alignItems: 'center', justifyContent: 'center', gap: 14, padding: 28 },
@@ -361,8 +371,8 @@ const styles = StyleSheet.create({
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: colors.outline,
+    borderWidth: BORDER_WIDTH,
+    borderColor: colors.outlineVariant,
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
     paddingHorizontal: 2,
@@ -372,22 +382,28 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: colors.mintTint,
+    backgroundColor: colors.tintMint,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionTile: { flex: 1, alignItems: 'center', gap: 8, minHeight: MIN_TOUCH, paddingVertical: 4 },
-  actionIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 24,
+  actionTile: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 4,
+    minHeight: MIN_TOUCH + 16,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: 'rgba(189,201,196,0.6)',
   },
-  actionLabel: { textAlign: 'center', fontWeight: '500' },
+  actionLabel: { textAlign: 'center' },
   actionCard: {
     flex: 1,
     minHeight: 76,
+    borderWidth: 1,
+    borderColor: 'rgba(189,201,196,0.6)',
     borderRadius: radius.lg,
     padding: 14,
     flexDirection: 'row',
@@ -397,7 +413,7 @@ const styles = StyleSheet.create({
   actionCardIcon: {
     width: 48,
     height: 48,
-    borderRadius: 18,
+    borderRadius: radius.md,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',

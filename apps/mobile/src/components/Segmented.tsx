@@ -1,18 +1,29 @@
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
 import { colors } from '../theme/colors';
+import { motion } from '../theme/motion';
 import { MIN_TOUCH, elevation, radius } from '../theme/spacing';
 import { Text } from './Text';
-import { Pressable } from './ui/pressable';
 
 interface Props<T extends string> {
   options: { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
-  /** 'onDark' sits on a green panel: frosted track, white pill for the chosen option. */
+  /** 'onDark' sits on an emerald panel: frosted track, white pill for the chosen option. */
   tone?: 'light' | 'onDark';
 }
 
-/** Segmented pill control (meal relation, Vault segments, language). Each option is 56dp tall. */
+/**
+ * design.md tabs-horizontal / implementation-guide SlidingSegmentedControl: a capsule track with a
+ * pill that glides to the chosen option (40ms tactile delay, then 360ms). Each option is 56dp tall.
+ */
 export function Segmented<T extends string>({
   options,
   value,
@@ -20,8 +31,40 @@ export function Segmented<T extends string>({
   tone = 'light',
 }: Props<T>) {
   const dark = tone === 'onDark';
+  const reduce = useReducedMotion();
+  const [layouts, setLayouts] = useState<Record<string, { x: number; width: number }>>({});
+  const x = useSharedValue(0);
+  const w = useSharedValue(0);
+  const target = layouts[value];
+
+  useEffect(() => {
+    if (!target) return;
+    const first = w.value === 0;
+    if (reduce || first) {
+      x.value = target.x;
+      w.value = target.width;
+      return;
+    }
+    const cfg = { duration: motion.slide.duration, easing: motion.slide.easing };
+    x.value = withDelay(motion.slide.delay, withTiming(target.x, cfg));
+    w.value = withDelay(motion.slide.delay, withTiming(target.width, cfg));
+  }, [target?.x, target?.width, reduce, x, w, target]);
+
+  const pill = useAnimatedStyle(() => ({
+    width: w.value,
+    transform: [{ translateX: x.value }],
+    opacity: w.value ? 1 : 0,
+  }));
+
   return (
-    <View style={[styles.track, dark && styles.trackDark]} accessibilityRole="tablist">
+    <View
+      style={[styles.track, dark && styles.trackDark]}
+      accessibilityRole="tablist"
+    >
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.pill, dark ? styles.pillDark : styles.pillLight, pill]}
+      />
       {options.map((o) => {
         const selected = o.value === value;
         const fg = selected
@@ -30,26 +73,26 @@ export function Segmented<T extends string>({
             : colors.onPrimary
           : dark
             ? colors.onPrimary
-            : colors.onSurface;
+            : colors.onSurfaceVariant;
         return (
           <Pressable
             key={o.value}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             onPress={() => onChange(o.value)}
-            style={[
-              styles.seg,
-              selected && (dark ? styles.onDark : styles.on),
-              selected && elevation.card,
-            ]}
+            onLayout={(e) => {
+              const { x: lx, width } = e.nativeEvent.layout;
+              setLayouts((prev) =>
+                prev[o.value]?.x === lx && prev[o.value]?.width === width
+                  ? prev
+                  : { ...prev, [o.value]: { x: lx, width } },
+              );
+            }}
+            style={styles.seg}
           >
             <Text
-              variant="bodyMedium"
-              style={{
-                color: fg,
-                textAlign: 'center',
-                fontWeight: selected ? '700' : '500',
-              }}
+              variant="labelLarge"
+              style={{ color: fg, textAlign: 'center' }}
             >
               {o.label}
             </Text>
@@ -66,22 +109,29 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     padding: 4,
     gap: 4,
-    backgroundColor: colors.surfaceVariant,
+    backgroundColor: colors.surfaceContainer,
   },
   trackDark: {
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: 'rgba(255,255,255,0.16)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.22)',
+    borderColor: 'rgba(255,255,255,0.3)',
   },
+  pill: {
+    position: 'absolute',
+    top: 4,
+    bottom: 4,
+    left: 0,
+    borderRadius: radius.pill,
+  },
+  pillLight: { backgroundColor: colors.primary, ...elevation.card },
+  pillDark: { backgroundColor: colors.surfaceContainerLowest },
   seg: {
     flex: 1,
     minHeight: MIN_TOUCH,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  on: { backgroundColor: colors.primary },
-  onDark: { backgroundColor: colors.surface },
 });

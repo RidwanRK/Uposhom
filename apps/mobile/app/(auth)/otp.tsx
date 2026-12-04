@@ -161,7 +161,7 @@ export default function Otp() {
           <Text variant="bodyLarge" color="onSurfaceVariant" style={{ marginTop: 8 }}>
             {t('auth.otp.sentTo')}
           </Text>
-          <Text variant="headlineSmall" color="onSurface">
+          <Text variant="titleLarge" color="onSurface">
             {masked ?? ''}
           </Text>
           <Text variant="bodyMedium" color="onSurfaceVariant" style={{ textAlign: 'center' }}>

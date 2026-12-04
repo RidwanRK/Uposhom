@@ -196,7 +196,7 @@ export default function Symptoms() {
             <Text variant="caption">
               {t('symptoms.questionOf', { n: toBn(question.n), total: toBn(question.total) })}
             </Text>
-            <Text variant="headlineSmall" color="onSurface" accessibilityLiveRegion="polite">
+            <Text variant="titleLarge" color="onSurface" accessibilityLiveRegion="polite">
               {question.text}
             </Text>
           </Card>

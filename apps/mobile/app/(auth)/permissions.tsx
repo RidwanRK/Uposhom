@@ -130,7 +130,7 @@ export default function Permissions() {
         </Text>
       </View>
       <View style={{ alignItems: 'center', gap: 16 }}>
-        <View style={{ padding: 18, borderRadius: 999, backgroundColor: colors.mintTint }}>
+        <View style={{ padding: 18, borderRadius: 999, backgroundColor: colors.tintMint }}>
           <Halo icon={step.icon} tint={step.tint} size={150} />
         </View>
         <Text variant="headlineMedium" style={{ textAlign: 'center' }} accessibilityRole="header">

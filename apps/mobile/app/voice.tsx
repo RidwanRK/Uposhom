@@ -186,7 +186,7 @@ export default function Voice() {
               <Text variant="titleMedium" color="primary">
                 {t('voice.answer')}
               </Text>
-              <Text variant="headlineSmall" color="onSurface">
+              <Text variant="titleLarge" color="onSurface">
                 {answer}
               </Text>
             </Card>

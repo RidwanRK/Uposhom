@@ -81,7 +81,7 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
 
   return (
     <Card
-      borderColor={low ? colors.tertiary : colors.primary}
+      borderColor={low ? colors.snooze : colors.primary}
       style={{ gap: 14 }}
       accessibilityLabel={`${t('confirm.tabItems')} ${toBn(index + 1)}`}
     >
@@ -128,8 +128,8 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
             borderRadius: 10,
           }}
         >
-          <Icon name="alert" size={22} color="tertiary" />
-          <Text variant="titleMedium" style={{ color: colors.tertiary, flex: 1 }}>
+          <Icon name="alert" size={22} color="snooze" />
+          <Text variant="titleMedium" style={{ color: colors.snooze, flex: 1 }}>
             {t('confirm.reverify')}
           </Text>
         </View>
@@ -162,7 +162,7 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
                 }}
                 style={{
                   minHeight: MIN_TOUCH,
-                  backgroundColor: colors.mintTint,
+                  backgroundColor: colors.tintMint,
                   borderRadius: 12,
                   paddingHorizontal: 12,
                   justifyContent: 'center',
@@ -231,7 +231,7 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
           autoCapitalize="characters"
         />
         {!patternState.valid && item.pattern !== '' && manualPattern === '' ? (
-          <Text variant="caption" style={{ color: colors.tertiary }}>
+          <Text variant="caption" style={{ color: colors.snooze }}>
             {t('confirm.patternInvalid')}
           </Text>
         ) : null}

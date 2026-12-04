@@ -9,6 +9,7 @@ import { Badge } from '../src/components/Chip';
 import { Header } from '../src/components/Header';
 import { type IconName } from '../src/components/Icon';
 import { Banner, EmptyState, ErrorState, IconTile, Loading } from '../src/components/Misc';
+import { PulseDot } from '../src/components/Motion';
 import { Text } from '../src/components/Text';
 import { qk, useAlerts } from '../src/hooks/queries';
 import { useT } from '../src/i18n';
@@ -77,17 +78,22 @@ export default function Alerts() {
           return (
             <Card
               key={a.id}
-              tone={done ? 'surface' : missed ? 'amber' : 'surface'}
-              borderColor={!done && missed ? colors.tertiary : undefined}
+              tone={done ? 'low' : missed ? 'peach' : 'surface'}
+              borderColor={!done && missed ? colors.snooze : undefined}
               style={[
                 { gap: 10 },
-                done ? { opacity: 0.6, backgroundColor: colors.surfaceVariant } : null,
+                done ? { opacity: 0.7 } : null,
               ]}
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                 <IconTile icon={ICONS[a.type].icon} tint={ICONS[a.type].tint} />
                 <View style={{ flex: 1 }}>
-                  <Text variant="titleMedium">{a.title}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <Text variant="titleMedium" style={{ flexShrink: 1 }}>
+                      {a.title}
+                    </Text>
+                    {!done && missed ? <PulseDot color={colors.snooze} size={10} /> : null}
+                  </View>
                   <Text variant="caption">
                     {a.profileName} · {relativeAgoBn(a.createdAt)}
                   </Text>
