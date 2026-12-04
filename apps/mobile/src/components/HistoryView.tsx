@@ -22,7 +22,6 @@ import {
   SectionTitle,
 } from './Misc';
 import { Text } from './Text';
-import { useTheme } from '../theme/useTheme';
 
 /**
  * Sickness History and Insights (design.md Screen 8): month-by-month timeline for everyone, pattern
@@ -30,7 +29,6 @@ import { useTheme } from '../theme/useTheme';
  * diagnosis, never a dose.
  */
 export function HistoryView({ profileId }: { profileId: string | undefined }) {
-  useTheme();
   const t = useT();
   const entitlements = useEntitlements();
   const { data, isLoading, isError, error, refetch } = useQuery({
@@ -55,7 +53,7 @@ export function HistoryView({ profileId }: { profileId: string | undefined }) {
         {data.patternsLocked || entitlements.data?.tier === 'FREE' ? (
           <Card tone="mint" style={{ gap: 12 }}>
             <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-              <Icon name="lock-outline" size={26} color="accent" />
+              <Icon name="lock-outline" size={26} color="primary" />
               <Text variant="bodyLarge" color="onSurface" style={{ flex: 1 }}>
                 {t('insights.locked')}
               </Text>
@@ -113,7 +111,6 @@ export function HistoryView({ profileId }: { profileId: string | undefined }) {
 
 /** Small bar chart of counts by month plus one plain-Bangla sentence and a lifestyle tip. */
 function PatternCardView({ card }: { card: PatternCard }) {
-  useTheme();
   const t = useT();
   const max = Math.max(1, ...card.monthly.map((m) => m.count));
   return (
@@ -160,7 +157,7 @@ function PatternCardView({ card }: { card: PatternCard }) {
           gap: 8,
         }}
       >
-        <Icon name="lightbulb-on-outline" size={22} color="accent" />
+        <Icon name="lightbulb-on-outline" size={22} color="primary" />
         <Text variant="bodyMedium" color="onSurface" style={{ flex: 1 }}>
           {t('insights.tip')}: {card.tipBn}
         </Text>

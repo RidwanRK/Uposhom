@@ -178,6 +178,7 @@ describe('PII and secrets never reach the logs', () => {
     const PASSWORD = 'APPLINK-PASSWORD-SECRET-9911';
     const MESSAGE = 'my private symptom text 7741';
     const USER_PASSWORD = 'USER-PASSWORD-SECRET-4410';
+    const EMAIL = 'private.person.8812@example.com';
 
     const applink = fakeApplink({
       requestOtp: async () => ok({ referenceNo: REF }),
@@ -197,7 +198,7 @@ describe('PII and secrets never reach the logs', () => {
 
     // Sign-up, step-up, subscribe, pay, and the callbacks that follow.
     const SIGNUP_FORM = {
-      msisdn: MSISDN_LOCAL,
+      email: EMAIL,
       accountType: 'INDIVIDUAL',
       name: 'Test',
       password: USER_PASSWORD,
@@ -207,19 +208,21 @@ describe('PII and secrets never reach the logs', () => {
       url: '/api/v1/auth/signup/request',
       payload: SIGNUP_FORM,
     });
+    const signupCode = h.mail.codeFor(EMAIL);
     const verified = json(
       await h.app.inject({
         method: 'POST',
         url: '/api/v1/auth/signup/verify',
-        payload: { ...SIGNUP_FORM, otp: OTP },
+        payload: { ...SIGNUP_FORM, otp: signupCode },
       }),
     );
     // A sign-in on a new device, so the login path is in the logs too.
     await h.app.inject({
       method: 'POST',
       url: '/api/v1/auth/login',
-      payload: { msisdn: MSISDN_LOCAL, password: USER_PASSWORD },
+      payload: { email: EMAIL, password: USER_PASSWORD },
     });
+    const loginCode = h.mail.codeFor(EMAIL);
     const bearer = { authorization: `Bearer ${verified['token']}` };
     await h.app.inject({
       method: 'POST',
@@ -227,26 +230,33 @@ describe('PII and secrets never reach the logs', () => {
       headers: bearer,
       payload: {},
     });
+    const stepUpCode = h.mail.codeFor(EMAIL);
     const stepUp = json(
       await h.app.inject({
         method: 'POST',
         url: '/api/v1/auth/step-up/verify',
         headers: bearer,
-        payload: { otp: OTP },
+        payload: { otp: stepUpCode },
       }),
     );
+    // Premium: the number is typed here, and bound to the account on verify.
     await h.app.inject({
       method: 'POST',
       url: '/api/v1/billing/subscription/otp/request',
       headers: bearer,
-      payload: { consentAccepted: true, consentWording: 'Pay 30 BDT monthly.' },
+      payload: {
+        msisdn: MSISDN_LOCAL,
+        consentAccepted: true,
+        consentWording: 'Pay 30 BDT monthly.',
+      },
     });
-    await h.app.inject({
+    const subscribed = await h.app.inject({
       method: 'POST',
       url: '/api/v1/billing/subscription/otp/verify',
       headers: bearer,
-      payload: { otp: OTP },
+      payload: { msisdn: MSISDN_LOCAL, otp: OTP },
     });
+    expect(subscribed.statusCode, subscribed.body).toBe(200);
     const started = json(
       await h.app.inject({
         method: 'POST',
@@ -320,6 +330,7 @@ describe('PII and secrets never reach the logs', () => {
       'international number': MSISDN_INTL,
       'subscriber id': SUBSCRIBER,
       'otp code': OTP,
+      'email address': EMAIL,
       'user password': USER_PASSWORD,
       referenceNo: REF,
       requestCorrelator: CORR,
@@ -333,6 +344,12 @@ describe('PII and secrets never reach the logs', () => {
     };
     for (const [what, value] of Object.entries(secrets)) {
       expect(all, `${what} leaked into the logs`).not.toContain(value);
+    }
+    // The emailed codes are random digits: match them as whole numbers, so a timestamp that
+    // happens to contain the same six digits is not taken for a leak.
+    for (const [what, code] of Object.entries({ signupCode, loginCode, stepUpCode })) {
+      const whole = new RegExp(`(?<![0-9])${code}(?![0-9])`);
+      expect(all, `${what} leaked into the logs`).not.toMatch(whole);
     }
     await h.app.close();
   });

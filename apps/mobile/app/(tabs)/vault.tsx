@@ -23,22 +23,21 @@ import { qk, useActiveProfile, useTodayDoses } from '../../src/hooks/queries';
 import { usePaymentGate } from '../../src/hooks/usePaymentGate';
 import { useLang, useT } from '../../src/i18n';
 import { medicineNames } from '../../src/utils/drug';
+import { colors } from '../../src/theme/colors';
 import { formatShortDateBn } from '../../src/utils/dates';
 import { prepareImage } from '../../src/utils/image';
-import { useTheme } from '../../src/theme/useTheme';
 
 type Seg = 'rx' | 'reports' | 'history';
 
 /** Screen 5: Health Vault. Prescription vault, lab report vault, and history (Screen 8) as segments. */
 export default function Vault() {
-  useTheme();
   const t = useT();
   const [seg, setSeg] = useState<Seg>('rx');
   const { profile } = useActiveProfile();
 
   return (
     <ScrollView
-      style={{ flex: 1 }}
+      style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
@@ -80,7 +79,6 @@ export default function Vault() {
 
 /** Current medicines, as the server's schedule lists them. (No prescription-list endpoint exists yet.) */
 function RxList({ profileId }: { profileId: string | undefined }) {
-  useTheme();
   const t = useT();
   const lang = useLang();
   const { data, isLoading, isError, error, refetch } = useTodayDoses(profileId);
@@ -129,7 +127,6 @@ function RxList({ profileId }: { profileId: string | undefined }) {
 }
 
 function ReportList({ profileId }: { profileId: string | undefined }) {
-  useTheme();
   const t = useT();
   const qc = useQueryClient();
   const gate = usePaymentGate();

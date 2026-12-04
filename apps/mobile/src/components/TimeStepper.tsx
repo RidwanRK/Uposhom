@@ -1,11 +1,10 @@
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useT } from '../i18n';
-import { colors, themedStyles } from '../theme/colors';
+import { colors } from '../theme/colors';
 import { MIN_TOUCH, radius } from '../theme/spacing';
 import { formatHHmmBn } from '../utils/bangla';
 import { Icon } from './Icon';
 import { Text } from './Text';
-import { useTheme } from '../theme/useTheme';
 
 function shift(hhmm: string, deltaMin: number): string {
   const [h = 0, m = 0] = hhmm.split(':').map(Number);
@@ -23,7 +22,6 @@ export function TimeStepper({
   value: string;
   onChange: (v: string) => void;
 }) {
-  useTheme();
   const t = useT();
   return (
     <View
@@ -40,7 +38,7 @@ export function TimeStepper({
         onPress={() => onChange(shift(value, -30))}
         style={styles.btn}
       >
-        <Icon name="minus" size={24} color="accent" />
+        <Icon name="minus" size={24} color="primary" />
       </Pressable>
       <Text variant="titleMedium" style={{ flex: 1, textAlign: 'center' }}>
         {formatHHmmBn(value)}
@@ -51,13 +49,13 @@ export function TimeStepper({
         onPress={() => onChange(shift(value, 30))}
         style={styles.btn}
       >
-        <Icon name="plus" size={24} color="accent" />
+        <Icon name="plus" size={24} color="primary" />
       </Pressable>
     </View>
   );
 }
 
-const styles = themedStyles(() => ({
+const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   btn: {
     width: MIN_TOUCH,
@@ -67,4 +65,4 @@ const styles = themedStyles(() => ({
     justifyContent: 'center',
     backgroundColor: colors.mintTint,
   },
-}));
+});

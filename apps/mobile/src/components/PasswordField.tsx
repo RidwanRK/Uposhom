@@ -42,8 +42,8 @@ export function PasswordField({ label, error, hint, ...rest }: Props) {
           alignSelf: 'flex-start',
         }}
       >
-        <Icon name={visible ? 'eye-off-outline' : 'eye-outline'} size={22} color="accent" />
-        <Text variant="bodyLarge" color="accent">
+        <Icon name={visible ? 'eye-off-outline' : 'eye-outline'} size={22} color="primary" />
+        <Text variant="bodyLarge" color="primary">
           {visible ? t('auth.hidePassword') : t('auth.showPassword')}
         </Text>
       </Pressable>

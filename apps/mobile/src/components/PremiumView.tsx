@@ -1,10 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { api } from '../api/endpoints';
 import { BottomSheet } from '../components/BottomSheet';
 import { Button } from '../components/Button';
 import { Card } from '../components/Card';
+import { ContourLines } from '../components/Decor';
 import { Icon } from '../components/Icon';
 import { Banner, ErrorState, Loading } from '../components/Misc';
 import { SubscribeOtpSheet } from '../components/SubscribeOtpSheet';
@@ -12,10 +13,9 @@ import { Text } from '../components/Text';
 import { qk, useSubscription } from '../hooks/queries';
 import { trList, useT } from '../i18n';
 import { useSession } from '../store/session';
-import { colors, themedStyles } from '../theme/colors';
+import { colors } from '../theme/colors';
 import { MIN_TOUCH, radius } from '../theme/spacing';
 import { errorMessage } from '../utils/errors';
-import { useTheme } from '../theme/useTheme';
 
 /**
  * Screen 11: Premium upgrade and consent (also the pharmacy plan in the Subscription tab).
@@ -23,7 +23,6 @@ import { useTheme } from '../theme/useTheme';
  * when the server's own subscription record says ACTIVE (this screen polls), never from the tap alone.
  */
 export function PremiumView() {
-  useTheme();
   const t = useT();
   const qc = useQueryClient();
   const isPharmacy = useSession((s) => s.user?.role === 'PHARMACY_OWNER');
@@ -81,12 +80,13 @@ export function PremiumView() {
   return (
     <View style={{ gap: 16 }}>
       <View style={styles.hero}>
+        <ContourLines opacity={0.26} />
         <View style={styles.crown}>
           <Icon name="crown-outline" size={30} color="primary" />
         </View>
         {perks.map((p) => (
           <View key={p} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
-            <Icon name="check-circle" size={24} color={colors.onPrimary} />
+            <Icon name="check-circle" size={24} color={colors.sand} />
             <Text variant="bodyLarge" style={{ flex: 1, color: colors.onPrimary }}>
               {p}
             </Text>
@@ -177,16 +177,24 @@ export function PremiumView() {
         visible={confirmCancel}
         onClose={() => setConfirmCancel(false)}
         title={t('premium.cancel')}
+        footer={
+          <>
+            <Button label={t('premium.cancel')} variant="danger" onPress={cancel} />
+            <Button
+              label={t('common.back')}
+              variant="ghost"
+              onPress={() => setConfirmCancel(false)}
+            />
+          </>
+        }
       >
         <Text variant="bodyLarge">{t('premium.cancelConfirm')}</Text>
-        <Button label={t('premium.cancel')} variant="danger" onPress={cancel} />
-        <Button label={t('common.back')} variant="ghost" onPress={() => setConfirmCancel(false)} />
       </BottomSheet>
     </View>
   );
 }
 
-const styles = themedStyles(() => ({
+const styles = StyleSheet.create({
   hero: {
     backgroundColor: colors.primary,
     borderRadius: radius.xl,
@@ -197,10 +205,10 @@ const styles = themedStyles(() => ({
   crown: {
     width: 56,
     height: 56,
-    borderRadius: 28,
-    backgroundColor: colors.onPrimary,
+    borderRadius: 18,
+    backgroundColor: colors.sand,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 4,
   },
-}));
+});

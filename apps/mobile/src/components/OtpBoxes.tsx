@@ -1,12 +1,11 @@
 import { useRef, type ComponentRef } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
-import { colors, themedStyles } from '../theme/colors';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { colors } from '../theme/colors';
 import { fonts } from '../theme/typography';
 import { radius } from '../theme/spacing';
 import { toBn } from '../utils/bangla';
 import { OTP_LENGTH, cleanOtp } from '../utils/otp';
 import { Text } from './Text';
-import { useTheme } from '../theme/useTheme';
 
 interface Props {
   value: string;
@@ -15,18 +14,21 @@ interface Props {
   label: string;
   error?: string | null;
   autoFocus?: boolean;
+  /** How many digits: the SMS code's (5) by default, EMAIL_OTP_LENGTH (6) for emailed codes. */
+  length?: number;
 }
 
 /**
- * One box per digit (OTP_LENGTH of them), over a single hidden input, so the keyboard, paste and
- * Android's SMS code autofill all work as usual. Tapping any box opens the keyboard. Digits are
- * shown in Bangla; the value stays Latin for the server.
+ * One box per digit (`length` of them), over a single hidden input, so the keyboard, paste and
+ * one-time-code autofill all work as usual. Tapping any box opens the keyboard. Digits are shown
+ * in Bangla; the value stays Latin for the server.
  */
-export function OtpBoxes({ value, onChange, label, error, autoFocus }: Props) {
-  useTheme();
+export function OtpBoxes({ value, onChange, label, error, autoFocus, length = OTP_LENGTH }: Props) {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
-  const boxes = Array.from({ length: OTP_LENGTH }, (_, i) => value[i] ?? '');
-  const active = Math.min(value.length, OTP_LENGTH - 1);
+  const boxes = Array.from({ length }, (_, i) => value[i] ?? '');
+  const active = Math.min(value.length, length - 1);
+  // Six boxes must still fit a 360dp-wide phone.
+  const boxWidth = length > 5 ? 48 : 56;
 
   return (
     <View style={{ gap: 8 }}>
@@ -41,8 +43,9 @@ export function OtpBoxes({ value, onChange, label, error, autoFocus }: Props) {
             key={i}
             style={[
               styles.box,
+              { width: boxWidth },
               d ? styles.filled : null,
-              i === active && value.length < OTP_LENGTH ? styles.current : null,
+              i === active && value.length < length ? styles.current : null,
               error ? styles.errorBox : null,
             ]}
           >
@@ -56,11 +59,11 @@ export function OtpBoxes({ value, onChange, label, error, autoFocus }: Props) {
         ref={input}
         accessibilityLabel={label}
         value={value}
-        onChangeText={(v) => onChange(cleanOtp(v))}
+        onChangeText={(v) => onChange(cleanOtp(v, length))}
         keyboardType="number-pad"
         textContentType="oneTimeCode"
         autoComplete="sms-otp"
-        maxLength={OTP_LENGTH}
+        maxLength={length}
         autoFocus={autoFocus}
         caretHidden
         style={styles.hidden}
@@ -78,7 +81,7 @@ export function OtpBoxes({ value, onChange, label, error, autoFocus }: Props) {
   );
 }
 
-const styles = themedStyles(() => ({
+const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
   box: {
     width: 56,
@@ -96,4 +99,4 @@ const styles = themedStyles(() => ({
   digit: { fontFamily: fonts.bold, textAlign: 'center' },
   // Off screen but still focusable, so the system keyboard and SMS autofill target it.
   hidden: { position: 'absolute', opacity: 0, height: 1, width: 1 },
-}));
+});

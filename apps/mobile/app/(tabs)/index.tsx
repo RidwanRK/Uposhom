@@ -1,11 +1,11 @@
 import { useFocusEffect, router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import type { Dose } from '@uposhom/shared';
 import { AdherenceRing } from '../../src/components/AdherenceRing';
 import { BottomSheet } from '../../src/components/BottomSheet';
 import { Button } from '../../src/components/Button';
-import { Card } from '../../src/components/Card';
+import { ContourLines } from '../../src/components/Decor';
 import { BUCKET_ICON, BUCKET_TINT, DoseCard } from '../../src/components/DoseCard';
 import { FactsCarousel } from '../../src/components/FactsCarousel';
 import { Icon } from '../../src/components/Icon';
@@ -22,6 +22,7 @@ import { Text } from '../../src/components/Text';
 import {
   canActOn,
   useActiveProfile,
+  useDeviceLock,
   useDoseAction,
   useNow,
   useTodayDoses,
@@ -30,12 +31,11 @@ import { useT, type TKey } from '../../src/i18n';
 import { errorMessage } from '../../src/utils/errors';
 import { getReminderHealth } from '../../src/notifications/reminders';
 import { useSession } from '../../src/store/session';
-import { colors, themedStyles } from '../../src/theme/colors';
+import { colors } from '../../src/theme/colors';
 import { radius } from '../../src/theme/spacing';
 import { bucketWord, toBn, type Bucket } from '../../src/utils/bangla';
 import { bucketOfInstant, dhakaParts, formatDateBn, formatTimeBn } from '../../src/utils/dates';
 import { medicineNames } from '../../src/utils/drug';
-import { useTheme } from '../../src/theme/useTheme';
 
 const BUCKETS: Bucket[] = ['morning', 'noon', 'evening', 'night'];
 const PENDING = new Set<Dose['status']>(['SCHEDULED', 'SNOOZED']);
@@ -51,10 +51,11 @@ function greetingKey(now: number): TKey {
 
 /** Screen 1: Home dashboard, today's routine. */
 export default function Home() {
-  useTheme();
   const t = useT();
   const userName = useSession((s) => s.user?.name);
   const { profile, isLoading: loadingProfile } = useActiveProfile();
+  // A phone kept for one member: their doses, big, and no scanning or managing.
+  const { locked } = useDeviceLock();
   const { data, isLoading, isError, error, refetch, isRefetching } = useTodayDoses(profile?.id);
   const act = useDoseAction(profile?.id);
   const now = useNow();
@@ -96,35 +97,39 @@ export default function Home() {
 
   return (
     <ScrollView
-      style={{ flex: 1 }}
+      style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={styles.content}
       refreshControl={
         <RefreshControl
           refreshing={isRefetching}
           onRefresh={() => void refetch()}
-          colors={[colors.accent]}
+          colors={[colors.primary]}
         />
       }
       showsVerticalScrollIndicator={false}
     >
-      <View style={{ gap: 4 }}>
+      <View style={{ gap: 2 }}>
+        <Text variant="headlineMedium" accessibilityRole="header">
+          {locked && profile
+            ? `${greeting}, ${profile.name}`
+            : userName
+              ? `${greeting}, ${userName}`
+              : greeting}
+        </Text>
         <Text variant="bodyLarge" color="onSurfaceVariant">
           {formatDateBn(now)}
-        </Text>
-        <Text variant="headlineLarge" accessibilityRole="header">
-          {greeting}
-          {userName ? <Text variant="headlineLarge" color="accent">{`, ${userName}`}</Text> : null}
         </Text>
       </View>
 
       {doses.length > 0 ? (
-        <Card tone="lime" style={styles.hero}>
+        <View style={styles.hero}>
+          <ContourLines opacity={0.28} />
           <View style={styles.heroTop}>
             <View style={{ flex: 1, gap: 4 }}>
-              <Text variant="bodyMedium" style={{ color: colors.onPrimary, opacity: 0.72 }}>
+              <Text variant="titleMedium" style={{ color: colors.sand }}>
                 {t('home.title')}
               </Text>
-              <Text variant="headlineLarge" style={{ color: colors.onPrimary }}>
+              <Text variant="headlineSmall" style={{ color: colors.onPrimary }}>
                 {pending.length > 0
                   ? t('home.dosesLeft', { n: toBn(pending.length) })
                   : t('home.allDone')}
@@ -134,26 +139,26 @@ export default function Home() {
               percent={data?.adherenceRate}
               label={t('home.adherence')}
               size={88}
-              onLime
+              onDark
             />
           </View>
           {next ? (
             <View style={styles.next}>
               <View style={styles.nextIcon}>
-                <Icon name="alarm" size={22} color="onPrimary" />
+                <Icon name="alarm" size={24} color="primary" />
               </View>
               <View style={{ flex: 1 }}>
-                <Text variant="caption" style={{ color: colors.primary }}>
+                <Text variant="caption" style={{ color: colors.onPrimary }}>
                   {t('home.nextDose')}
                 </Text>
-                <Text variant="titleMedium" style={{ color: '#F5F6F1' }} numberOfLines={2}>
+                <Text variant="titleMedium" style={{ color: colors.onPrimary }} numberOfLines={2}>
                   {formatTimeBn(next.dueAt)} ·{' '}
                   {medicineNames(next.medicine, next.medicineBn).primary}
                 </Text>
               </View>
             </View>
           ) : null}
-        </Card>
+        </View>
       ) : null}
 
       {act.isError ? (
@@ -170,38 +175,14 @@ export default function Home() {
         />
       ) : null}
 
-      <View style={{ gap: 12 }}>
-        <SectionTitle>{t('home.quickTitle')}</SectionTitle>
-        <View style={styles.tiles}>
-          <ActionTile
-            featured
-            layout="tall"
-            icon="line-scan"
-            label={t('home.tiles.scan')}
-            onPress={() => router.push('/scan')}
-          />
-          <View style={styles.tileColumn}>
-            <ActionTile
-              icon="stethoscope"
-              label={t('home.tiles.symptoms')}
-              onPress={() => router.push('/symptoms')}
-            />
-            <ActionTile
-              icon="chat-question-outline"
-              label={t('home.tiles.ask')}
-              onPress={() => router.push('/voice')}
-            />
-          </View>
-        </View>
-        <ActionTile
-          layout="wide"
-          icon="pill-multiple"
-          label={t('home.tiles.find')}
-          onPress={() => router.push('/(tabs)/explore')}
-        />
-      </View>
-
       {!canAct ? <Banner icon="eye-outline" text={t('home.viewerNote')} tone="mint" /> : null}
+      {locked && profile ? (
+        <Banner
+          icon="cellphone-lock"
+          tone="mint"
+          text={t('deviceLock.lockedNote', { name: profile.name })}
+        />
+      ) : null}
 
       {loadingProfile || (isLoading && !data) ? (
         <Loading label={t('common.loading')} />
@@ -211,8 +192,9 @@ export default function Home() {
         <EmptyState
           icon="pill"
           title={t('home.empty')}
-          actionLabel={t('home.emptyAction')}
-          onAction={() => router.push('/scan')}
+          {...(locked
+            ? {}
+            : { actionLabel: t('home.emptyAction'), onAction: () => router.push('/scan') })}
         />
       ) : (
         grouped.map((g) => (
@@ -240,6 +222,39 @@ export default function Home() {
         ))
       )}
 
+      {/* Quick actions after the doses: taking today's medicine is the first job here. */}
+      <View style={{ gap: 12 }}>
+        <SectionTitle>{t('home.quickTitle')}</SectionTitle>
+        <View style={styles.tiles}>
+          {locked ? null : (
+            <ActionTile
+              icon="line-scan"
+              tint="sky"
+              label={t('home.tiles.scan')}
+              onPress={() => router.push('/scan')}
+            />
+          )}
+          <ActionTile
+            icon="stethoscope"
+            tint="rose"
+            label={t('home.tiles.symptoms')}
+            onPress={() => router.push('/symptoms')}
+          />
+          <ActionTile
+            icon="chat-question-outline"
+            tint="lilac"
+            label={t('home.tiles.ask')}
+            onPress={() => router.push('/voice')}
+          />
+          <ActionTile
+            icon="pill-multiple"
+            tint="peach"
+            label={t('home.tiles.find')}
+            onPress={() => router.push('/(tabs)/explore')}
+          />
+        </View>
+      </View>
+
       <FactsCarousel />
 
       <BottomSheet visible={!!skipFor} onClose={() => setSkipFor(null)} title={t('dose.skipTitle')}>
@@ -260,28 +275,32 @@ export default function Home() {
   );
 }
 
-const styles = themedStyles(() => ({
+const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingTop: 4, gap: 20, paddingBottom: 32 },
-  hero: { padding: 20, gap: 18 },
+  hero: {
+    backgroundColor: colors.primary,
+    borderRadius: 26,
+    padding: 18,
+    gap: 16,
+    overflow: 'hidden',
+  },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   next: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    padding: 10,
-    paddingRight: 16,
-    borderRadius: radius.pill,
-    backgroundColor: colors.onPrimary,
+    padding: 12,
+    borderRadius: radius.lg,
+    backgroundColor: 'rgba(255,255,255,0.14)',
   },
   nextIcon: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tiles: { flexDirection: 'row', gap: 12 },
-  tileColumn: { flex: 1, gap: 12 },
+  tiles: { flexDirection: 'row', gap: 8 },
   bucket: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-}));
+});

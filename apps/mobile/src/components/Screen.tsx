@@ -3,14 +3,14 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  StyleSheet,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { themedStyles } from '../theme/colors';
-import { useTheme } from '../theme/useTheme';
-import { Glow } from './Decor';
+import { colors } from '../theme/colors';
+import { ActionBar } from './ActionBar';
 
 interface Props {
   children: ReactNode;
@@ -18,10 +18,12 @@ interface Props {
   /** Edges to pad for the system bars. Tab screens already sit under a top bar. */
   edges?: ('top' | 'bottom' | 'left' | 'right')[];
   contentStyle?: StyleProp<ViewStyle>;
+  /**
+   * The screen's main action(s), pinned to the bottom in an ActionBar (main action first). It stays
+   * visible while the content scrolls and rises above the keyboard.
+   */
   footer?: ReactNode;
   keyboard?: boolean;
-  /** Draw the olive glow behind the top edge. Screens with a Header get it from the Header. */
-  glow?: boolean;
 }
 
 export function Screen({
@@ -31,12 +33,14 @@ export function Screen({
   contentStyle,
   footer,
   keyboard = true,
-  glow = false,
 }: Props) {
-  useTheme();
+  // The action bar pads itself for the navigation bar, so the screen does not pad the bottom again.
+  const bottomInset = edges.includes('bottom');
+  const safeEdges = footer ? edges.filter((e) => e !== 'bottom') : edges;
   const body = scroll ? (
     <ScrollView
-      contentContainerStyle={[styles.content, contentStyle]}
+      style={styles.flex}
+      contentContainerStyle={[styles.content, footer ? styles.withFooter : null, contentStyle]}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
@@ -46,24 +50,21 @@ export function Screen({
     <View style={[styles.content, styles.flex, contentStyle]}>{children}</View>
   );
   return (
-    <View style={styles.safe}>
-      {glow ? <Glow /> : null}
-      <SafeAreaView style={styles.flex} edges={edges}>
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : keyboard ? 'height' : undefined}
-        >
-          {body}
-          {footer}
-        </KeyboardAvoidingView>
-      </SafeAreaView>
-    </View>
+    <SafeAreaView style={styles.safe} edges={safeEdges}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : keyboard ? 'height' : undefined}
+      >
+        {body}
+        {footer ? <ActionBar inset={bottomInset}>{footer}</ActionBar> : null}
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
-const styles = themedStyles(() => ({
-  // Transparent: the page colour and the glow come from the stack and the Header above.
-  safe: { flex: 1 },
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1 },
-  content: { paddingHorizontal: 20, paddingTop: 8, gap: 16, paddingBottom: 32 },
-}));
+  content: { paddingHorizontal: 20, paddingTop: 12, gap: 20, paddingBottom: 36 },
+  withFooter: { paddingBottom: 24 },
+});

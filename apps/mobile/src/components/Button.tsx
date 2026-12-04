@@ -1,46 +1,43 @@
-import { useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  View,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
-import { colors, themed } from '../theme/colors';
-import { MIN_TOUCH, radius } from '../theme/spacing';
-import { useTheme } from '../theme/useTheme';
+import type { StyleProp, ViewStyle } from 'react-native';
+import { useSettings, TEXT_SCALE_LARGE } from '../store/settings';
+import { colors } from '../theme/colors';
 import { Icon, type IconName } from './Icon';
-import { Text } from './Text';
+import { Button as GButton, ButtonSpinner, ButtonText } from './ui/button';
 
 type Variant = 'primary' | 'secondary' | 'tonal' | 'danger' | 'success' | 'ghost' | 'light';
+type GVariant = 'primary' | 'outline' | 'tonal' | 'danger' | 'success' | 'ghost' | 'light';
 
-type VariantStyle = { bg: string; fg: string; border?: string };
+/** 'secondary' is the white button with a green outline. */
+const TO_GLUESTACK: Record<Variant, GVariant> = {
+  primary: 'primary',
+  secondary: 'outline',
+  tonal: 'tonal',
+  danger: 'danger',
+  success: 'success',
+  ghost: 'ghost',
+  light: 'light',
+};
 
-const STYLES: Record<Variant, VariantStyle> = themed(() => ({
-  /** The one loud action on a screen: solid lime, ink label. */
-  primary: { bg: colors.primary, fg: colors.onPrimary },
-  /** Outlined, no fill: sits on a card or the page. */
-  secondary: { bg: 'transparent', fg: colors.onSurface, border: colors.outline },
-  tonal: { bg: colors.primaryContainer, fg: colors.onPrimaryContainer },
-  danger: { bg: colors.emergency, fg: colors.onError },
-  success: { bg: colors.taken, fg: colors.onTaken },
-  ghost: { bg: 'transparent', fg: colors.accent },
-  /** The inverse pill: white on night, ink on light. */
-  light: { bg: colors.inverseSurface, fg: colors.onInverseSurface },
-}));
+/** Icon and spinner colour per variant (the label colour lives in the gluestack button styles). */
+const FG: Record<GVariant | 'disabled', string> = {
+  primary: colors.onPrimary,
+  outline: colors.primary,
+  tonal: colors.onPrimaryContainer,
+  danger: colors.onError,
+  success: colors.onPrimary,
+  ghost: colors.primary,
+  light: colors.primary,
+  disabled: colors.onSurfaceVariant,
+};
 
-/** A disabled button stays readable: a flat chip with muted text, never a faded colour. */
-const DISABLED: VariantStyle = themed(() => ({
-  bg: colors.surfaceVariant,
-  fg: colors.onSurfaceVariant,
-  border: colors.outlineSoft,
-}));
+const LABEL = { md: [16, 23], lg: [17, 24], xl: [18, 26] } as const;
 
 interface Props {
   label: string;
   onPress?: () => void;
   variant?: Variant;
+  /** md is 56dp (every button), lg 64dp for a screen's main action, xl 72dp for emergencies. */
+  size?: 'md' | 'lg' | 'xl';
   icon?: IconName;
   loading?: boolean;
   disabled?: boolean;
@@ -51,16 +48,15 @@ interface Props {
 }
 
 /**
- * Pill-shaped button, minimum 56dp tall (design.md section 4).
- *
- * The style is a plain array, never a `style={({ pressed }) => ...}` function: with NativeWind's
- * JSX transform, Pressable is wrapped by react-native-css-interop, which can drop a style function,
- * and the button then lost its background. The pressed state is tracked here instead.
+ * The app's button: a gluestack-ui Button styled for Uposhom (src/components/ui/button). Pill shaped,
+ * at least 56dp tall (design.md section 4); the label grows with the larger-text setting and wraps
+ * instead of being cut off.
  */
 export function Button({
   label,
   onPress,
   variant = 'primary',
+  size = 'md',
   icon,
   loading,
   disabled,
@@ -68,62 +64,45 @@ export function Button({
   style,
   accessibilityHint,
 }: Props) {
-  useTheme();
-  const [pressed, setPressed] = useState(false);
-  const off = !!disabled && !loading;
-  const s = off ? DISABLED : STYLES[variant];
-  const inactive = disabled || loading;
+  const large = useSettings((s) => s.largeText);
+  const inactive = !!disabled || !!loading;
+  const g: GVariant | 'disabled' = disabled && !loading ? 'disabled' : TO_GLUESTACK[variant];
+  const fg = FG[g];
+  const [fontSize, lineHeight] = LABEL[size];
+  const scale = large ? TEXT_SCALE_LARGE : 1;
   return (
-    <Pressable
+    <GButton
+      variant={g}
+      size={size}
+      onPress={onPress}
+      isDisabled={inactive}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled: !!inactive, busy: !!loading }}
-      disabled={inactive}
-      onPress={onPress}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
-      android_ripple={{ color: 'rgba(0,0,0,0.12)' }}
-      style={[
-        styles.base,
-        {
-          backgroundColor: s.bg,
-          borderColor: s.border ?? 'transparent',
-          borderWidth: s.border ? 1.5 : 0,
-        },
-        !fullWidth && styles.inline,
-        pressed && !inactive && styles.pressed,
-        style,
-      ]}
+      accessibilityState={{ disabled: inactive, busy: !!loading }}
+      android_ripple={
+        variant === 'ghost' || variant === 'secondary' || variant === 'light'
+          ? { color: 'rgba(19,107,88,0.12)' }
+          : { color: 'rgba(255,255,255,0.25)' }
+      }
+      style={[fullWidth ? { alignSelf: 'stretch' } : { alignSelf: 'flex-start' }, style]}
     >
       {loading ? (
-        <ActivityIndicator color={s.fg} />
+        <ButtonSpinner color={fg} />
       ) : (
-        <View style={styles.row}>
-          {icon ? <Icon name={icon} size={22} color={s.fg} /> : null}
-          <Text
-            variant="labelLarge"
-            style={{ color: s.fg, flexShrink: 1, textAlign: 'center', fontSize: 16 }}
+        <>
+          {icon ? <Icon name={icon} size={size === 'md' ? 22 : 24} color={fg} /> : null}
+          <ButtonText
+            style={{
+              fontSize: fontSize * scale,
+              lineHeight: lineHeight * scale,
+              includeFontPadding: false,
+            }}
           >
             {label}
-          </Text>
-        </View>
+          </ButtonText>
+        </>
       )}
-    </Pressable>
+    </GButton>
   );
 }
-
-const styles = StyleSheet.create({
-  base: {
-    minHeight: MIN_TOUCH,
-    minWidth: MIN_TOUCH,
-    borderRadius: radius.pill,
-    paddingHorizontal: 22,
-    paddingVertical: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  inline: { alignSelf: 'flex-start' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  pressed: { opacity: 0.86, transform: [{ scale: 0.98 }] },
-});

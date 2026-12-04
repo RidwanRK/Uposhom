@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import type { LinkRole, MealTimes, ProfileLink } from '@uposhom/shared';
 import { api } from '../../src/api/endpoints';
 import { AppointmentsSection } from '../../src/components/AppointmentsSection';
@@ -23,16 +23,19 @@ import { StepUpSheet } from '../../src/components/StepUpSheet';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
 import { TimeStepper } from '../../src/components/TimeStepper';
-import { qk, useCircle } from '../../src/hooks/queries';
+import { useNotify } from '../../src/components/Toast';
+import { qk, useCircle, usePhoneLinking } from '../../src/hooks/queries';
 import { bn, useT } from '../../src/i18n';
-import { themedStyles } from '../../src/theme/colors';
+import { useSettings } from '../../src/store/settings';
+import { colors, tints } from '../../src/theme/colors';
+import { radius } from '../../src/theme/spacing';
 import { formatPercentBn, toLatinDigits } from '../../src/utils/bangla';
 import { errorMessage } from '../../src/utils/errors';
 import { normalizeBdMsisdn } from '../../src/utils/phone';
 import { cleanOtp, isOtpComplete } from '../../src/utils/otp';
-import { useTheme } from '../../src/theme/useTheme';
 
 const ROLES: LinkRole[] = ['ADMIN', 'CAREGIVER', 'VIEWER'];
+const MEAL_KEYS = ['morning', 'noon', 'evening', 'night'] as const;
 const DEFAULT_MEALS: MealTimes = {
   morning: '08:00',
   noon: '13:30',
@@ -42,21 +45,23 @@ const DEFAULT_MEALS: MealTimes = {
 
 /** Screen 14: Profile details. Fields, meal times, quiet hours, roles, secondary caregiver, own phone. */
 export default function ProfileDetails() {
-  useTheme();
   const t = useT();
   const qc = useQueryClient();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, isLoading, isError, error, refetch } = useCircle();
   const profile = data?.profiles.find((p) => p.id === id);
   const isAdmin = profile?.myRole === 'ADMIN';
+  const phoneLinking = usePhoneLinking();
+  const lockToProfile = useSettings((s) => s.lockToProfile);
+  const [lockOpen, setLockOpen] = useState(false);
 
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
   const [allergies, setAllergies] = useState('');
   const [meals, setMeals] = useState<MealTimes>(DEFAULT_MEALS);
   const [quiet, setQuiet] = useState({ start: '22:00', end: '06:00' });
-  const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  const notify = useNotify();
   const [removeFor, setRemoveFor] = useState<ProfileLink | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [invitePhone, setInvitePhone] = useState('');
@@ -79,6 +84,16 @@ export default function ProfileDetails() {
 
   const refresh = () => qc.invalidateQueries({ queryKey: qk.circle });
 
+  /** Something on the form differs from what is saved: only then is Save offered. */
+  const dirty =
+    !!profile &&
+    (name.trim() !== profile.name ||
+      age !== (profile.age != null ? String(profile.age) : '') ||
+      allergies !== (profile.allergies ?? '') ||
+      MEAL_KEYS.some((k) => meals[k] !== profile.mealTimes[k]) ||
+      quiet.start !== (profile.quietHours?.start ?? '22:00') ||
+      quiet.end !== (profile.quietHours?.end ?? '06:00'));
+
   const save = async () => {
     if (!profile) return;
     setBusy(true);
@@ -91,8 +106,9 @@ export default function ProfileDetails() {
         quietHours: quiet,
       });
       await refresh();
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2500);
+      notify(t('profile.saved'));
+    } catch (e) {
+      notify(errorMessage(e, t), 'error');
     } finally {
       setBusy(false);
     }
@@ -130,9 +146,24 @@ export default function ProfileDetails() {
   return (
     <>
       <Header title={profile.name} />
-      <Screen edges={['bottom']}>
+      <Screen
+        edges={['bottom']}
+        footer={
+          isAdmin ? (
+            // Pinned, so Save is in the same place however far down the person has scrolled.
+            <Button
+              label={t('common.save')}
+              icon="content-save-outline"
+              size="lg"
+              loading={busy}
+              disabled={!dirty || !name.trim()}
+              onPress={save}
+            />
+          ) : undefined
+        }
+      >
         <View style={styles.hero}>
-          <Avatar name={profile.name} size={92} ring />
+          <Avatar emoji={profile.avatar} size={84} bg={colors.surface} />
           <Text variant="headlineSmall" style={{ textAlign: 'center' }}>
             {profile.name}
           </Text>
@@ -214,14 +245,6 @@ export default function ProfileDetails() {
           />
         </Card>
 
-        {isAdmin ? (
-          <Button
-            label={saved ? t('profile.saved') : t('common.save')}
-            loading={busy}
-            onPress={save}
-          />
-        ) : null}
-
         <View style={{ gap: 10 }}>
           <SectionTitle>{t('profile.people')}</SectionTitle>
           {(profile.links ?? []).map((l) => (
@@ -276,7 +299,7 @@ export default function ProfileDetails() {
               ) : null}
             </Card>
           ))}
-          {isAdmin ? (
+          {isAdmin && phoneLinking ? (
             <Button
               label={t('profile.invite')}
               icon="account-plus-outline"
@@ -288,27 +311,58 @@ export default function ProfileDetails() {
 
         <AppointmentsSection profileId={profile.id} canEdit={profile.myRole !== 'VIEWER'} />
 
-        <Card style={{ gap: 10 }}>
-          <SectionTitle>{t('profile.ownPhone')}</SectionTitle>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <IconTile
-              icon={profile.phoneLinked ? 'cellphone-check' : 'cellphone-off'}
-              tint={profile.phoneLinked ? 'mint' : 'peach'}
-              size={44}
-            />
-            <Text variant="bodyLarge" style={{ flex: 1 }}>
-              {profile.phoneLinked ? t('profile.phoneLinked') : t('profile.phoneNotLinked')}
-            </Text>
-          </View>
-          {isAdmin ? (
+        {isAdmin ? (
+          <Card style={{ gap: 10 }}>
+            <SectionTitle>{t('deviceLock.section')}</SectionTitle>
             <Button
-              label={t('profile.reverify')}
+              label={t('deviceLock.lockAction', { name: profile.name })}
+              icon="cellphone-lock"
               variant="secondary"
-              onPress={() => setLinkOpen(true)}
+              onPress={() => setLockOpen(true)}
             />
-          ) : null}
-        </Card>
+          </Card>
+        ) : null}
+
+        {phoneLinking ? (
+          <Card style={{ gap: 10 }}>
+            <SectionTitle>{t('profile.ownPhone')}</SectionTitle>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <IconTile
+                icon={profile.phoneLinked ? 'cellphone-check' : 'cellphone-off'}
+                tint={profile.phoneLinked ? 'mint' : 'peach'}
+                size={44}
+              />
+              <Text variant="bodyLarge" style={{ flex: 1 }}>
+                {profile.phoneLinked ? t('profile.phoneLinked') : t('profile.phoneNotLinked')}
+              </Text>
+            </View>
+            {isAdmin ? (
+              <Button
+                label={t('profile.reverify')}
+                variant="secondary"
+                onPress={() => setLinkOpen(true)}
+              />
+            ) : null}
+          </Card>
+        ) : null}
       </Screen>
+
+      <BottomSheet
+        visible={lockOpen}
+        onClose={() => setLockOpen(false)}
+        title={t('deviceLock.lockTitle', { name: profile.name })}
+      >
+        <Text variant="bodyLarge">{t('deviceLock.lockBody')}</Text>
+        <Button
+          label={t('deviceLock.lockConfirm')}
+          icon="cellphone-lock"
+          onPress={() => {
+            lockToProfile(profile.id);
+            setLockOpen(false);
+            router.replace('/(tabs)');
+          }}
+        />
+      </BottomSheet>
 
       <StepUpSheet
         visible={!!removeFor}
@@ -408,11 +462,13 @@ export default function ProfileDetails() {
   );
 }
 
-const styles = themedStyles(() => ({
+const styles = StyleSheet.create({
   hero: {
     alignItems: 'center',
     gap: 8,
-    paddingVertical: 8,
+    padding: 20,
+    borderRadius: radius.xl,
+    backgroundColor: tints.mint.bg,
   },
   heroBadges: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
-}));
+});

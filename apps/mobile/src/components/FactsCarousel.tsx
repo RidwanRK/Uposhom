@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, FlatList, View, type LayoutChangeEvent } from 'react-native';
+import {
+  AccessibilityInfo,
+  FlatList,
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
 import { TIPS } from '../data/tips';
 import { useLang, useT } from '../i18n';
-import { colors, themedStyles } from '../theme/colors';
+import { colors } from '../theme/colors';
 import { toBn } from '../utils/bangla';
 import { IconTile } from './Misc';
 import { Text } from './Text';
-import { useTheme } from '../theme/useTheme';
 
 const INTERVAL_MS = 6000;
 
@@ -16,7 +21,6 @@ const INTERVAL_MS = 6000;
  * and always has manual swipe plus position dots.
  */
 export function FactsCarousel() {
-  useTheme();
   const t = useT();
   const lang = useLang();
   const listRef = useRef<FlatList>(null);
@@ -100,13 +104,13 @@ export function FactsCarousel() {
   );
 }
 
-const styles = themedStyles(() => ({
+const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.mintTint,
-    borderRadius: 32,
-    paddingVertical: 18,
+    backgroundColor: colors.sandSoft,
+    borderRadius: 20,
+    paddingVertical: 14,
     borderWidth: 1,
-    borderColor: colors.outlineSoft,
+    borderColor: '#F3E2C4',
   },
   header: {
     flexDirection: 'row',
@@ -116,6 +120,6 @@ const styles = themedStyles(() => ({
     paddingBottom: 10,
   },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingTop: 6 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.outline },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#E6CFA6' },
   dotOn: { width: 20, backgroundColor: colors.primary },
-}));
+});

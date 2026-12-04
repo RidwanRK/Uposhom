@@ -9,8 +9,13 @@ export const subscriptionStatusResponse = z.object({
 });
 export type SubscriptionStatusResponse = z.infer<typeof subscriptionStatusResponse>;
 
-/** Step 1 of subscribing: the consent the person ticked. The server records it, then sends the OTP. */
+/**
+ * Step 1 of subscribing: the phone number to bill and the consent the person ticked. The server
+ * records the consent, then Applink texts an OTP to that number. A number already verified on the
+ * account must be the one sent; a number held by another account is refused.
+ */
 export const subscribeBody = z.object({
+  msisdn: z.string(),
   consentAccepted: z.literal(true),
   /** Exact wording shown on screen, stored as consent evidence. */
   consentWording: z.string(),
@@ -22,13 +27,25 @@ export const subscribeOtpRequestResponse = z.object({
   expiresInSeconds: z.number(),
 });
 
-/** Step 2: the code the person received. A successful verify activates the subscription. */
-export const subscribeOtpVerifyBody = z.object({ otp: z.string() });
+/**
+ * Step 2: the same number and the code it received. A successful verify binds the number to the
+ * account and activates the subscription.
+ */
+export const subscribeOtpVerifyBody = z.object({ msisdn: z.string(), otp: z.string() });
 
 export const caasPurpose = z.enum(['SCAN', 'DOCTOR_SUMMARY', 'REPORT_EXPLAIN']);
 export type CaasPurpose = z.infer<typeof caasPurpose>;
 
-export const caasInitiateBody = z.object({ purpose: caasPurpose, consentWording: z.string() });
+/**
+ * `msisdn` is the phone to charge, needed only when the account has no number (Premium binds one).
+ * It is used for this payment alone and not saved to the account. With a number on the account
+ * it is ignored. Missing when needed: 422 PHONE_REQUIRED.
+ */
+export const caasInitiateBody = z.object({
+  purpose: caasPurpose,
+  consentWording: z.string(),
+  msisdn: z.string().max(20).optional(),
+});
 export const caasInitiateResponse = z.object({
   chargeId: z.string(),
   amount: z.string(), // '5.00' (server-side, equal to what was disclosed)

@@ -15,7 +15,6 @@ import { useT } from '../src/i18n';
 import { colors, type TintName } from '../src/theme/colors';
 import { durationBn, formatTimeBn, relativeAgoBn } from '../src/utils/dates';
 import { errorMessage } from '../src/utils/errors';
-import { useTheme } from '../src/theme/useTheme';
 
 const ICONS: Record<AlertItem['type'], { icon: IconName; tint: TintName }> = {
   MISSED_DOSE: { icon: 'alert-circle-outline', tint: 'peach' },
@@ -31,7 +30,6 @@ const ICONS: Record<AlertItem['type'], { icon: IconName; tint: TintName }> = {
  * and stay in the list.
  */
 export default function Alerts() {
-  useTheme();
   const t = useT();
   const qc = useQueryClient();
   const { data, isLoading, isError, error, refetch, isRefetching } = useAlerts();
@@ -56,7 +54,7 @@ export default function Alerts() {
     <>
       <Header title={t('alerts.title')} />
       <ScrollView
-        style={{ flex: 1 }}
+        style={{ flex: 1, backgroundColor: colors.background }}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, gap: 14, paddingBottom: 32 }}
         refreshControl={
           <RefreshControl

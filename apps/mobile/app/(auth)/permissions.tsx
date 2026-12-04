@@ -13,7 +13,6 @@ import { requestNotificationPermission } from '../../src/notifications/reminders
 import { colors, type TintName } from '../../src/theme/colors';
 import { toBn } from '../../src/utils/bangla';
 import { openAppSettings } from '../../src/utils/permissions';
-import { useTheme } from '../../src/theme/useTheme';
 
 interface Step {
   key: 'notifications' | 'camera' | 'microphone';
@@ -42,7 +41,6 @@ const WHY = {
  * Location is asked later, only when the pharmacy search needs it. Battery setup (Screen 17) follows.
  */
 export default function Permissions() {
-  useTheme();
   const t = useT();
   const [i, setI] = useState(0);
   const [granted, setGranted] = useState<Record<string, boolean>>({});
@@ -83,7 +81,33 @@ export default function Permissions() {
   const done = granted[step.key];
 
   return (
-    <Screen glow contentStyle={{ gap: 22, paddingTop: 32, alignItems: 'stretch' }}>
+    <Screen
+      contentStyle={{ gap: 22, paddingTop: 32, alignItems: 'stretch' }}
+      footer={
+        done ? (
+          <Button label={t('auth.permissions.continue')} size="lg" onPress={next} />
+        ) : (
+          <>
+            {blocked[step.key] ? (
+              <Button
+                label={t('common.openSettings')}
+                size="lg"
+                icon="cog-outline"
+                onPress={() => void openAppSettings()}
+              />
+            ) : (
+              <Button
+                label={t('auth.permissions.allow')}
+                size="lg"
+                loading={busy}
+                onPress={allow}
+              />
+            )}
+            <Button label={t('auth.permissions.skip')} variant="ghost" onPress={next} />
+          </>
+        )
+      }
+    >
       <View style={{ alignItems: 'center', gap: 8 }}>
         <View
           style={{ flexDirection: 'row', gap: 6 }}
@@ -117,31 +141,14 @@ export default function Permissions() {
         </Text>
       </View>
       {done ? (
-        <>
-          <Text variant="titleMedium" style={{ textAlign: 'center', color: colors.taken }}>
-            ✓ {t('auth.permissions.allowed')}
-          </Text>
-          <Button label={t('auth.permissions.continue')} onPress={next} />
-        </>
-      ) : (
-        <>
-          {blocked[step.key] ? (
-            <>
-              <Text variant="bodyMedium" style={{ textAlign: 'center', color: colors.emergency }}>
-                {t('auth.permissions.blocked')}
-              </Text>
-              <Button
-                label={t('common.openSettings')}
-                icon="cog-outline"
-                onPress={() => void openAppSettings()}
-              />
-            </>
-          ) : (
-            <Button label={t('auth.permissions.allow')} loading={busy} onPress={allow} />
-          )}
-          <Button label={t('auth.permissions.skip')} variant="ghost" onPress={next} />
-        </>
-      )}
+        <Text variant="titleMedium" style={{ textAlign: 'center', color: colors.taken }}>
+          ✓ {t('auth.permissions.allowed')}
+        </Text>
+      ) : blocked[step.key] ? (
+        <Text variant="bodyMedium" style={{ textAlign: 'center', color: colors.emergency }}>
+          {t('auth.permissions.blocked')}
+        </Text>
+      ) : null}
     </Screen>
   );
 }

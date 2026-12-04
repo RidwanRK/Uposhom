@@ -13,14 +13,13 @@ import { Screen } from '../src/components/Screen';
 import { Text } from '../src/components/Text';
 import { TextField } from '../src/components/TextField';
 import { TimeStepper } from '../src/components/TimeStepper';
-import { qk } from '../src/hooks/queries';
+import { qk, usePhoneLinking } from '../src/hooks/queries';
 import { colors } from '../src/theme/colors';
 import { bn, useT } from '../src/i18n';
 import { toLatinDigits } from '../src/utils/bangla';
 import { errorMessage } from '../src/utils/errors';
 import { normalizeBdMsisdn } from '../src/utils/phone';
 import { OTP_LENGTH, cleanOtp, isOtpComplete } from '../src/utils/otp';
-import { useTheme } from '../src/theme/useTheme';
 
 const RELS = ['FATHER', 'MOTHER', 'SON', 'DAUGHTER', 'SPOUSE', 'OTHER'] as const;
 const DEFAULT_MEALS: MealTimes = {
@@ -35,9 +34,10 @@ const DEFAULT_MEALS: MealTimes = {
  * their explicit consent. The dialog first says what they are opting into, and the code lasts 5 minutes.
  */
 export default function AddDependent() {
-  useTheme();
   const t = useT();
   const qc = useQueryClient();
+  // Off (FAMILY_PHONE_LINKING): no phone field, the member lives under the admin's number.
+  const phoneLinking = usePhoneLinking();
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
   const [rel, setRel] = useState<(typeof RELS)[number]>('FATHER');
@@ -52,8 +52,9 @@ export default function AddDependent() {
 
   const save = async () => {
     if (!name.trim()) return setError(t('confirm.needFix'));
-    const normalized = phone.trim() ? normalizeBdMsisdn(phone) : null;
-    if (phone.trim() && !normalized) return setError(t('auth.phone.invalid'));
+    const typed = phoneLinking ? phone.trim() : '';
+    const normalized = typed ? normalizeBdMsisdn(typed) : null;
+    if (typed && !normalized) return setError(t('auth.phone.invalid'));
     setBusy(true);
     setError(null);
     try {
@@ -121,45 +122,57 @@ export default function AddDependent() {
     return (
       <>
         <Header title={t('addDependent.consentTitle')} onBack={() => router.back()} />
-        <Screen edges={['bottom']}>
+        <Screen
+          edges={['bottom']}
+          footer={
+            <>
+              {!codeSent ? (
+                <Button
+                  label={t('addDependent.consentSend')}
+                  size="lg"
+                  loading={busy}
+                  onPress={sendCode}
+                />
+              ) : (
+                <Button
+                  label={t('addDependent.consentVerify')}
+                  size="lg"
+                  loading={busy}
+                  disabled={!isOtpComplete(otp)}
+                  onPress={verify}
+                />
+              )}
+              <Button
+                label={t('addDependent.consentSkip')}
+                variant="ghost"
+                onPress={() => router.back()}
+              />
+            </>
+          }
+        >
           <Card tone="mint">
             <Text variant="bodyLarge" color="onSurface">
               {t('addDependent.consentBody')}
             </Text>
           </Card>
           {!codeSent ? (
-            <>
-              <Button label={t('addDependent.consentSend')} loading={busy} onPress={sendCode} />
-              {error ? (
-                <Text variant="bodyMedium" style={{ color: colors.emergency }}>
-                  {error}
-                </Text>
-              ) : null}
-            </>
+            error ? (
+              <Text variant="bodyMedium" style={{ color: colors.emergency }}>
+                {error}
+              </Text>
+            ) : null
           ) : (
-            <>
-              <TextField
-                label={t('auth.otp.label')}
-                value={otp}
-                onChangeText={(v) => setOtp(cleanOtp(v))}
-                keyboardType="number-pad"
-                maxLength={OTP_LENGTH}
-                error={error}
-                style={{ fontSize: 28, textAlign: 'center', letterSpacing: 8 }}
-              />
-              <Button
-                label={t('addDependent.consentVerify')}
-                loading={busy}
-                disabled={!isOtpComplete(otp)}
-                onPress={verify}
-              />
-            </>
+            <TextField
+              label={t('auth.otp.label')}
+              value={otp}
+              onChangeText={(v) => setOtp(cleanOtp(v))}
+              keyboardType="number-pad"
+              maxLength={OTP_LENGTH}
+              error={error}
+              autoFocus
+              style={{ fontSize: 28, textAlign: 'center', letterSpacing: 8 }}
+            />
           )}
-          <Button
-            label={t('addDependent.consentSkip')}
-            variant="ghost"
-            onPress={() => router.back()}
-          />
         </Screen>
       </>
     );
@@ -168,7 +181,29 @@ export default function AddDependent() {
   return (
     <>
       <Header title={t('addDependent.title')} />
-      <Screen edges={['bottom']}>
+      <Screen
+        edges={['bottom']}
+        footer={
+          <>
+            {error ? (
+              <Text
+                variant="bodyMedium"
+                style={{ color: colors.emergency, textAlign: 'center' }}
+                accessibilityLiveRegion="assertive"
+              >
+                {error}
+              </Text>
+            ) : null}
+            <Button
+              label={t('addDependent.save')}
+              size="lg"
+              icon="account-check-outline"
+              loading={busy}
+              onPress={save}
+            />
+          </>
+        }
+      >
         <TextField label={t('addDependent.name')} value={name} onChangeText={setName} />
         <TextField
           label={t('addDependent.age')}
@@ -189,13 +224,15 @@ export default function AddDependent() {
             ))}
           </View>
         </View>
-        <TextField
-          label={t('addDependent.phone')}
-          hint={t('addDependent.phoneHint')}
-          value={phone}
-          onChangeText={setPhone}
-          keyboardType="phone-pad"
-        />
+        {phoneLinking ? (
+          <TextField
+            label={t('addDependent.phone')}
+            hint={t('addDependent.phoneHint')}
+            value={phone}
+            onChangeText={setPhone}
+            keyboardType="phone-pad"
+          />
+        ) : null}
         <Card style={{ gap: 8 }}>
           <Text variant="titleLarge">{t('addDependent.mealTimes')}</Text>
           <TimeStepper
@@ -219,12 +256,6 @@ export default function AddDependent() {
             onChange={(v) => setMeals({ ...meals, night: v })}
           />
         </Card>
-        {error ? (
-          <Text variant="bodyMedium" style={{ color: colors.emergency }}>
-            {error}
-          </Text>
-        ) : null}
-        <Button label={t('addDependent.save')} loading={busy} onPress={save} />
       </Screen>
     </>
   );

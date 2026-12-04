@@ -1,6 +1,6 @@
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
-import { Linking, View } from 'react-native';
+import { View } from 'react-native';
 import { PASSWORD_MIN_LENGTH } from '@uposhom/shared';
 import { api } from '../../src/api/endpoints';
 import { Button } from '../../src/components/Button';
@@ -11,28 +11,24 @@ import { PasswordField } from '../../src/components/PasswordField';
 import { Screen } from '../../src/components/Screen';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
-import { SUPPORT_EMAIL, SUPPORT_PHONE } from '../../src/config/support';
 import { useT } from '../../src/i18n';
 import { useSession } from '../../src/store/session';
 import { colors } from '../../src/theme/colors';
 import { authErrorCode, authErrorText, isAccountExists } from '../../src/utils/authErrors';
-import { toBn } from '../../src/utils/bangla';
-import { normalizeBdMsisdn } from '../../src/utils/phone';
-import { useTheme } from '../../src/theme/useTheme';
+import { normalizeEmail } from '../../src/utils/email';
 
-type Field = 'name' | 'phone' | 'password' | 'confirm';
+type Field = 'name' | 'email' | 'password' | 'confirm';
 
 /**
- * Sign-up step 2: name, phone and password, with the OTP opt-in disclosed directly above the
- * button. The code is sent only if the number has no account yet (one per number).
+ * Sign-up step 2: name, email and password. A 6-digit code is emailed (no SMS, no charge), and only
+ * if the address has no account yet (one per email).
  */
 export default function Signup() {
-  useTheme();
   const t = useT();
   const accountType = useSession((s) => s.pendingAccountType);
   const setPendingAuth = useSession((s) => s.setPendingAuth);
   const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
@@ -49,26 +45,26 @@ export default function Signup() {
   };
 
   const send = async () => {
-    const msisdn = normalizeBdMsisdn(phone);
+    const address = normalizeEmail(email);
     const next: Partial<Record<Field, string>> = {};
     if (!name.trim()) next.name = t('auth.signup.nameRequired');
-    if (!msisdn) next.phone = t('auth.phone.invalid');
+    if (!address) next.email = t('auth.email.invalid');
     if (password.length < PASSWORD_MIN_LENGTH) next.password = t('auth.signup.weak');
     else if (password !== confirm) next.confirm = t('auth.signup.mismatch');
     setErrors(next);
-    if (Object.keys(next).length > 0 || !msisdn) return;
+    if (Object.keys(next).length > 0 || !address) return;
 
     setBusy(true);
     setFormError(null);
     setCode(null);
-    const form = { msisdn, accountType, name: name.trim(), password };
+    const form = { email: address, accountType, name: name.trim(), password };
     try {
       const r = await api.auth.requestSignup(form);
       setPendingAuth({ mode: 'signup', ...form });
       router.push({
         pathname: '/(auth)/otp',
         params: {
-          masked: r.maskedPhone,
+          masked: r.maskedEmail,
           expiresAt: String(Date.now() + r.expiresInSeconds * 1000),
         },
       });
@@ -80,7 +76,6 @@ export default function Signup() {
     }
   };
 
-  const blocked = code === 'NUMBER_BLOCKED'; // no retry button for a blocked number
   const exists = !!code && isAccountExists(code);
 
   return (
@@ -90,7 +85,40 @@ export default function Signup() {
           accountType === 'PHARMACY' ? t('auth.signup.titlePharmacy') : t('auth.signup.titleFamily')
         }
       />
-      <Screen edges={['bottom']} contentStyle={{ gap: 16 }}>
+      <Screen
+        edges={['bottom']}
+        contentStyle={{ gap: 16 }}
+        footer={
+          <>
+            {formError ? (
+              <Card tone={exists ? 'amber' : 'danger'} style={{ gap: 10, padding: 12 }}>
+                <Text variant="bodyLarge" accessibilityLiveRegion="polite">
+                  {formError}
+                </Text>
+                {exists ? (
+                  <Button
+                    label={t('auth.signIn.submit')}
+                    variant="secondary"
+                    onPress={() =>
+                      router.replace({
+                        pathname: '/(auth)/sign-in',
+                        params: { email: normalizeEmail(email) ?? '' },
+                      })
+                    }
+                  />
+                ) : null}
+              </Card>
+            ) : null}
+            <Button
+              label={t('auth.signup.submit')}
+              size="lg"
+              loading={busy}
+              disabled={!name || email.trim().length < 3 || !password || !confirm}
+              onPress={send}
+            />
+          </>
+        }
+      >
         <TextField
           label={t('auth.signup.name')}
           value={name}
@@ -105,18 +133,20 @@ export default function Signup() {
           error={errors.name}
         />
         <TextField
-          label={t('auth.phone.label')}
-          value={phone}
+          label={t('auth.email.label')}
+          value={email}
           onChangeText={(v) => {
-            setPhone(v);
-            clear('phone');
+            setEmail(v);
+            clear('email');
           }}
-          keyboardType="phone-pad"
-          placeholder={t('auth.phone.placeholder')}
-          maxLength={18}
-          autoComplete="tel"
-          error={errors.phone}
-          style={{ fontSize: 22, letterSpacing: 1 }}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          placeholder={t('auth.email.placeholder')}
+          maxLength={254}
+          autoComplete="email"
+          textContentType="emailAddress"
+          error={errors.email}
         />
         <PasswordField
           label={t('auth.signup.password')}
@@ -143,50 +173,10 @@ export default function Signup() {
         />
 
         <Text variant="bodyMedium" color="onSurfaceVariant">
-          {t('auth.signup.oneNumber')}
+          {t('auth.signup.oneEmail')}
         </Text>
 
-        {formError ? (
-          <Card tone={exists ? 'amber' : 'danger'} style={{ gap: 10 }}>
-            <Text variant="bodyLarge" accessibilityLiveRegion="polite">
-              {formError}
-            </Text>
-            {exists ? (
-              <Button
-                label={t('auth.signIn.submit')}
-                variant="secondary"
-                onPress={() =>
-                  router.replace({
-                    pathname: '/(auth)/sign-in',
-                    params: { msisdn: normalizeBdMsisdn(phone) ?? '' },
-                  })
-                }
-              />
-            ) : null}
-          </Card>
-        ) : null}
-
-        {code === 'NOT_ON_TEST_LIST' ? (
-          <Card tone="amber">
-            <Text variant="titleMedium">{t('auth.phone.support')}</Text>
-            <Text
-              variant="bodyLarge"
-              onPress={() => void Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}
-              style={{ color: colors.primary }}
-            >
-              {SUPPORT_EMAIL}
-            </Text>
-            <Text
-              variant="bodyLarge"
-              onPress={() => void Linking.openURL(`tel:${SUPPORT_PHONE}`)}
-              style={{ color: colors.primary }}
-            >
-              {toBn(SUPPORT_PHONE)}
-            </Text>
-          </Card>
-        ) : null}
-
-        {/* The opt-in disclosure sits directly above the button. */}
+        {/* What happens next: the last thing read before the pinned button. */}
         <View
           style={{
             flexDirection: 'row',
@@ -197,20 +187,12 @@ export default function Signup() {
             alignItems: 'flex-start',
           }}
         >
-          <Icon name="shield-check-outline" size={24} color="accent" />
+          <Icon name="email-check-outline" size={24} color="primary" />
           <Text variant="bodyLarge" color="onSurface" style={{ flex: 1 }}>
-            {t('auth.phone.disclosure')} {t('auth.phone.noCharge')}
+            {t('auth.signup.codeNote')}
           </Text>
         </View>
 
-        {!blocked ? (
-          <Button
-            label={t('auth.signup.submit')}
-            loading={busy}
-            disabled={!name || phone.length < 4 || !password || !confirm}
-            onPress={send}
-          />
-        ) : null}
         <Button
           label={t('auth.signIn.haveAccount')}
           variant="ghost"

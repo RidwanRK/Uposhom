@@ -17,11 +17,9 @@ import { colors } from '../../src/theme/colors';
 import { MIN_TOUCH } from '../../src/theme/spacing';
 import { toBn } from '../../src/utils/bangla';
 import { formatShortDateBn } from '../../src/utils/dates';
-import { useTheme } from '../../src/theme/useTheme';
 
 /** Detailed metric cards with the flag analyzer and a Bangla explainer accordion (design.md 6.5). */
 export default function ReportDetail() {
-  useTheme();
   const t = useT();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, isLoading, isError, error, refetch } = useQuery({
@@ -52,7 +50,6 @@ export default function ReportDetail() {
 }
 
 function Metric({ v }: { v: ReportValue }) {
-  useTheme();
   const t = useT();
   const [open, setOpen] = useState(v.flag !== 'NORMAL');
   const flag =
@@ -91,7 +88,7 @@ function Metric({ v }: { v: ReportValue }) {
         onPress={() => setOpen((o) => !o)}
         style={{ minHeight: MIN_TOUCH, flexDirection: 'row', alignItems: 'center', gap: 8 }}
       >
-        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={26} color="accent" />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={26} color="primary" />
         <Text variant="titleLarge" style={{ fontSize: 16 }}>
           {t('report.explain')}
         </Text>

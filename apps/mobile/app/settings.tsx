@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { api } from '../src/api/endpoints';
 import { BottomSheet } from '../src/components/BottomSheet';
 import { Button } from '../src/components/Button';
@@ -15,6 +15,8 @@ import { Segmented } from '../src/components/Segmented';
 import { StepUpSheet } from '../src/components/StepUpSheet';
 import { Switch56 } from '../src/components/Switch56';
 import { Text } from '../src/components/Text';
+import { Divider } from '../src/components/ui/divider';
+import { Pressable } from '../src/components/ui/pressable';
 import { cache } from '../src/db/cache';
 import { qk, useEntitlements, useSubscription } from '../src/hooks/queries';
 import { useT } from '../src/i18n';
@@ -25,18 +27,14 @@ import { colors, type TintName } from '../src/theme/colors';
 import { MIN_TOUCH } from '../src/theme/spacing';
 import { toBn } from '../src/utils/bangla';
 import { errorMessage } from '../src/utils/errors';
-import { useTheme } from '../src/theme/useTheme';
 
 /** Screen 15: Settings. Reminders, discreet SMS, text size, subscription, privacy, help, sign out. */
 export default function Settings() {
-  useTheme();
   const t = useT();
   const qc = useQueryClient();
   const user = useSession((s) => s.user);
   const clear = useSession((s) => s.clear);
   const largeText = useSettings((s) => s.largeText);
-  const theme = useSettings((s) => s.theme);
-  const setTheme = useSettings((s) => s.setTheme);
   const setLargeText = useSettings((s) => s.setLargeText);
   const language = useSettings((s) => s.language);
   const setLanguage = useSettings((s) => s.setLanguage);
@@ -166,22 +164,6 @@ export default function Settings() {
             }}
           />
           <Text variant="caption">{t('settings.languageHint')}</Text>
-          <View
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: MIN_TOUCH }}
-          >
-            <IconTile icon="theme-light-dark" tint="sky" size={44} />
-            <Text variant="titleMedium" style={{ flex: 1 }}>
-              {t('settings.themeLabel')}
-            </Text>
-          </View>
-          <Segmented
-            options={[
-              { value: 'dark', label: t('settings.themeDark') },
-              { value: 'light', label: t('settings.themeLight') },
-            ]}
-            value={theme}
-            onChange={setTheme}
-          />
           <Switch56
             value={largeText}
             onValueChange={setLargeText}
@@ -220,22 +202,6 @@ export default function Settings() {
           ) : null}
         </Card>
 
-        <SectionTitle>{t('settings.privacy')}</SectionTitle>
-        <Card style={{ gap: 10 }}>
-          <Button
-            label={t('settings.stopSms')}
-            variant="secondary"
-            icon="message-off-outline"
-            onPress={() => setConfirm('stopSms')}
-          />
-          <Button
-            label={t('settings.deleteAll')}
-            variant="danger"
-            icon="delete-forever-outline"
-            onPress={() => setConfirm('delete')}
-          />
-        </Card>
-
         <SectionTitle>{t('settings.help')}</SectionTitle>
         <Card style={{ paddingVertical: 6 }}>
           <LinkRow
@@ -244,14 +210,14 @@ export default function Settings() {
             label={t('settings.support')}
             onPress={() => router.push('/legal/support')}
           />
-          <Divider />
+          <Divider style={ROW_INDENT} />
           <LinkRow
             icon="file-document-outline"
             tint="sky"
             label={t('settings.terms')}
             onPress={() => router.push('/legal/terms')}
           />
-          <Divider />
+          <Divider style={ROW_INDENT} />
           <LinkRow
             icon="shield-lock-outline"
             tint="lilac"
@@ -260,7 +226,7 @@ export default function Settings() {
           />
           {user?.isAdmin ? (
             <>
-              <Divider />
+              <Divider style={ROW_INDENT} />
               <LinkRow
                 icon="console"
                 tint="sun"
@@ -273,47 +239,84 @@ export default function Settings() {
 
         <Button
           label={t('settings.signOut')}
-          variant="danger"
+          variant="secondary"
           icon="logout"
           onPress={() => setConfirm('signOut')}
         />
+
+        {/* Hard-to-undo actions last, apart from everything else, each behind a confirmation. */}
+        <SectionTitle>{t('settings.privacy')}</SectionTitle>
+        <Card style={{ paddingVertical: 6 }}>
+          <LinkRow
+            icon="message-off-outline"
+            tint="sun"
+            label={t('settings.stopSms')}
+            onPress={() => setConfirm('stopSms')}
+          />
+          <Divider style={ROW_INDENT} />
+          <LinkRow
+            icon="delete-forever-outline"
+            tint="rose"
+            label={t('settings.deleteAll')}
+            danger
+            onPress={() => setConfirm('delete')}
+          />
+        </Card>
       </Screen>
 
       <BottomSheet
         visible={confirm === 'signOut'}
         onClose={() => setConfirm(null)}
         title={t('settings.signOut')}
+        footer={
+          <>
+            <Button
+              label={t('settings.signOut')}
+              variant="danger"
+              icon="logout"
+              onPress={signOut}
+            />
+            <Button label={t('common.cancel')} variant="ghost" onPress={() => setConfirm(null)} />
+          </>
+        }
       >
         <Text variant="bodyLarge">{t('settings.signOutConfirm')}</Text>
-        <Button label={t('settings.signOut')} variant="danger" onPress={signOut} />
-        <Button label={t('common.cancel')} variant="ghost" onPress={() => setConfirm(null)} />
       </BottomSheet>
 
       <BottomSheet
         visible={confirm === 'stopSms'}
         onClose={() => setConfirm(null)}
         title={t('settings.stopSms')}
+        footer={
+          <>
+            <Button label={t('settings.stopSms')} variant="danger" onPress={stopSms} />
+            <Button label={t('common.cancel')} variant="ghost" onPress={() => setConfirm(null)} />
+          </>
+        }
       >
         <Text variant="bodyLarge">{t('settings.stopSmsConfirm')}</Text>
-        <Button label={t('settings.stopSms')} variant="danger" onPress={stopSms} />
-        <Button label={t('common.cancel')} variant="ghost" onPress={() => setConfirm(null)} />
       </BottomSheet>
 
       <BottomSheet
         visible={confirm === 'delete'}
         onClose={() => setConfirm(null)}
         title={t('settings.deleteAll')}
+        footer={
+          <>
+            <Button
+              label={t('settings.deleteAll')}
+              variant="danger"
+              icon="delete-forever-outline"
+              onPress={() => {
+                setConfirm(null);
+                setStepUp(true);
+              }}
+            />
+            <Button label={t('common.cancel')} variant="ghost" onPress={() => setConfirm(null)} />
+          </>
+        }
       >
         <Text variant="bodyLarge">{t('settings.deleteBody')}</Text>
-        <Button
-          label={t('settings.deleteAll')}
-          variant="danger"
-          onPress={() => {
-            setConfirm(null);
-            setStepUp(true);
-          }}
-        />
-        <Button label={t('common.cancel')} variant="ghost" onPress={() => setConfirm(null)} />
       </BottomSheet>
 
       {/* Deleting everything needs a fresh code to the signed-in number first. */}
@@ -336,7 +339,6 @@ function Row({
   /** true: green, false: amber warning, null or undefined: neutral grey. */
   ok?: boolean | null;
 }) {
-  useTheme();
   return (
     <View style={{ minHeight: MIN_TOUCH, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
       <IconTile icon={icon} tint={tint} size={44} />
@@ -355,13 +357,15 @@ function LinkRow({
   tint,
   label,
   onPress,
+  danger,
 }: {
   icon: IconName;
   tint: TintName;
   label: string;
   onPress: () => void;
+  /** Red label for an action that cannot be undone. */
+  danger?: boolean;
 }) {
-  useTheme();
   return (
     <Pressable
       accessibilityRole="button"
@@ -369,7 +373,10 @@ function LinkRow({
       style={{ minHeight: MIN_TOUCH + 4, flexDirection: 'row', alignItems: 'center', gap: 12 }}
     >
       <IconTile icon={icon} tint={tint} size={44} />
-      <Text variant="titleMedium" style={{ flex: 1 }}>
+      <Text
+        variant="titleMedium"
+        style={{ flex: 1, color: danger ? colors.emergency : colors.onSurface }}
+      >
         {label}
       </Text>
       <Icon name="chevron-right" size={24} color="onSurfaceVariant" />
@@ -377,7 +384,5 @@ function LinkRow({
   );
 }
 
-function Divider() {
-  useTheme();
-  return <View style={{ height: 1, backgroundColor: colors.outlineSoft, marginLeft: 56 }} />;
-}
+/** Row separators start after the 44dp icon tile and its gap, in line with the label. */
+const ROW_INDENT = { marginLeft: 56 };

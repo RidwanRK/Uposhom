@@ -13,7 +13,6 @@ import { useSession } from '../../src/store/session';
 import { colors } from '../../src/theme/colors';
 import { toBn } from '../../src/utils/bangla';
 import { formatDateBn, formatTimeBn } from '../../src/utils/dates';
-import { useTheme } from '../../src/theme/useTheme';
 
 /**
  * Admin-only agent-trace viewer (Master Plan 18 D7): which agent ran, its handoffs, tool calls and
@@ -21,7 +20,6 @@ import { useTheme } from '../../src/theme/useTheme';
  * the admin flag again on every read, so the app is not the only guard.
  */
 export default function Traces() {
-  useTheme();
   const t = useT();
   const isAdmin = useSession((s) => !!s.user?.isAdmin);
   const { data, isLoading, isError, error, refetch, isRefetching } = useQuery({
@@ -43,7 +41,7 @@ export default function Traces() {
     <>
       <Header title={t('admin.title')} />
       <ScrollView
-        style={{ flex: 1 }}
+        style={{ flex: 1, backgroundColor: colors.background }}
         contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 32 }}
         refreshControl={
           <RefreshControl
@@ -61,7 +59,7 @@ export default function Traces() {
         {data?.traces.map((tr) => (
           <Card key={tr.id} style={{ gap: 8 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Icon name="robot-outline" size={24} color="accent" />
+              <Icon name="robot-outline" size={24} color="primary" />
               <Text variant="titleMedium" style={{ flex: 1 }}>
                 {tr.agent}
               </Text>

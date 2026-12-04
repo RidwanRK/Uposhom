@@ -1,7 +1,7 @@
 import { ABS } from '../theme/spacing';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef } from 'react';
-import { AccessibilityInfo, View } from 'react-native';
+import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -17,17 +17,17 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import type { Dose } from '@uposhom/shared';
 import { useLang, useT } from '../i18n';
-import { colors, type TintName, themedStyles } from '../theme/colors';
+import { colors, type TintName } from '../theme/colors';
 import { MIN_TOUCH, elevation, radius } from '../theme/spacing';
 import { formAndStrengthBn, medicineNames } from '../utils/drug';
 import type { Bucket } from '../utils/bangla';
-import { formatTimeBn } from '../utils/dates';
+import { bucketOfInstant, formatTimeBn } from '../utils/dates';
 import { Button } from './Button';
 import { Badge } from './Chip';
 import { Icon, type IconName } from './Icon';
 import { IconTile } from './Misc';
 import { Text } from './Text';
-import { useTheme } from '../theme/useTheme';
+import { Divider } from './ui/divider';
 
 interface Props {
   dose: Dose;
@@ -42,7 +42,6 @@ interface Props {
 const DONE = new Set<Dose['status']>(['TAKEN', 'TAKEN_LATE', 'SKIPPED', 'MISSED']);
 
 export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: Props) {
-  useTheme();
   const t = useT();
   const lang = useLang();
   const done = DONE.has(dose.status);
@@ -127,12 +126,12 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
             : t('dose.mealNone');
   const badge = formAndStrengthBn(dose.form, dose.strength ?? dose.medicine.replace(/^[^\d]*/, ''));
   const taken = dose.status === 'TAKEN' || dose.status === 'TAKEN_LATE';
-  const borderColor = overdue ? colors.tertiary : colors.outlineSoft;
-  const tint: TintName = taken ? 'mint' : overdue ? 'peach' : 'sky';
-  // A dose already taken settles into a quiet olive card with a lime tick, so the lime feature
-  // card and the doses still to take keep the attention.
-  const ink = colors.onSurface;
-  const inkSoft = colors.onSurfaceVariant;
+  const borderColor = overdue ? colors.tertiary : taken ? colors.taken : colors.outlineSoft;
+  const tint: TintName = taken
+    ? 'mint'
+    : overdue
+      ? 'peach'
+      : BUCKET_TINT[bucketOfInstant(dose.dueAt)];
 
   return (
     <View style={{ gap: 8 }}>
@@ -150,48 +149,27 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
         }}
       >
         <Animated.View style={[styles.revealed, bg]}>
-          <Icon name="check-bold" size={36} color="onTaken" />
-          <Text variant="titleMedium" style={{ color: colors.onTaken }}>
+          <Icon name="check-bold" size={36} color="onPrimary" />
+          <Text variant="titleMedium" style={{ color: colors.onPrimary }}>
             {t('dose.swipeToTake')}
           </Text>
         </Animated.View>
 
         <GestureDetector gesture={pan}>
           <Animated.View
-            style={[
-              styles.card,
-              taken
-                ? { backgroundColor: colors.mintTint, borderColor: colors.primaryContainer }
-                : { borderColor, borderWidth: overdue ? 2 : 1 },
-              fg,
-            ]}
+            style={[styles.card, { borderColor, borderWidth: overdue || taken ? 2 : 1 }, fg]}
           >
             <View style={styles.topRow}>
-              {taken ? (
-                <View style={[styles.doneDot]}>
-                  <Icon name="check-bold" size={24} color="onPrimary" />
-                </View>
-              ) : (
-                <IconTile icon={formIcon(dose.form)} tint={tint} size={52} />
-              )}
+              <IconTile icon={formIcon(dose.form)} tint={tint} size={52} />
               <View style={{ flex: 1, gap: 2 }}>
-                <Text variant="headlineSmall" style={{ color: ink }}>
-                  {name}
-                </Text>
-                {names.secondary ? (
-                  <Text variant="bodyMedium" style={{ color: inkSoft }}>
-                    ({names.secondary})
-                  </Text>
-                ) : null}
-                {badge ? (
-                  <Text variant="bodyMedium" style={{ color: inkSoft }}>
-                    {badge}
-                  </Text>
-                ) : null}
+                <Text variant="headlineSmall">{name}</Text>
+                {names.secondary ? <Text variant="bodyMedium">({names.secondary})</Text> : null}
+                {badge ? <Text variant="bodyMedium">{badge}</Text> : null}
               </View>
+              {taken ? <Icon name="check-circle" size={30} color="taken" /> : null}
             </View>
 
-            <View style={styles.divider} />
+            <Divider />
 
             <View style={styles.chips}>
               <View style={styles.time}>
@@ -201,11 +179,9 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
                 </Text>
               </View>
               {mealLabel ? (
-                <View
-                  style={[styles.mealChip, taken && { backgroundColor: 'rgba(20,26,10,0.12)' }]}
-                >
+                <View style={styles.mealChip}>
                   <Icon name="silverware-fork-knife" size={16} color="onSurfaceVariant" />
-                  <Text variant="bodyMedium" style={{ color: ink }}>
+                  <Text variant="bodyMedium" color="onSurface">
                     {mealLabel}
                   </Text>
                 </View>
@@ -218,8 +194,8 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
 
             {swipeEnabled ? (
               <View style={styles.hint}>
-                <Icon name="gesture-swipe-right" size={20} color="accent" />
-                <Text variant="caption" color="accent" style={{ fontWeight: '600' }}>
+                <Icon name="gesture-swipe-right" size={20} color="primary" />
+                <Text variant="caption" color="primary" style={{ fontWeight: '600' }}>
                   {t('home.swipeHint')}
                 </Text>
               </View>
@@ -229,23 +205,33 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
       </View>
 
       {swipeEnabled ? (
-        <View style={styles.actions}>
-          {/* Snooze has the longer label; Skip is short, so it takes less of the row. */}
-          <View style={{ flex: 3 }}>
-            <Button
-              label={t('dose.snooze')}
-              variant="secondary"
-              icon="alarm-snooze"
-              onPress={onSnooze}
-            />
-          </View>
-          <View style={{ flex: 2 }}>
-            <Button
-              label={t('dose.skip')}
-              variant="ghost"
-              icon="skip-next-circle-outline"
-              onPress={onSkip}
-            />
+        <View style={{ gap: 8 }}>
+          {/* One clear tap marks the dose; the swipe is a shortcut, not the only way. */}
+          <Button
+            label={t('dose.markTaken')}
+            variant="success"
+            size="lg"
+            icon="check-bold"
+            onPress={confirm}
+          />
+          <View style={styles.actions}>
+            {/* Snooze has the longer label; Skip is short, so it takes less of the row. */}
+            <View style={{ flex: 3 }}>
+              <Button
+                label={t('dose.snooze')}
+                variant="secondary"
+                icon="alarm-snooze"
+                onPress={onSnooze}
+              />
+            </View>
+            <View style={{ flex: 2 }}>
+              <Button
+                label={t('dose.skip')}
+                variant="ghost"
+                icon="skip-next-circle-outline"
+                onPress={onSkip}
+              />
+            </View>
           </View>
         </View>
       ) : null}
@@ -253,12 +239,12 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
   );
 }
 
-/** The time of day is told by its icon; the tint stays in the one lime / neutral family. */
+/** Morning sun, noon peach, afternoon sky, night lilac: the tint tells the time of day at a glance. */
 export const BUCKET_TINT: Record<Bucket, TintName> = {
   morning: 'sun',
-  noon: 'mint',
+  noon: 'peach',
   evening: 'sky',
-  night: 'sky',
+  night: 'lilac',
 };
 
 export const BUCKET_ICON: Record<Bucket, IconName> = {
@@ -278,7 +264,6 @@ function formIcon(form: string | undefined): IconName {
 }
 
 function StatusPill({ dose, overdue }: { dose: Dose; overdue: boolean }) {
-  useTheme();
   const t = useT();
   switch (dose.status) {
     case 'TAKEN':
@@ -296,33 +281,24 @@ function StatusPill({ dose, overdue }: { dose: Dose; overdue: boolean }) {
   }
 }
 
-const styles = themedStyles(() => ({
+const styles = StyleSheet.create({
   revealed: {
     ...ABS,
-    borderRadius: radius.xl,
+    borderRadius: radius.lg,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     paddingLeft: 20,
   },
-  doneDot: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.xl,
-    padding: 18,
+    borderRadius: radius.lg,
+    padding: 16,
     gap: 10,
     minHeight: MIN_TOUCH * 2,
     ...elevation.card,
   },
   topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  divider: { height: 1, backgroundColor: colors.outlineSoft },
   time: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -344,4 +320,4 @@ const styles = themedStyles(() => ({
   },
   hint: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   actions: { flexDirection: 'row', gap: 8 },
-}));
+});

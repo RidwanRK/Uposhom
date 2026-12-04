@@ -10,8 +10,10 @@ import type {
   PatternCard,
   AgentTrace,
 } from '@uposhom/shared';
+// A ~300-entry slice of the real catalogue (data/dgda-drugs.json), written by `pnpm drugs:import`.
+import catalogSubset from './drugs.generated.json';
 
-export const DRUGS: DrugBrand[] = [
+const SAMPLE_DRUGS: DrugBrand[] = [
   {
     id: 'd_seclo20',
     nameEn: 'Seclo 20',
@@ -204,6 +206,19 @@ export const DRUGS: DrugBrand[] = [
   },
 ];
 
+type CatalogDrug = DrugBrand & { bnAliases: string[] };
+const brandKey = (d: DrugBrand) =>
+  `${d.nameEn.split(/\s+/)[0]!.toLowerCase()}|${d.strength.replace(/\s+/g, '').toLowerCase()}`;
+const sampleKeys = new Set(SAMPLE_DRUGS.map(brandKey));
+/** Catalogue entries, minus brands the hand-written rows above already cover. */
+const CATALOG_DRUGS = (catalogSubset as CatalogDrug[]).filter((d) => !sampleKeys.has(brandKey(d)));
+
+/** The hand-written rows first: mock stock, history and scans refer to their `d_*` ids. */
+export const DRUGS: DrugBrand[] = [
+  ...SAMPLE_DRUGS,
+  ...CATALOG_DRUGS.map(({ bnAliases: _aliases, ...d }) => d),
+];
+
 /** Alternate Bangla spellings so variant spellings still find the drug (design.md Screen 6). */
 export const BN_ALIASES: Record<string, string[]> = {
   d_napa500: ['নাপা', 'ন্যাপা', 'নাপ্পা', 'প্যারাসিটামল'],
@@ -214,6 +229,9 @@ export const BN_ALIASES: Record<string, string[]> = {
   d_metformin500: ['মেটফরমিন', 'মেটফর্মিন'],
   d_amlodipine5: ['অ্যামলোডিপিন', 'এমলোডিপিন'],
   d_cetirizine10: ['সেটিরিজিন', 'সিটিরিজিন'],
+  ...Object.fromEntries(
+    CATALOG_DRUGS.filter((d) => d.bnAliases.length > 0).map((d) => [d.id, d.bnAliases]),
+  ),
 };
 
 export interface SeedPharmacy {

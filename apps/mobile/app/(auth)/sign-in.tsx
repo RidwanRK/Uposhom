@@ -9,55 +9,58 @@ import { HeroLayout } from '../../src/components/HeroLayout';
 import { Icon } from '../../src/components/Icon';
 import { Avatar } from '../../src/components/Misc';
 import { PasswordField } from '../../src/components/PasswordField';
+import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
+import { Divider } from '../../src/components/ui/divider';
 import { useT } from '../../src/i18n';
 import { useSession } from '../../src/store/session';
+import { useSettings } from '../../src/store/settings';
+import { colors } from '../../src/theme/colors';
 import { authErrorCode, authErrorText } from '../../src/utils/authErrors';
-import { toBn } from '../../src/utils/bangla';
-import { maskMsisdn, normalizeBdMsisdn } from '../../src/utils/phone';
-import { useTheme } from '../../src/theme/useTheme';
+import { maskEmail, normalizeEmail } from '../../src/utils/email';
 
 /**
- * Sign-in: phone and password. The account last used on this phone is offered first, so signing
- * back in is just the password. A code is sent only when this phone has not been proven for the
+ * Sign-in: email and password. The account last used on this phone is offered first, so signing
+ * back in is just the password. A code is emailed only when this phone has not been proven for the
  * account before (no device token), never on every sign-in.
  */
 export default function SignIn() {
-  useTheme();
   const t = useT();
-  const params = useLocalSearchParams<{ msisdn?: string }>();
+  const params = useLocalSearchParams<{ email?: string }>();
   const saved = useSession((s) => s.savedAccount);
   const deviceTokens = useSession((s) => s.deviceTokens);
   const setSession = useSession((s) => s.setSession);
   const setPendingAuth = useSession((s) => s.setPendingAuth);
+  const language = useSettings((s) => s.language);
+  const setLanguage = useSettings((s) => s.setLanguage);
 
   const [useSaved, setUseSaved] = useState(
-    !!saved && (!params.msisdn || params.msisdn === saved.msisdn),
+    !!saved && (!params.email || params.email === saved.email),
   );
-  const [phone, setPhone] = useState(params.msisdn ?? '');
+  const [typed, setTyped] = useState(params.email ?? '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const msisdn = useSaved && saved ? saved.msisdn : normalizeBdMsisdn(phone);
-  const knownDevice = !!msisdn && !!deviceTokens[msisdn];
+  const email = useSaved && saved ? saved.email : normalizeEmail(typed);
+  const knownDevice = !!email && !!deviceTokens[email];
 
   const submit = async () => {
-    if (!msisdn) {
-      setError(t('auth.phone.invalid'));
+    if (!email) {
+      setError(t('auth.email.invalid'));
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const r = await api.auth.login(msisdn, password, deviceTokens[msisdn]);
+      const r = await api.auth.login(email, password, deviceTokens[email]);
       if (r.otpRequired) {
-        setPendingAuth({ mode: 'login', msisdn, password });
+        setPendingAuth({ mode: 'login', email, password });
         router.push({
           pathname: '/(auth)/otp',
           params: {
-            masked: r.maskedPhone,
+            masked: r.maskedEmail,
             expiresAt: String(Date.now() + r.expiresInSeconds * 1000),
           },
         });
@@ -67,7 +70,7 @@ export default function SignIn() {
       router.replace('/');
     } catch (e) {
       if (authErrorCode(e) === 'PASSWORD_NOT_SET') {
-        router.push({ pathname: '/(auth)/forgot', params: { msisdn, notSet: '1' } });
+        router.push({ pathname: '/(auth)/forgot', params: { email, notSet: '1' } });
         return;
       }
       setError(authErrorText(e, t));
@@ -79,43 +82,71 @@ export default function SignIn() {
 
   return (
     <HeroLayout
+      footer={
+        <Button
+          label={t('auth.signIn.submit')}
+          size="lg"
+          loading={busy}
+          disabled={password.length === 0 || (!useSaved && typed.trim().length < 3)}
+          onPress={submit}
+        />
+      }
       hero={
         <>
-          <LogoMark size={60} />
-          <Text variant="display" color="accent" accessibilityRole="header">
-            {useSaved ? t('auth.signIn.welcomeBack') : t('auth.signIn.title')}
-          </Text>
-          <Text variant="bodyLarge" color="onSurfaceVariant">
-            {t('common.tagline')}
-          </Text>
+          <View style={{ alignSelf: 'stretch' }}>
+            <Segmented
+              tone="onDark"
+              options={[
+                { value: 'bn', label: 'বাংলা' },
+                { value: 'en', label: 'English' },
+              ]}
+              value={language}
+              onChange={setLanguage}
+            />
+          </View>
+          <LogoMark size={76} />
+          <View style={{ alignItems: 'center', gap: 2, paddingBottom: 6 }}>
+            <Text
+              variant="headlineMedium"
+              style={{ color: colors.onPrimary, textAlign: 'center' }}
+              accessibilityRole="header"
+            >
+              {useSaved ? t('auth.signIn.welcomeBack') : t('auth.signIn.title')}
+            </Text>
+            <Text variant="bodyLarge" style={{ color: colors.sand, textAlign: 'center' }}>
+              {t('common.tagline')}
+            </Text>
+          </View>
         </>
       }
     >
       {useSaved && saved ? (
         <Card style={styles.saved}>
-          <Avatar name={saved.name ?? undefined} size={52} />
+          <Avatar emoji="🙂" size={52} />
           <View style={{ flex: 1, gap: 2 }}>
             {saved.name ? <Text variant="titleLarge">{saved.name}</Text> : null}
             <Text variant="bodyLarge" color="onSurfaceVariant">
-              {toBn(maskMsisdn(saved.msisdn))}
+              {maskEmail(saved.email)}
             </Text>
           </View>
-          <Icon name="check-decagram" size={26} color="accent" />
+          <Icon name="check-decagram" size={26} color="primary" />
         </Card>
       ) : (
         <TextField
-          label={t('auth.signIn.phone')}
-          icon="phone-outline"
-          value={phone}
+          label={t('auth.signIn.email')}
+          icon="email-outline"
+          value={typed}
           onChangeText={(v) => {
-            setPhone(v);
+            setTyped(v);
             setError(null);
           }}
-          keyboardType="phone-pad"
-          placeholder={t('auth.phone.placeholder')}
-          maxLength={18}
-          autoComplete="tel"
-          style={{ fontSize: 22, letterSpacing: 1 }}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          placeholder={t('auth.email.placeholder')}
+          maxLength={254}
+          autoComplete="email"
+          textContentType="emailAddress"
         />
       )}
 
@@ -131,44 +162,47 @@ export default function SignIn() {
         onSubmitEditing={() => void submit()}
       />
 
+      {/* Forgot sits right under the password, where someone who is stuck is already looking. */}
+      <Button
+        label={t('auth.signIn.forgot')}
+        variant="ghost"
+        icon="lock-reset"
+        fullWidth={false}
+        style={{ marginTop: -10, paddingHorizontal: 8 }}
+        onPress={() => router.push({ pathname: '/(auth)/forgot', params: email ? { email } : {} })}
+      />
+
       {!knownDevice ? (
         <View style={styles.note}>
-          <Icon name="cellphone-message" size={20} color="onSurfaceVariant" />
+          <Icon name="email-fast-outline" size={20} color="onSurfaceVariant" />
           <Text variant="bodyMedium" style={{ flex: 1 }}>
             {t('auth.signIn.newDevice')}
           </Text>
         </View>
       ) : null}
 
-      <Button
-        label={t('auth.signIn.submit')}
-        loading={busy}
-        disabled={password.length === 0 || (!useSaved && phone.length < 4)}
-        onPress={submit}
-      />
-      <Button
-        label={t('auth.signIn.forgot')}
-        variant="ghost"
-        onPress={() =>
-          router.push({ pathname: '/(auth)/forgot', params: msisdn ? { msisdn } : {} })
-        }
-      />
-      {useSaved ? (
+      {/* Other ways in, kept apart from signing in so they are not pressed by mistake. */}
+      <View style={styles.others}>
+        <Divider style={{ marginBottom: 6 }} />
+        {useSaved ? (
+          <Button
+            label={t('auth.signIn.another')}
+            variant="secondary"
+            icon="account-switch-outline"
+            onPress={() => {
+              setUseSaved(false);
+              setPassword('');
+              setError(null);
+            }}
+          />
+        ) : null}
         <Button
-          label={t('auth.signIn.another')}
-          variant="secondary"
-          onPress={() => {
-            setUseSaved(false);
-            setPassword('');
-            setError(null);
-          }}
+          label={t('auth.signIn.create')}
+          variant="tonal"
+          icon="account-plus-outline"
+          onPress={() => router.push('/(auth)/account-type')}
         />
-      ) : null}
-      <Button
-        label={t('auth.signIn.create')}
-        variant="tonal"
-        onPress={() => router.push('/(auth)/account-type')}
-      />
+      </View>
     </HeroLayout>
   );
 }
@@ -176,4 +210,5 @@ export default function SignIn() {
 const styles = StyleSheet.create({
   saved: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   note: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  others: { gap: 10, marginTop: 4 },
 });

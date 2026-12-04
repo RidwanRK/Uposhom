@@ -75,13 +75,13 @@ export function storesContract(label: string, make: () => Promise<StoresUnderTes
       withStores(async (s) => {
         const m = msisdn();
         const first = await s.otpSessions.create({
-          msisdn: m,
+          address: m,
           purpose: 'SIGNUP',
           referenceNo: 'ref-1',
           expiresAt: at(300),
         });
         const second = await s.otpSessions.create({
-          msisdn: m,
+          address: m,
           purpose: 'SIGNUP',
           referenceNo: 'ref-2',
           expiresAt: at(300),
@@ -89,7 +89,7 @@ export function storesContract(label: string, make: () => Promise<StoresUnderTes
         const open = await s.otpSessions.findOpen(m, at(10));
         expect(open?.id).toBe(second.id);
         expect(open?.referenceNo).toBe('ref-2');
-        expect(open?.msisdn).toBe(m);
+        expect(open?.address).toBe(m);
         expect(first.id).not.toBe(second.id);
 
         expect(await s.otpSessions.incrementAttempts(second.id)).toBe(1);
@@ -158,19 +158,15 @@ export function storesContract(label: string, make: () => Promise<StoresUnderTes
         expect((await s.sessions.findByRefreshHash(winner))?.revokedAt).not.toBeNull();
       }));
 
-    it('accounts: one per number, password hash kept apart, lockout counts and clears', () =>
+    it('accounts: one per email, password hash kept apart, lockout counts and clears', () =>
       withStores(async (s) => {
-        const m = msisdn();
-        const base = {
-          msisdn: m,
-          name: 'রহিম',
-          passwordHash: 'scrypt$15$8$1$salt$hash',
-          subscriberId: uniq('tel:880'),
-          subscriptionStatus: 'REGISTERED',
-        };
+        const email = `${uniq('u')}@example.com`.toLowerCase();
+        const base = { email, name: 'রহিম', passwordHash: 'scrypt$15$8$1$salt$hash' };
         const a = await s.users.createAccount({ ...base, accountType: 'PHARMACY' });
         expect(a).toMatchObject({
-          msisdn: m,
+          email,
+          msisdn: null,
+          subscriberId: null,
           accountType: 'PHARMACY',
           name: 'রহিম',
           hasPassword: true,
@@ -179,22 +175,22 @@ export function storesContract(label: string, make: () => Promise<StoresUnderTes
         });
         expect(JSON.stringify(a)).not.toContain('scrypt');
         expect(await s.users.passwordHash(a!.id)).toBe(base.passwordHash);
+        expect((await s.users.findByEmail(email))?.id).toBe(a!.id);
 
-        // The same number again, of either type, creates nothing and changes nothing.
+        // The same email again, of either type, creates nothing and changes nothing.
         expect(await s.users.createAccount({ ...base, accountType: 'PHARMACY' })).toBeNull();
         expect(
           await s.users.createAccount({ ...base, accountType: 'INDIVIDUAL', name: 'x' }),
         ).toBeNull();
-        expect((await s.users.findByMsisdn(m))?.accountType).toBe('PHARMACY');
+        expect((await s.users.findByEmail(email))?.accountType).toBe('PHARMACY');
 
-        // Two sign-ups racing for one number: exactly one wins.
-        const m2 = msisdn();
+        // Two sign-ups racing for one email: exactly one wins.
+        const email2 = `${uniq('u')}@example.com`.toLowerCase();
         const raced = await Promise.all(
           ['INDIVIDUAL', 'PHARMACY'].map((accountType) =>
             s.users.createAccount({
               ...base,
-              msisdn: m2,
-              subscriberId: uniq('tel:880'),
+              email: email2,
               accountType: accountType as 'INDIVIDUAL' | 'PHARMACY',
             }),
           ),
@@ -222,6 +218,78 @@ export function storesContract(label: string, make: () => Promise<StoresUnderTes
         const seeded = await user(s);
         expect(seeded.hasPassword).toBe(false);
         expect(await s.users.passwordHash(seeded.id)).toBeNull();
+      }));
+
+    it('premium number: bound once, one account per number and per subscriber id', () =>
+      withStores(async (s) => {
+        const mk = async () =>
+          (await s.users.createAccount({
+            email: `${uniq('u')}@example.com`.toLowerCase(),
+            accountType: 'INDIVIDUAL',
+            name: 'x',
+            passwordHash: 'scrypt$15$8$1$salt$hash',
+          }))!;
+        const a = await mk();
+        const b = await mk();
+        const m = msisdn();
+        const sid = uniq('tel:880');
+
+        expect(
+          await s.users.attachPhone({
+            userId: a.id,
+            msisdn: m,
+            subscriberId: sid,
+            subscriptionStatus: 'INITIAL',
+          }),
+        ).toBe(true);
+        expect(await s.users.findById(a.id)).toMatchObject({
+          msisdn: m,
+          subscriberId: sid,
+          applinkSubscriptionStatus: 'INITIAL',
+        });
+        expect((await s.users.findByMsisdn(m))?.id).toBe(a.id);
+        expect((await s.users.findBySubscriberId(sid))?.id).toBe(a.id);
+
+        // The same number again on the same account is fine (a second subscription attempt).
+        expect(
+          await s.users.attachPhone({
+            userId: a.id,
+            msisdn: m,
+            subscriberId: sid,
+            subscriptionStatus: null,
+          }),
+        ).toBe(true);
+        expect((await s.users.findById(a.id))?.applinkSubscriptionStatus).toBe('INITIAL');
+
+        // Another account cannot take the number or the subscriber id.
+        expect(
+          await s.users.attachPhone({
+            userId: b.id,
+            msisdn: m,
+            subscriberId: uniq('tel:880'),
+            subscriptionStatus: null,
+          }),
+        ).toBe(false);
+        expect(
+          await s.users.attachPhone({
+            userId: b.id,
+            msisdn: msisdn(),
+            subscriberId: sid,
+            subscriptionStatus: null,
+          }),
+        ).toBe(false);
+        expect(await s.users.findById(b.id)).toMatchObject({ msisdn: null, subscriberId: null });
+
+        // An account keeps the number it verified: a different one is refused.
+        expect(
+          await s.users.attachPhone({
+            userId: a.id,
+            msisdn: msisdn(),
+            subscriberId: uniq('tel:880'),
+            subscriptionStatus: null,
+          }),
+        ).toBe(false);
+        expect((await s.users.findById(a.id))?.msisdn).toBe(m);
       }));
 
     it('trusted devices: bound to one user, expire, extend on use, revoked together', () =>
@@ -540,14 +608,14 @@ export function storesContract(label: string, make: () => Promise<StoresUnderTes
 
         const m1 = msisdn();
         await s.otpSessions.create({
-          msisdn: m1,
+          address: m1,
           purpose: 'SIGNUP',
           referenceNo: 'r',
           expiresAt: new Date(now.getTime() - 25 * 3600_000),
         });
         const m2 = msisdn();
         await s.otpSessions.create({
-          msisdn: m2,
+          address: m2,
           purpose: 'SIGNUP',
           referenceNo: 'r',
           expiresAt: new Date(now.getTime() - 23 * 3600_000),
@@ -652,7 +720,7 @@ export function storesContract(label: string, make: () => Promise<StoresUnderTes
           at(0),
         );
         await s.otpSessions.create({
-          msisdn: m,
+          address: m,
           purpose: 'SIGNUP',
           referenceNo: 'r',
           expiresAt: at(300),

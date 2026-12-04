@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect } from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -16,16 +16,14 @@ import { Avatar, Banner, ErrorState, Loading } from '../../src/components/Misc';
 import { Text } from '../../src/components/Text';
 import { useCircle } from '../../src/hooks/queries';
 import { bn, useT } from '../../src/i18n';
-import { colors, themedStyles } from '../../src/theme/colors';
+import { TINT_CYCLE, colors, tints, type TintName } from '../../src/theme/colors';
 import { MIN_TOUCH, radius } from '../../src/theme/spacing';
 import { formatPercentBn } from '../../src/utils/bangla';
-import { useTheme } from '../../src/theme/useTheme';
 
 type RelKey = keyof typeof bn.family.relationship;
 
 /** Screen 4: Family circle and dependents. Free has the one own profile, Premium up to six more. */
 export default function Family() {
-  useTheme();
   const t = useT();
   const { data, isLoading, isError, error, refetch, isRefetching } = useCircle();
   const atLimit =
@@ -34,7 +32,7 @@ export default function Family() {
 
   return (
     <ScrollView
-      style={{ flex: 1 }}
+      style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={styles.content}
       refreshControl={
         <RefreshControl
@@ -61,8 +59,8 @@ export default function Family() {
       {isLoading && !data ? <Loading label={t('common.loading')} /> : null}
       {isError && !data ? <ErrorState error={error} onRetry={() => void refetch()} /> : null}
 
-      {data?.profiles.map((p) => (
-        <ProfileCard key={p.id} profile={p} />
+      {data?.profiles.map((p, i) => (
+        <ProfileCard key={p.id} profile={p} tint={TINT_CYCLE[i % TINT_CYCLE.length] as TintName} />
       ))}
 
       {data ? (
@@ -88,8 +86,7 @@ export default function Family() {
   );
 }
 
-function ProfileCard({ profile }: { profile: Profile }) {
-  useTheme();
+function ProfileCard({ profile, tint }: { profile: Profile; tint: TintName }) {
   const t = useT();
   const missed = profile.status === 'MISSED_CRITICAL';
   const rate = profile.adherenceRate;
@@ -103,15 +100,21 @@ function ProfileCard({ profile }: { profile: Profile }) {
       accessibilityLabel={profile.name}
       onPress={() => router.push(`/profile/${profile.id}`)}
     >
-      <View style={[styles.card, missed && { borderWidth: 2, borderColor: colors.tertiary }]}>
-        <Avatar name={profile.name} size={64} />
+      <View
+        style={[
+          styles.card,
+          { backgroundColor: tints[tint].bg },
+          missed && { borderWidth: 2, borderColor: colors.tertiary },
+        ]}
+      >
+        <Avatar emoji={profile.avatar} size={64} bg={colors.surface} />
         <View style={{ flex: 1, gap: 6 }}>
           <View style={styles.nameRow}>
             <Text variant="titleMedium" numberOfLines={2} style={{ flexShrink: 1 }}>
               {profile.name}
             </Text>
             <View style={styles.rel}>
-              <Text variant="caption" color="accent" style={{ fontWeight: '700' }}>
+              <Text variant="caption" style={{ color: tints[tint].fg, fontWeight: '700' }}>
                 {t(`family.relationship.${rel}`)}
               </Text>
             </View>
@@ -132,7 +135,7 @@ function ProfileCard({ profile }: { profile: Profile }) {
                   styles.fill,
                   {
                     width: `${Math.max(0, Math.min(100, rate ?? 0))}%`,
-                    backgroundColor: good ? colors.primary : colors.tertiary,
+                    backgroundColor: good ? colors.taken : colors.tertiary,
                   },
                 ]}
               />
@@ -152,7 +155,6 @@ function ProfileCard({ profile }: { profile: Profile }) {
 
 /** Green dot when all is well, pulsing amber dot while a missed critical dose waits for the caregiver. */
 function StatusDot({ missed, label }: { missed: boolean; label: string }) {
-  useTheme();
   const reduce = useReducedMotion();
   const scale = useSharedValue(1);
   useEffect(() => {
@@ -166,12 +168,12 @@ function StatusDot({ missed, label }: { missed: boolean; label: string }) {
   return (
     <Animated.View
       accessibilityLabel={label}
-      style={[styles.dot, { backgroundColor: missed ? colors.tertiary : colors.accent }, style]}
+      style={[styles.dot, { backgroundColor: missed ? colors.tertiary : colors.taken }, style]}
     />
   );
 }
 
-const styles = themedStyles(() => ({
+const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingTop: 4, gap: 14, paddingBottom: 32 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
   card: {
@@ -180,29 +182,26 @@ const styles = themedStyles(() => ({
     gap: 12,
     minHeight: MIN_TOUCH * 1.6,
     padding: 14,
-    borderRadius: radius.xl,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.outlineSoft,
+    borderRadius: radius.lg,
   },
   nameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   rel: {
-    backgroundColor: colors.surfaceVariant,
+    backgroundColor: colors.surface,
     paddingHorizontal: 10,
     paddingVertical: 3,
     borderRadius: 999,
   },
   meter: { gap: 4 },
-  track: { height: 8, borderRadius: 4, backgroundColor: colors.surfaceVariant, overflow: 'hidden' },
+  track: { height: 8, borderRadius: 4, backgroundColor: colors.surface, overflow: 'hidden' },
   fill: { height: 8, borderRadius: 4 },
   chevron: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: colors.surfaceVariant,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 12, height: 12, borderRadius: 6 },
-}));
+});

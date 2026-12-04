@@ -119,6 +119,8 @@ export function createDomainHooks() {
       options?: DomainOptions | undefined;
       /** A's OTP service, for Family Link. */
       familyLink?: DomainServiceDeps['familyLink'];
+      /** FAMILY_PHONE_LINKING=on. */
+      phoneLinking?: boolean;
     },
   ): void {
     const { stores, services, queue } = ctx;
@@ -143,7 +145,13 @@ export function createDomainHooks() {
       findUser: async (userId) => {
         const user = await stores.users.findById(userId);
         return user
-          ? { id: user.id, msisdn: user.msisdn, isAdmin: user.isAdmin, name: user.name }
+          ? {
+              id: user.id,
+              msisdn: user.msisdn,
+              email: user.email,
+              isAdmin: user.isAdmin,
+              name: user.name,
+            }
           : null;
       },
       findUserIdByMsisdn: async (msisdn) => (await stores.users.findByMsisdn(msisdn))?.id ?? null,
@@ -154,6 +162,7 @@ export function createDomainHooks() {
         ctx.options?.encryptPhone ??
         ((msisdn) => createPhoneCrypto(randomBytes(32).toString('hex')).encrypt(msisdn)),
       ...(ctx.familyLink ? { familyLink: ctx.familyLink } : {}),
+      phoneLinking: ctx.phoneLinking ?? false,
     });
 
     // The reminder and escalation ladder, every minute, on the same queue as A's jobs.

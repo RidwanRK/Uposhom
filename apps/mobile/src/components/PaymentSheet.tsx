@@ -2,25 +2,29 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { CaasPurpose } from '@uposhom/shared';
+import { ApiError } from '../api/client';
 import { api } from '../api/endpoints';
 import { useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { toLatinDigits } from '../utils/bangla';
 import { errorMessage } from '../utils/errors';
 import { qk } from '../hooks/queries';
+import { useSession } from '../store/session';
+import { normalizeBdMsisdn } from '../utils/phone';
 import { BottomSheet } from './BottomSheet';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { Text } from './Text';
 import { TextField } from './TextField';
 import { PAYMENT_OTP_MAX, cleanPaymentOtp, isPaymentOtpComplete } from '../utils/otp';
-import { useTheme } from '../theme/useTheme';
 
 type Step = 'price' | 'code' | 'processing' | 'success' | 'noBalance' | 'failed' | 'slow';
 
 /**
  * Pay-per-use bottom sheet (design.md Screen 12). Two-step CaaS flow:
  *  1. price + consent. The button is the user's explicit consent and sends the payment code by SMS.
+ *     An account with no number (never subscribed) also types the phone to charge. It is sent with
+ *     this payment only: not saved on the server or the device, just kept while the app is open.
  *  2. payment code. A wrong code retries on the same request. "Code did not arrive" only appears after
  *     the code expired and starts a brand new payment.
  *  3. result. Nothing is granted until the carrier confirms: we poll the charge status.
@@ -32,7 +36,6 @@ export function PaymentSheet({
   purpose: CaasPurpose | null;
   onDone: (ok: boolean) => void;
 }) {
-  useTheme();
   const t = useT();
   const qc = useQueryClient();
   const [step, setStep] = useState<Step>('price');
@@ -41,6 +44,13 @@ export function PaymentSheet({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [expired, setExpired] = useState(false);
+  // Accounts get a number only at Premium. Without one, ask which phone to charge. The server's
+  // PHONE_REQUIRED also turns this on, in case the saved session is out of date.
+  const hasNumber = useSession((s) => Boolean(s.user?.msisdn));
+  const [serverAsked, setServerAsked] = useState(false);
+  const askPhone = !hasNumber || serverAsked;
+  const [phone, setPhone] = useState('');
+  const [phoneError, setPhoneError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const expiry = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -51,6 +61,7 @@ export function PaymentSheet({
     setError(null);
     setBusy(false);
     setExpired(false);
+    setPhoneError(null);
   };
 
   useEffect(() => {
@@ -63,18 +74,35 @@ export function PaymentSheet({
 
   const start = async () => {
     if (!purpose) return;
+    let msisdn: string | undefined;
+    if (askPhone) {
+      msisdn = normalizeBdMsisdn(phone) ?? undefined;
+      if (!msisdn) {
+        setPhoneError(t('auth.phone.invalid'));
+        return;
+      }
+    }
     setBusy(true);
     setError(null);
     try {
       // The exact wording shown on screen is stored as consent evidence.
-      const r = await api.billing.caasInitiate(purpose, t(`pay.prices.${purpose}`));
+      const r = await api.billing.caasInitiate(purpose, t(`pay.prices.${purpose}`), msisdn);
       setChargeId(r.chargeId);
       setStep('code');
       setExpired(false);
       if (expiry.current) clearTimeout(expiry.current);
       expiry.current = setTimeout(() => setExpired(true), 5 * 60 * 1000);
     } catch (e) {
-      // Say why (not registered, too many tries, no balance, service down), never a bare "failed".
+      if (e instanceof ApiError && e.code === 'PHONE_REQUIRED') {
+        setServerAsked(true);
+        setPhoneError(t('errors.PHONE_REQUIRED'));
+        return;
+      }
+      if (e instanceof ApiError && e.code === 'NUMBER_NOT_ACCEPTED') {
+        setPhoneError(t('auth.phone.invalid'));
+        return;
+      }
+      // Say why (too many tries, no balance, not on the test list, service down), never a bare "failed".
       setError(errorMessage(e, t, 'PAYMENT_UNAVAILABLE'));
     } finally {
       setBusy(false);
@@ -152,6 +180,24 @@ export function PaymentSheet({
           <View style={{ backgroundColor: colors.mintTint, padding: 16, borderRadius: 12 }}>
             <Text variant="headlineSmall">{purpose ? t(`pay.prices.${purpose}`) : null}</Text>
           </View>
+          {askPhone ? (
+            <TextField
+              label={t('pay.phoneLabel')}
+              value={phone}
+              onChangeText={(v) => {
+                setPhone(v);
+                setPhoneError(null);
+                setError(null);
+              }}
+              keyboardType="phone-pad"
+              placeholder={t('auth.phone.placeholder')}
+              maxLength={18}
+              autoComplete="tel"
+              hint={t('pay.phoneHint')}
+              error={phoneError}
+              style={{ fontSize: 22, letterSpacing: 1 }}
+            />
+          ) : null}
           {error ? (
             <Text variant="bodyMedium" style={{ color: colors.emergency }}>
               {error}
@@ -229,7 +275,6 @@ function Result({
   tone: 'primary' | 'taken' | 'tertiary';
   text: string;
 }) {
-  useTheme();
   return (
     <View
       style={{ alignItems: 'center', gap: 10, paddingVertical: 12 }}

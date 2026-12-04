@@ -1,8 +1,8 @@
 import { Pressable, View } from 'react-native';
-import { colors, themedStyles } from '../theme/colors';
+import { colors } from '../theme/colors';
 import { MIN_TOUCH } from '../theme/spacing';
 import { Text } from './Text';
-import { useTheme } from '../theme/useTheme';
+import { Switch } from './ui/switch';
 
 interface Props {
   value: boolean;
@@ -12,54 +12,44 @@ interface Props {
   disabled?: boolean;
 }
 
-/** A labelled switch whose whole row is at least 56dp tall (design.md 6.3 critical toggle). */
+/**
+ * A labelled switch (gluestack-ui Switch, large) whose whole row is at least 56dp tall and tappable,
+ * not only the small switch itself (design.md 6.3 critical toggle).
+ */
 export function Switch56({ value, onValueChange, label, hint, disabled }: Props) {
-  useTheme();
   return (
     <Pressable
       accessibilityRole="switch"
       accessibilityLabel={label}
+      accessibilityHint={hint}
       accessibilityState={{ checked: value, disabled }}
       disabled={disabled}
       onPress={() => onValueChange(!value)}
-      style={[styles.row, disabled && { opacity: 0.5 }]}
+      style={{
+        minHeight: MIN_TOUCH,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        paddingVertical: 4,
+        opacity: disabled ? 0.5 : 1,
+      }}
     >
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="titleMedium">{label}</Text>
         {hint ? <Text variant="caption">{hint}</Text> : null}
       </View>
-      <View
-        style={[
-          styles.track,
-          {
-            backgroundColor: value ? colors.primary : colors.surfaceVariant,
-            borderColor: value ? colors.primary : colors.outline,
-          },
-        ]}
-      >
-        <View
-          style={[
-            styles.thumb,
-            {
-              alignSelf: value ? 'flex-end' : 'flex-start',
-              backgroundColor: value ? colors.onPrimary : colors.onSurfaceVariant,
-            },
-          ]}
+      {/* The row is the control for screen readers; the switch is only its picture. */}
+      <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <Switch
+          size="lg"
+          value={value}
+          onValueChange={onValueChange}
+          isDisabled={disabled}
+          trackColor={{ false: colors.outline, true: colors.primary }}
+          thumbColor={colors.surface}
+          ios_backgroundColor={colors.outline}
         />
       </View>
     </Pressable>
   );
 }
-
-const styles = themedStyles(() => ({
-  row: { minHeight: MIN_TOUCH, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  track: {
-    width: 64,
-    height: 36,
-    borderRadius: 18,
-    padding: 3,
-    justifyContent: 'center',
-    borderWidth: 1.5,
-  },
-  thumb: { width: 26, height: 26, borderRadius: 13 },
-}));

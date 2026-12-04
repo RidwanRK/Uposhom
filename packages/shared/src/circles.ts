@@ -44,6 +44,11 @@ export const circleResponse = z.object({
     tier: circleTier,
     memberCount: z.number(),
     maxProfiles: z.number().optional(),
+    /**
+     * Whether a member's own phone can be linked, and relatives invited by number. Both send an
+     * SMS code to a second number, which Applink may not allow yet. Absent (older servers): off.
+     */
+    phoneLinking: z.boolean().optional(),
   }),
   profiles: z.array(profile),
 });

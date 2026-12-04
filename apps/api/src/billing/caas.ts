@@ -3,6 +3,8 @@ import {
   ApplinkTransportError,
   generateExternalTrxId,
   maskAddress,
+  normalizeBdMsisdn,
+  toTelAddress,
 } from '@uposhom/applink-client';
 import { ApiError } from '../errors.js';
 import type { ServiceDeps } from '../services/deps.js';
@@ -70,21 +72,40 @@ function mapStartError(err: unknown): ApiError {
 export function createCaasService(deps: ServiceDeps) {
   const { stores, billing, log } = deps;
 
+  /**
+   * Who is charged. CaaS is open to every Banglalink number, subscribed or not. An account that
+   * verified a number for Premium is always charged on that subscriber id (a typed number is
+   * ignored). Any other account names the number for this one payment; it is kept on the charge
+   * row only, never bound to the account. Applink texts the payment OTP to that phone, so only
+   * whoever holds it can approve the debit.
+   */
+  function payerFor(user: UserRecord, typed: string | undefined): string {
+    if (user.subscriberId) return user.subscriberId;
+    if (!typed) throw new ApiError('PHONE_REQUIRED', 422);
+    const msisdn = normalizeBdMsisdn(typed);
+    if (!msisdn) throw new ApiError('NUMBER_NOT_ACCEPTED', 422);
+    return toTelAddress(msisdn);
+  }
+
   async function initiate(
     user: UserRecord,
-    input: { purpose: CaasPurpose; wording: string; ip: string },
+    input: { purpose: CaasPurpose; wording: string; ip: string; msisdn?: string | undefined },
   ) {
-    if (!deps.applink || !user.subscriberId) throw new ApiError('PAYMENT_UNAVAILABLE', 503);
+    if (!deps.applink) throw new ApiError('PAYMENT_UNAVAILABLE', 503);
+    const subscriberId = payerFor(user, input.msisdn);
     const now = deps.now();
 
-    // Each payment sends a paid OTP SMS: cap how fast one account can start them.
-    const limited = await stores.rateLimit.hit(
-      `caas:${user.id}`,
-      CHARGE_LIMIT.limit,
-      CHARGE_LIMIT.windowMs,
-      now,
-    );
-    if (!limited.allowed) throw new ApiError('RATE_LIMITED', 429, limited.retryAfterSeconds);
+    // Each payment sends a paid OTP SMS: cap how fast one account can start them, and how often
+    // any one phone can be texted (a typed number may belong to someone else).
+    for (const key of [`caas:${user.id}`, `caas:to:${subscriberId}`]) {
+      const limited = await stores.rateLimit.hit(
+        key,
+        CHARGE_LIMIT.limit,
+        CHARGE_LIMIT.windowMs,
+        now,
+      );
+      if (!limited.allowed) throw new ApiError('RATE_LIMITED', 429, limited.retryAfterSeconds);
+    }
 
     const amount = billing.caas[input.purpose].amount;
     const externalTrxId = generateExternalTrxId();
@@ -106,7 +127,7 @@ export function createCaasService(deps: ServiceDeps) {
       {
         externalTrxId,
         userId: user.id,
-        subscriberId: user.subscriberId,
+        subscriberId,
         purpose: input.purpose,
         amount,
         currency: 'BDT',
@@ -117,7 +138,7 @@ export function createCaasService(deps: ServiceDeps) {
     let res;
     try {
       res = await deps.applink.startCharge({
-        subscriberId: user.subscriberId,
+        subscriberId,
         amount,
         externalTrxId,
       });

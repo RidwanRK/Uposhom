@@ -13,9 +13,7 @@ import { Agent, tool } from '@openai/agents';
 import { z } from 'zod';
 import { createOpenRouterAgentModel } from '../client.js';
 import type { GenericsResponse, DrugBrand } from '@uposhom/shared';
-import { matchBrand } from '../matching/brand-matcher.js';
-import fs from 'node:fs';
-import path from 'node:path';
+import { loadDgdaCatalog, matchBrand } from '../matching/brand-matcher.js';
 
 export interface DgdaDrugRecord {
   id: string;
@@ -33,32 +31,17 @@ export interface DgdaDrugRecord {
   source?: string;
 }
 
-let cachedDrugs: DgdaDrugRecord[] | null = null;
+/** At most this many alternatives come back (cheapest first); common generics have 100+ brands. */
+const MAX_ALTERNATIVES = 30;
 
-function loadDgdaDrugs(): DgdaDrugRecord[] {
-  if (cachedDrugs) return cachedDrugs;
-  try {
-    const candidatePaths = [
-      path.resolve(process.cwd(), 'data/dgda-drugs.json'),
-      path.resolve(process.cwd(), '../../data/dgda-drugs.json'),
-    ];
-    for (const p of candidatePaths) {
-      if (fs.existsSync(p)) {
-        cachedDrugs = JSON.parse(fs.readFileSync(p, 'utf-8'));
-        return cachedDrugs!;
-      }
-    }
-  } catch {
-    // Fall back to empty array
-  }
-  return [];
-}
+const sameText = (a: string, b: string) =>
+  a.replace(/\s+/g, '').toLowerCase() === b.replace(/\s+/g, '').toLowerCase();
 
 /**
  * Searches the DGDA catalog for alternatives with matching active ingredient, strength, and form.
  */
 export function findGenericAlternatives(brandQuery: string): GenericsResponse | null {
-  const drugs = loadDgdaDrugs();
+  const drugs = loadDgdaCatalog();
   const q = brandQuery.toLowerCase().trim();
 
   // Try direct bilingual trigram & phonetic matcher first
@@ -108,13 +91,18 @@ export function findGenericAlternatives(brandQuery: string): GenericsResponse | 
   const altDrugs = drugs.filter(
     (d) =>
       d.id !== original.id &&
-      d.generic.toLowerCase() === original.generic.toLowerCase() &&
-      d.strength.toLowerCase() === original.strength.toLowerCase() &&
-      d.form.toLowerCase() === original.form.toLowerCase(),
+      sameText(d.generic, original.generic) &&
+      sameText(d.strength, original.strength) &&
+      sameText(d.form, original.form),
   );
 
-  // Sort by price ascending
-  altDrugs.sort((a, b) => a.indicativePrice - b.indicativePrice);
+  // Cheapest first; an unknown price (0) goes last
+  altDrugs.sort(
+    (a, b) =>
+      Number(a.indicativePrice <= 0) - Number(b.indicativePrice <= 0) ||
+      a.indicativePrice - b.indicativePrice,
+  );
+  altDrugs.splice(MAX_ALTERNATIVES);
 
   const mappedOriginal: DrugBrand = {
     id: original.id,
@@ -129,7 +117,11 @@ export function findGenericAlternatives(brandQuery: string): GenericsResponse | 
 
   const alternatives = altDrugs.map((alt) => {
     let savingPercent: number | null = null;
-    if (original.indicativePrice > 0 && alt.indicativePrice < original.indicativePrice) {
+    if (
+      original.indicativePrice > 0 &&
+      alt.indicativePrice > 0 &&
+      alt.indicativePrice < original.indicativePrice
+    ) {
       savingPercent = Math.round(
         ((original.indicativePrice - alt.indicativePrice) / original.indicativePrice) * 100,
       );

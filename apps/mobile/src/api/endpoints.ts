@@ -45,7 +45,7 @@ import {
 import { request, type UploadFile } from './client';
 
 export interface SignupForm {
-  msisdn: string;
+  email: string;
   accountType: AccountType;
   name: string;
   password: string;
@@ -54,7 +54,7 @@ export interface SignupForm {
 /** One typed function per endpoint, all validated with the zod schemas from packages/shared. */
 export const api = {
   auth: {
-    /** Sign-up step 1: the form. Sends the SMS code unless the number already has an account. */
+    /** Sign-up step 1: the form. Emails the code unless the address already has an account. */
     requestSignup: (form: SignupForm) =>
       request({
         method: 'POST',
@@ -72,36 +72,36 @@ export const api = {
         schema: authSessionResponse,
         anon: true,
       }),
-    /** Password sign-in. A known device gets a session; a new one gets a code (otpRequired). */
-    login: (msisdn: string, password: string, deviceToken?: string) =>
+    /** Password sign-in. A known device gets a session; a new one gets an emailed code. */
+    login: (email: string, password: string, deviceToken?: string) =>
       request({
         method: 'POST',
         path: '/auth/login',
-        body: { msisdn, password, ...(deviceToken ? { deviceToken } : {}) },
+        body: { email, password, ...(deviceToken ? { deviceToken } : {}) },
         schema: loginResponse,
         anon: true,
       }),
-    verifyLogin: (msisdn: string, otp: string) =>
+    verifyLogin: (email: string, otp: string) =>
       request({
         method: 'POST',
         path: '/auth/login/verify',
-        body: { msisdn, otp },
+        body: { email, otp },
         schema: authSessionResponse,
         anon: true,
       }),
-    requestPasswordReset: (msisdn: string) =>
+    requestPasswordReset: (email: string) =>
       request({
         method: 'POST',
         path: '/auth/password/reset/request',
-        body: { msisdn },
+        body: { email },
         schema: otpRequestResponse,
         anon: true,
       }),
-    verifyPasswordReset: (msisdn: string, otp: string, password: string) =>
+    verifyPasswordReset: (email: string, otp: string, password: string) =>
       request({
         method: 'POST',
         path: '/auth/password/reset/verify',
-        body: { msisdn, otp, password },
+        body: { email, otp, password },
         schema: authSessionResponse,
         anon: true,
       }),
@@ -112,6 +112,14 @@ export const api = {
         path: '/auth/logout',
         body: { refreshToken: refreshToken ?? '' },
         anon: true,
+        schema: okResponse,
+      }),
+    /** The signed-in user's password again, no SMS: unlocking a phone locked to one member. */
+    confirmPassword: (password: string) =>
+      request({
+        method: 'POST',
+        path: '/auth/password/confirm',
+        body: { password },
         schema: okResponse,
       }),
     requestStepUp: () =>
@@ -268,20 +276,23 @@ export const api = {
   billing: {
     subscriptionStatus: () =>
       request({ path: '/billing/subscription/status', schema: subscriptionStatusResponse }),
-    /** Step 1 of Pro: records the consent, then Applink texts a code to the signed-in number. */
-    requestSubscribeOtp: (consentWording: string) =>
+    /**
+     * Step 1 of Pro: the number to bill. Records the consent, then Applink texts a code to it. The
+     * account's number, once verified, is the only one accepted (PHONE_MISMATCH otherwise).
+     */
+    requestSubscribeOtp: (msisdn: string, consentWording: string) =>
       request({
         method: 'POST',
         path: '/billing/subscription/otp/request',
-        body: { consentAccepted: true, consentWording },
+        body: { msisdn, consentAccepted: true, consentWording },
         schema: subscribeOtpRequestResponse,
       }),
-    /** Step 2: the code. Applink verifies it and activates the subscription. */
-    verifySubscribeOtp: (otp: string) =>
+    /** Step 2: the same number and its code. Verifies, binds the number, activates. */
+    verifySubscribeOtp: (msisdn: string, otp: string) =>
       request({
         method: 'POST',
         path: '/billing/subscription/otp/verify',
-        body: { otp },
+        body: { msisdn, otp },
         schema: subscriptionStatusResponse,
       }),
     unsubscribe: () =>
@@ -290,11 +301,12 @@ export const api = {
         path: '/billing/subscription/unsubscribe',
         schema: subscriptionStatusResponse,
       }),
-    caasInitiate: (purpose: CaasPurpose, consentWording: string) =>
+    /** `msisdn` only when the account has no number: the phone to charge for this one payment. */
+    caasInitiate: (purpose: CaasPurpose, consentWording: string, msisdn?: string) =>
       request({
         method: 'POST',
         path: '/billing/caas/initiate',
-        body: { purpose, consentWording },
+        body: { purpose, consentWording, ...(msisdn ? { msisdn } : {}) },
         schema: caasInitiateResponse,
       }),
     caasVerify: (chargeId: string, otp: string) =>

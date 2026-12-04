@@ -9,6 +9,7 @@ import { Banner, ErrorState, Loading } from '../../src/components/Misc';
 import { Screen } from '../../src/components/Screen';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
+import { useNotify } from '../../src/components/Toast';
 import { qk } from '../../src/hooks/queries';
 import { useT } from '../../src/i18n';
 import { errorMessage } from '../../src/utils/errors';
@@ -28,6 +29,7 @@ export default function StoreProfile() {
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const notify = useNotify();
 
   useEffect(() => {
     const p = data?.profile;
@@ -67,9 +69,9 @@ export default function StoreProfile() {
         lng: pin?.lng ?? null,
       });
       await qc.invalidateQueries({ queryKey: qk.pharmacyMe });
-      setMessage(t('pharmacy.saved'));
+      notify(t('pharmacy.saved'));
     } catch (e) {
-      setMessage(errorMessage(e, t));
+      notify(errorMessage(e, t), 'error');
     } finally {
       setBusy(false);
     }
@@ -78,7 +80,21 @@ export default function StoreProfile() {
   return (
     <>
       <Header title={t('pharmacy.profileTitle')} noBack />
-      <Screen edges={[]}>
+      <Screen
+        edges={[]}
+        footer={
+          data ? (
+            <Button
+              label={t('common.save')}
+              size="lg"
+              icon="content-save-outline"
+              loading={busy}
+              disabled={!name.trim()}
+              onPress={save}
+            />
+          ) : undefined
+        }
+      >
         {isLoading ? <Loading label={t('common.loading')} /> : null}
         {isError && !data ? <ErrorState error={error} onRetry={() => void refetch()} /> : null}
         {message ? <Banner icon="information-outline" tone="mint" text={message} /> : null}
@@ -104,12 +120,6 @@ export default function StoreProfile() {
               icon="map-marker-outline"
               variant="secondary"
               onPress={setLocation}
-            />
-            <Button
-              label={t('common.save')}
-              loading={busy}
-              disabled={!name.trim()}
-              onPress={save}
             />
           </>
         ) : null}

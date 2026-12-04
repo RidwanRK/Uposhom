@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { GluestackUIProvider } from '../src/components/ui/gluestack-ui-provider';
 import { PaymentGateProvider } from '../src/hooks/usePaymentGate';
 import {
   ensureChannel,
@@ -23,7 +24,6 @@ import { useSession } from '../src/store/session';
 import { settingsHydrated, useSettings } from '../src/store/settings';
 import { colors } from '../src/theme/colors';
 import { fontFiles } from '../src/theme/fontFiles';
-import { useTheme } from '../src/theme/useTheme';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -32,7 +32,6 @@ const queryClient = new QueryClient({
 });
 
 export default function RootLayout() {
-  useTheme();
   const [fontsLoaded, fontError] = useFonts(fontFiles);
   const hydrated = useSession((s) => s.hydrated);
   const hydrate = useSession((s) => s.hydrate);
@@ -109,24 +108,27 @@ export default function RootLayout() {
   }, []);
 
   useAuthGate(ready);
+  useDeviceLockGate(ready);
 
   if (!ready) return null;
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
       <SafeAreaProvider>
-        <QueryClientProvider client={queryClient}>
-          <PaymentGateProvider>
-            <StatusBar style="dark" />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: colors.background },
-                animation: 'fade_from_bottom',
-              }}
-            />
-          </PaymentGateProvider>
-        </QueryClientProvider>
+        <GluestackUIProvider>
+          <QueryClientProvider client={queryClient}>
+            <PaymentGateProvider>
+              <StatusBar style="dark" />
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: colors.background },
+                  animation: 'fade_from_bottom',
+                }}
+              />
+            </PaymentGateProvider>
+          </QueryClientProvider>
+        </GluestackUIProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
@@ -145,4 +147,25 @@ function useAuthGate(ready: boolean) {
     const inAuth = segments[0] === '(auth)';
     if (!token && !inAuth) router.replace(saved ? '/(auth)/sign-in' : '/(auth)/account-type');
   }, [ready, token, saved, segments]);
+}
+
+/** Screens a phone locked to one family member may open: its own doses and nothing that manages. */
+const LOCKED_ALLOWED = new Set(['(auth)', 'symptoms', 'voice', 'legal', 'battery-setup']);
+const LOCKED_ALLOWED_TABS = new Set(['index', 'explore']);
+
+/**
+ * A locked phone (store/settings.ts lockedProfileId) is sent back to Home from anything else,
+ * whether reached by a link, a notification or the back stack.
+ */
+function useDeviceLockGate(ready: boolean) {
+  const locked = useSettings((s) => !!s.lockedProfileId);
+  const token = useSession((s) => s.accessToken);
+  const segments = useSegments() as string[];
+  useEffect(() => {
+    if (!ready || !locked || !token) return;
+    const [first, second] = segments;
+    if (first === undefined || LOCKED_ALLOWED.has(first)) return;
+    if (first === '(tabs)' && (second === undefined || LOCKED_ALLOWED_TABS.has(second))) return;
+    router.replace('/(tabs)');
+  }, [ready, locked, token, segments]);
 }

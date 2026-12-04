@@ -13,6 +13,7 @@ import {
   createDoctorSummary,
   extractReportVision,
   findGenericAlternatives,
+  getDrugById,
   getProfileInsights,
   loadDgdaCatalog,
   processJournalTurn,
@@ -589,7 +590,10 @@ export function createFeatureService(deps: FeatureDeps) {
         names: [],
       };
       entry.names.push(medicineLabel(item));
-      const match = catalog.find((d) => d.nameEn.toLowerCase() === item.brandName.toLowerCase());
+      const brand = item.brandName.toLowerCase();
+      const match = catalog.find(
+        (d) => d.therapeuticClass !== 'unclassified' && d.nameEn.toLowerCase() === brand,
+      );
       if (match && !entry.cls) entry.cls = match.therapeuticClass;
       byPrescription.set(item.prescriptionId, entry);
     }
@@ -743,7 +747,6 @@ export function createFeatureService(deps: FeatureDeps) {
   async function myPharmacy(userId: string): Promise<MyPharmacyResponse> {
     await requireOwner(userId);
     const p = await ownStore(userId);
-    const catalog = new Map(loadDgdaCatalog().map((d) => [d.id, d]));
     return {
       profile: {
         name: p.name,
@@ -756,7 +759,7 @@ export function createFeatureService(deps: FeatureDeps) {
         priorityListing: p.priorityListing,
       },
       stock: (await store.pharmacies.stockOf(p.id)).flatMap((s) => {
-        const d = catalog.get(s.drugBrandId);
+        const d = getDrugById(s.drugBrandId);
         return d
           ? [
               {
@@ -806,7 +809,7 @@ export function createFeatureService(deps: FeatureDeps) {
     status: StockStatus,
   ): Promise<{ success: boolean }> {
     await requireOwner(userId);
-    if (!loadDgdaCatalog().some((d) => d.id === drugId)) throw new DomainError('NOT_FOUND', 404);
+    if (!getDrugById(drugId)) throw new DomainError('NOT_FOUND', 404);
     const p = await ownStore(userId);
     await store.pharmacies.setStock({
       pharmacyId: p.id,

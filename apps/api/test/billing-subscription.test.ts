@@ -8,18 +8,24 @@ const CODE = '12345';
 type H = Awaited<ReturnType<typeof harness>>;
 type User = Parameters<H['api']>[0];
 
-/** Step 1 of Pro: the ticked consent, then Applink sends the OTP. */
-const requestCode = (h: H, user: User, payload: object = consent()) =>
+/** The number the person types on the Premium screen: the one on the account, if it has one. */
+const phoneOf = (user: User) => user.msisdn ?? '8801959979376';
+/** Step 1 of Pro: the number and the ticked consent, then Applink sends the OTP. */
+const requestCode = (h: H, user: User, payload: object = consent(phoneOf(user))) =>
   h.api(user, 'POST', '/billing/subscription/otp/request', payload);
-/** Step 2: the code the person received. */
-const verifyCode = (h: H, user: User, otp = CODE) =>
-  h.api(user, 'POST', '/billing/subscription/otp/verify', { otp });
+/** Step 2: the number and the code it received. */
+const verifyCode = (h: H, user: User, otp = CODE, msisdn = phoneOf(user)) =>
+  h.api(user, 'POST', '/billing/subscription/otp/verify', { msisdn, otp });
 /** Both steps, the way the app does them. Returns the verify answer (or the failed request). */
 const subscribe = async (h: H, user: User) => {
   const sent = await requestCode(h, user);
   return sent.statusCode === 200 ? verifyCode(h, user) : sent;
 };
-const consent = () => ({ consentAccepted: true, consentWording: WORDING });
+const consent = (msisdn = '8801959979376') => ({
+  msisdn,
+  consentAccepted: true,
+  consentWording: WORDING,
+});
 
 const notify = (status: string, subscriberId = SUB, timeStamp = '20261122100000') => ({
   timeStamp,
@@ -55,10 +61,10 @@ const otpApplink = (
 };
 
 describe('Premium gate', () => {
-  it('a free sign-up is REGISTERED at Applink but is not Premium', async () => {
+  it('a number REGISTERED at Applink without our plan request is not Premium', async () => {
     const h = await harness();
     const user = await h.addUser();
-    // The notification Applink sends after the free OTP sign-up: REGISTERED, with no plan.
+    // A REGISTERED notification with no plan request of ours (Family Link, an old account...).
     await h.callback('subscription/notify', notify('REGISTERED'));
     await settle(h);
 
@@ -161,11 +167,15 @@ describe('Premium gate', () => {
       {},
       { consentAccepted: false, consentWording: WORDING },
       { consentAccepted: true },
+      { msisdn: '01959979376', consentAccepted: false, consentWording: WORDING },
     ]) {
       const res = await requestCode(h, user, payload);
       expect(res.statusCode).toBe(400);
       expect(res.json().error.code).toBe('CONSENT_REQUIRED');
     }
+    // Consent given but no number: the number is what is missing.
+    const noNumber = await requestCode(h, user, { consentAccepted: true, consentWording: WORDING });
+    expect(noNumber.json().error.code).toBe('INVALID_INPUT');
     expect(h.applink.requestOtp).not.toHaveBeenCalled();
     expect(h.applink.verifyOtp).not.toHaveBeenCalled();
     await h.app.close();
@@ -564,6 +574,102 @@ describe('Premium gate', () => {
       const res = await h.app.inject({ method, url, payload: method === 'POST' ? {} : undefined });
       expect(res.statusCode, url).toBe(401);
     }
+    await h.app.close();
+  });
+});
+
+describe('Premium number: asked at subscription, bound on verify', () => {
+  /** An account as sign-up makes it now: an email, a password, no number. */
+  const emailAccount = async (h: H, email = 'rahim@example.com') =>
+    (await h.stores.users.createAccount({
+      email,
+      accountType: 'INDIVIDUAL',
+      name: 'রহিম',
+      passwordHash: 'scrypt$x',
+    }))!;
+
+  it('an email-only account types its number, verifies the code, and goes Premium', async () => {
+    const h = await harness({ applink: otpApplink() });
+    const user = await emailAccount(h);
+    expect(user.msisdn).toBeNull();
+    // No number yet: nothing to show and nothing to cancel, and no Applink call.
+    expect((await h.api(user, 'GET', '/billing/subscription/status')).json().status).toBe(
+      'INACTIVE',
+    );
+    expect((await h.api(user, 'POST', '/billing/subscription/unsubscribe')).statusCode).toBe(200);
+    expect(h.applink.unregister).not.toHaveBeenCalled();
+
+    const sent = await requestCode(h, user, consent('01959979376'));
+    expect(sent.statusCode, sent.body).toBe(200);
+    expect(sent.json()).toMatchObject({ maskedPhone: '019****9376', expiresInSeconds: 300 });
+    expect(h.applink.requestOtp).toHaveBeenCalledWith({ subscriberId: '8801959979376' });
+    // The consent names the number it was given for.
+    expect(await h.stores.consents.hasKind(user.id, 'FAMILY_CIRCLE_V1')).toBe(true);
+
+    const res = await verifyCode(h, user, CODE, '01959979376');
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().status).toBe('ACTIVE');
+
+    const bound = await h.stores.users.findById(user.id);
+    expect(bound).toMatchObject({ msisdn: '8801959979376', subscriberId: SUB });
+    expect(await h.app.services.subscriptions.isPremium(bound!)).toBe(true);
+    expect((await h.api(user, 'GET', '/billing/entitlements')).json().tier).toBe('PREMIUM');
+    await h.app.close();
+  });
+
+  it('refuses a number that is not a Bangladeshi mobile before any code', async () => {
+    const h = await harness({ applink: otpApplink() });
+    const user = await emailAccount(h);
+    const res = await requestCode(h, user, consent('12345'));
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error.code).toBe('NUMBER_NOT_ACCEPTED');
+    expect(h.applink.requestOtp).not.toHaveBeenCalled();
+    await h.app.close();
+  });
+
+  it('one account per number: a number held by another account is refused before any code', async () => {
+    const h = await harness({ applink: otpApplink() });
+    await h.addUser(); // holds 8801959979376
+    const user = await emailAccount(h, 'second@example.com');
+    const res = await requestCode(h, user, consent('01959979376'));
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error.code).toBe('PHONE_IN_USE');
+    expect(h.applink.requestOtp).not.toHaveBeenCalled();
+    await h.app.close();
+  });
+
+  it('an account keeps the number it verified: a different one is refused', async () => {
+    const h = await harness({ applink: otpApplink() });
+    const user = await h.addUser(); // 8801959979376 already verified on it
+    const res = await requestCode(h, user, consent('01711111111'));
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error.code).toBe('PHONE_MISMATCH');
+    expect(h.applink.requestOtp).not.toHaveBeenCalled();
+    await h.app.close();
+  });
+
+  it('a code asked by one account cannot be spent by another on the same number', async () => {
+    const h = await harness({ applink: otpApplink() });
+    const a = await emailAccount(h, 'a@example.com');
+    const b = await emailAccount(h, 'b@example.com');
+    expect((await requestCode(h, a, consent('01959979376'))).statusCode).toBe(200);
+    const stolen = await verifyCode(h, b, CODE, '01959979376');
+    expect(stolen.statusCode).toBe(410);
+    expect(h.applink.verifyOtp).not.toHaveBeenCalled();
+    expect((await h.stores.users.findById(b.id))?.msisdn).toBeNull();
+    // The account that asked can still use it.
+    expect((await verifyCode(h, a, CODE, '01959979376')).json().status).toBe('ACTIVE');
+    await h.app.close();
+  });
+
+  it('if another account binds the number while the code is out, verify is refused', async () => {
+    const h = await harness({ applink: otpApplink() });
+    const user = await emailAccount(h);
+    expect((await requestCode(h, user, consent('01959979376'))).statusCode).toBe(200);
+    await h.addUser(); // someone else verifies 8801959979376 meanwhile
+    const res = await verifyCode(h, user, CODE, '01959979376');
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error.code).toBe('PHONE_IN_USE');
     await h.app.close();
   });
 });

@@ -30,15 +30,13 @@ import { useActiveProfile } from '../src/hooks/queries';
 import { usePaymentGate } from '../src/hooks/usePaymentGate';
 import { useT } from '../src/i18n';
 import { useDraft } from '../src/store/draft';
-import { colors, themedStyles } from '../src/theme/colors';
+import { colors } from '../src/theme/colors';
 import { MIN_TOUCH } from '../src/theme/spacing';
 import { prepareImage } from '../src/utils/image';
 import { openAppSettings } from '../src/utils/permissions';
-import { useTheme } from '../src/theme/useTheme';
 
 /** Screen 2: camera prescription scanner (design.md 6.2). Preprocesses on the phone, then uploads. */
 export default function Scan() {
-  useTheme();
   const t = useT();
   const { profile } = useActiveProfile();
   const gate = usePaymentGate();
@@ -119,7 +117,24 @@ export default function Scan() {
 
   if (!permission.granted) {
     return (
-      <Screen glow contentStyle={{ gap: 18, paddingTop: 48, alignItems: 'stretch' }}>
+      <Screen
+        contentStyle={{ gap: 18, paddingTop: 48, alignItems: 'stretch' }}
+        footer={
+          <>
+            {permission.canAskAgain ? (
+              <Button label={t('scan.grant')} size="lg" onPress={() => void requestPermission()} />
+            ) : (
+              <Button
+                label={t('common.openSettings')}
+                size="lg"
+                icon="cog-outline"
+                onPress={() => void openAppSettings()}
+              />
+            )}
+            <Button label={t('common.close')} variant="ghost" onPress={() => router.back()} />
+          </>
+        }
+      >
         <View style={{ alignItems: 'center', gap: 14 }}>
           <Halo icon="camera-off-outline" tint="sky" size={132} />
           <Text variant="headlineMedium" style={{ textAlign: 'center' }}>
@@ -129,15 +144,7 @@ export default function Scan() {
             {permission.canAskAgain ? t('scan.permissionBody') : t('scan.blocked')}
           </Text>
         </View>
-        {permission.canAskAgain ? (
-          <Button label={t('scan.grant')} onPress={() => void requestPermission()} />
-        ) : (
-          <Button
-            label={t('common.openSettings')}
-            icon="cog-outline"
-            onPress={() => void openAppSettings()}
-          />
-        )}
+        {/* Ways that work without the camera. */}
         <Button
           label={t('scan.gallery')}
           icon="image-outline"
@@ -145,7 +152,6 @@ export default function Scan() {
           onPress={pickFromGallery}
         />
         <Button label={t('scan.typedFallback')} variant="ghost" onPress={typeInstead} />
-        <Button label={t('common.close')} variant="ghost" onPress={() => router.back()} />
       </Screen>
     );
   }
@@ -168,14 +174,6 @@ export default function Scan() {
       <SafeAreaView style={styles.top} edges={['top']} pointerEvents="box-none">
         <View style={styles.topRow}>
           <RoundBtn icon="close" label={t('common.close')} onPress={() => router.back()} />
-          <View style={{ flex: 1 }} />
-          <RoundBtn
-            icon={torch ? 'flash' : 'flash-off'}
-            label={t('scan.flash')}
-            onPress={() => setTorch((v) => !v)}
-            active={torch}
-          />
-          <RoundBtn icon="image-outline" label={t('scan.gallery')} onPress={pickFromGallery} />
         </View>
       </SafeAreaView>
 
@@ -183,15 +181,25 @@ export default function Scan() {
         <Text variant="bodyLarge" style={styles.instruction} accessibilityLiveRegion="polite">
           {error ?? t('scan.instruction')}
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('scan.capture')}
-          onPress={capture}
-          disabled={busy}
-          style={styles.shutterOuter}
-        >
-          <View style={styles.shutterInner} />
-        </Pressable>
+        {/* Gallery, shutter and flash in one row at the bottom, all in reach of the thumb. */}
+        <View style={styles.controls}>
+          <RoundBtn icon="image-outline" label={t('scan.gallery')} onPress={pickFromGallery} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('scan.capture')}
+            onPress={capture}
+            disabled={busy}
+            style={styles.shutterOuter}
+          >
+            <View style={styles.shutterInner} />
+          </Pressable>
+          <RoundBtn
+            icon={torch ? 'flash' : 'flash-off'}
+            label={t('scan.flash')}
+            onPress={() => setTorch((v) => !v)}
+            active={torch}
+          />
+        </View>
         <Pressable accessibilityRole="button" onPress={typeInstead} style={styles.typeBtn}>
           <Text variant="titleMedium" style={{ color: '#fff', textDecorationLine: 'underline' }}>
             {t('scan.typedFallback')}
@@ -227,7 +235,6 @@ function RoundBtn({
   onPress: () => void;
   active?: boolean;
 }) {
-  useTheme();
   return (
     <Pressable
       accessibilityRole="button"
@@ -235,12 +242,12 @@ function RoundBtn({
       onPress={onPress}
       style={[styles.round, active && { backgroundColor: colors.primary }]}
     >
-      <Icon name={icon} size={26} color={active ? colors.onPrimary : '#FFFFFF'} />
+      <Icon name={icon} size={26} color="#FFFFFF" />
     </Pressable>
   );
 }
 
-const styles = themedStyles(() => ({
+const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
   overlay: { ...ABS },
   mask: { backgroundColor: 'rgba(0,0,0,0.55)' },
@@ -265,16 +272,17 @@ const styles = themedStyles(() => ({
     paddingBottom: 12,
   },
   instruction: { color: '#fff', textAlign: 'center', paddingHorizontal: 24 },
+  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 36 },
   shutterOuter: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 80,
+    height: 80,
+    borderRadius: 40,
     borderWidth: 4,
     borderColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  shutterInner: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#fff' },
+  shutterInner: { width: 62, height: 62, borderRadius: 31, backgroundColor: '#fff' },
   typeBtn: { minHeight: MIN_TOUCH, justifyContent: 'center' },
   busy: {
     ...ABS,
@@ -283,4 +291,4 @@ const styles = themedStyles(() => ({
     justifyContent: 'center',
     gap: 14,
   },
-}));
+});

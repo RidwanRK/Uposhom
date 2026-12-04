@@ -19,7 +19,6 @@ import {
 } from '../src/notifications/reminders';
 import { useSession } from '../src/store/session';
 import { colors } from '../src/theme/colors';
-import { useTheme } from '../src/theme/useTheme';
 
 type StepId = 'notifications' | 'exactAlarms' | 'batteryExempt';
 
@@ -29,7 +28,6 @@ type StepId = 'notifications' | 'exactAlarms' | 'batteryExempt';
  * person is told that SMS reminders keep working whatever happens here.
  */
 export default function BatterySetup() {
-  useTheme();
   const t = useT();
   const { first } = useLocalSearchParams<{ first?: string }>();
   const isFirst = first === '1';
@@ -90,7 +88,17 @@ export default function BatterySetup() {
   return (
     <>
       <Header title={t('battery.title')} noBack={isFirst} />
-      <Screen edges={['bottom']}>
+      <Screen
+        edges={['bottom']}
+        footer={
+          <Button
+            label={isFirst ? t('battery.finish') : t('common.done')}
+            size="lg"
+            disabled={isFirst && !canFinish}
+            onPress={isFirst ? finish : () => router.back()}
+          />
+        }
+      >
         <Text variant="bodyLarge">{t('battery.intro')}</Text>
         {!supported ? (
           <Banner icon="information-outline" tone="mint" text={t('battery.webNote')} />
@@ -154,12 +162,6 @@ export default function BatterySetup() {
           </Text>
         ) : null}
         <Text variant="caption">{t('battery.smsNote')}</Text>
-
-        <Button
-          label={isFirst ? t('battery.finish') : t('common.done')}
-          disabled={isFirst && !canFinish}
-          onPress={isFirst ? finish : () => router.back()}
-        />
       </Screen>
     </>
   );
