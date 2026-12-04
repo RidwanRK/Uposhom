@@ -182,12 +182,26 @@ describe('roles, removal and the secondary caregiver', () => {
     await t.h.app.close();
   });
 
-  it('removing someone needs a step-up OTP; anyone may leave', async () => {
+  it('an admin removes someone with no extra code; anyone may leave', async () => {
     const t = await withCarer();
-    const noStepUp = await t.del(t.admin, t.carerLink.id, false);
-    expect(noStepUp.statusCode).toBe(403);
-    expect(noStepUp.json().error.code).toBe('STEP_UP_REQUIRED');
-    expect((await t.del(t.carer, t.carerLink.id)).json()).toEqual({ success: true });
+    const removed = await t.del(t.admin, t.carerLink.id, false);
+    expect(removed.statusCode, removed.body).toBe(200);
+    expect(removed.json()).toEqual({ success: true });
+    expect((await t.circleOf(t.carer)).profiles.map((p) => p.id)).not.toContain(t.self.id);
+    expect((await t.del(t.admin, 'lnk_none')).statusCode).toBe(404);
+    await t.h.app.close();
+  });
+
+  it('a caregiver cannot remove anyone else, code or no code', async () => {
+    const t = await withCarer();
+    expect((await t.del(t.carer, t.adminLink.id, false)).statusCode).toBe(403);
+    expect((await t.del(t.carer, t.adminLink.id, true)).statusCode).toBe(403);
+    await t.h.app.close();
+  });
+
+  it('anyone may leave a profile they were linked to', async () => {
+    const t = await withCarer();
+    expect((await t.del(t.carer, t.carerLink.id, false)).json()).toEqual({ success: true });
     expect((await t.circleOf(t.carer)).profiles.map((p) => p.id)).not.toContain(t.self.id);
     expect((await t.del(t.admin, 'lnk_none')).statusCode).toBe(404);
     await t.h.app.close();

@@ -19,7 +19,7 @@ import {
 } from '../../src/components/Misc';
 import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
-import { qk, useActiveProfile, useTodayDoses } from '../../src/hooks/queries';
+import { qk, useActiveProfile, useMemberPhone, useTodayDoses } from '../../src/hooks/queries';
 import { usePaymentGate } from '../../src/hooks/usePaymentGate';
 import { useLang, useT } from '../../src/i18n';
 import { medicineNames } from '../../src/utils/drug';
@@ -34,6 +34,8 @@ export default function Vault() {
   const t = useT();
   const [seg, setSeg] = useState<Seg>('rx');
   const { profile } = useActiveProfile();
+  // A member's own phone reads the vault but adds nothing (scans, uploads and checks may cost).
+  const { member: locked } = useMemberPhone();
 
   return (
     <ScrollView
@@ -47,20 +49,22 @@ export default function Vault() {
         </Text>
         <Text variant="bodyMedium">{t('vault.subtitle')}</Text>
       </View>
-      <View style={styles.quick}>
-        <ActionCard
-          icon="line-scan"
-          tint="sky"
-          label={t('vault.addScan')}
-          onPress={() => router.push('/scan')}
-        />
-        <ActionCard
-          icon="stethoscope"
-          tint="rose"
-          label={t('vault.symptoms')}
-          onPress={() => router.push('/symptoms')}
-        />
-      </View>
+      {locked ? null : (
+        <View style={styles.quick}>
+          <ActionCard
+            icon="line-scan"
+            tint="sky"
+            label={t('vault.addScan')}
+            onPress={() => router.push('/scan')}
+          />
+          <ActionCard
+            icon="stethoscope"
+            tint="rose"
+            label={t('vault.symptoms')}
+            onPress={() => router.push('/symptoms')}
+          />
+        </View>
+      )}
       <Segmented<Seg>
         value={seg}
         onChange={setSeg}
@@ -70,15 +74,15 @@ export default function Vault() {
           { value: 'history', label: t('vault.segHistory') },
         ]}
       />
-      {seg === 'rx' ? <RxList profileId={profile?.id} /> : null}
-      {seg === 'reports' ? <ReportList profileId={profile?.id} /> : null}
+      {seg === 'rx' ? <RxList profileId={profile?.id} readOnly={locked} /> : null}
+      {seg === 'reports' ? <ReportList profileId={profile?.id} readOnly={locked} /> : null}
       {seg === 'history' ? <HistoryView profileId={profile?.id} /> : null}
     </ScrollView>
   );
 }
 
 /** Current medicines, as the server's schedule lists them. (No prescription-list endpoint exists yet.) */
-function RxList({ profileId }: { profileId: string | undefined }) {
+function RxList({ profileId, readOnly }: { profileId: string | undefined; readOnly: boolean }) {
   const t = useT();
   const lang = useLang();
   const { data, isLoading, isError, error, refetch } = useTodayDoses(profileId);
@@ -103,8 +107,9 @@ function RxList({ profileId }: { profileId: string | undefined }) {
       <EmptyState
         icon="file-document-outline"
         title={t('vault.emptyRx')}
-        actionLabel={t('vault.addScan')}
-        onAction={() => router.push('/scan')}
+        {...(readOnly
+          ? {}
+          : { actionLabel: t('vault.addScan'), onAction: () => router.push('/scan') })}
       />
     );
   return (
@@ -126,7 +131,7 @@ function RxList({ profileId }: { profileId: string | undefined }) {
   );
 }
 
-function ReportList({ profileId }: { profileId: string | undefined }) {
+function ReportList({ profileId, readOnly }: { profileId: string | undefined; readOnly: boolean }) {
   const t = useT();
   const qc = useQueryClient();
   const gate = usePaymentGate();
@@ -165,13 +170,15 @@ function ReportList({ profileId }: { profileId: string | undefined }) {
   if (isError || !data) return <ErrorState error={error} onRetry={() => void refetch()} />;
   return (
     <View style={{ gap: 12 }}>
-      <Button
-        label={t('vault.addReport')}
-        icon="file-plus-outline"
-        variant="secondary"
-        loading={busy}
-        onPress={addReport}
-      />
+      {readOnly ? null : (
+        <Button
+          label={t('vault.addReport')}
+          icon="file-plus-outline"
+          variant="secondary"
+          loading={busy}
+          onPress={addReport}
+        />
+      )}
       {data.reports.length === 0 ? (
         <EmptyState icon="flask-outline" title={t('vault.emptyReports')} />
       ) : null}

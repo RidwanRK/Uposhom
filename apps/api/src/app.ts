@@ -234,6 +234,7 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}): FastifyInstance
     options: deps.domain,
     familyLink: { request: otp.requestFamilyLink, verify: otp.verifyFamilyLink },
     phoneLinking: config.FAMILY_PHONE_LINKING === 'on',
+    tokens,
   });
   app.addHook('onReady', () => queue.start());
   app.addHook('onClose', () => queue.stop());

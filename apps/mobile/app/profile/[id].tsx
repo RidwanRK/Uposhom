@@ -10,6 +10,7 @@ import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
 import { Badge, Chip } from '../../src/components/Chip';
 import { Header } from '../../src/components/Header';
+import { MemberPhones } from '../../src/components/MemberPhones';
 import {
   Avatar,
   Banner,
@@ -19,7 +20,6 @@ import {
   SectionTitle,
 } from '../../src/components/Misc';
 import { Screen } from '../../src/components/Screen';
-import { StepUpSheet } from '../../src/components/StepUpSheet';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
 import { TimeStepper } from '../../src/components/TimeStepper';
@@ -52,8 +52,8 @@ export default function ProfileDetails() {
   const profile = data?.profiles.find((p) => p.id === id);
   const isAdmin = profile?.myRole === 'ADMIN';
   const phoneLinking = usePhoneLinking();
-  const lockToProfile = useSettings((s) => s.lockToProfile);
-  const [lockOpen, setLockOpen] = useState(false);
+  // The other members, for choosing who else a member's connected phone may see.
+  const others = (data?.profiles ?? []).filter((p) => p.id !== id);
 
   const [name, setName] = useState('');
   const [age, setAge] = useState('');
@@ -63,6 +63,10 @@ export default function ProfileDetails() {
   const [busy, setBusy] = useState(false);
   const notify = useNotify();
   const [removeFor, setRemoveFor] = useState<ProfileLink | null>(null);
+  const [removeOpen, setRemoveOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const activeProfileId = useSettings((s) => s.activeProfileId);
+  const setActiveProfileId = useSettings((s) => s.setActiveProfileId);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [invitePhone, setInvitePhone] = useState('');
   const [inviteRole, setInviteRole] = useState<LinkRole>('CAREGIVER');
@@ -292,7 +296,10 @@ export default function ProfileDetails() {
                       label={t('profile.removePerson')}
                       variant="ghost"
                       icon="account-remove-outline"
-                      onPress={() => setRemoveFor(l)}
+                      onPress={() => {
+                        setRemoveFor(l);
+                        setRemoveOpen(true);
+                      }}
                     />
                   ) : null}
                 </>
@@ -311,14 +318,20 @@ export default function ProfileDetails() {
 
         <AppointmentsSection profileId={profile.id} canEdit={profile.myRole !== 'VIEWER'} />
 
-        {isAdmin ? (
+        {/* The admin's own profile is their account: only other members get a connected phone. */}
+        {isAdmin && profile.relationship !== 'SELF' ? (
+          <MemberPhones profile={profile} others={others} />
+        ) : null}
+
+        {isAdmin && profile.relationship !== 'SELF' ? (
           <Card style={{ gap: 10 }}>
-            <SectionTitle>{t('deviceLock.section')}</SectionTitle>
+            <SectionTitle>{t('profile.deleteSection')}</SectionTitle>
+            <Text variant="caption">{t('profile.deleteHint')}</Text>
             <Button
-              label={t('deviceLock.lockAction', { name: profile.name })}
-              icon="cellphone-lock"
-              variant="secondary"
-              onPress={() => setLockOpen(true)}
+              label={t('profile.deleteAction', { name: profile.name })}
+              icon="account-remove-outline"
+              variant="danger"
+              onPress={() => setDeleteOpen(true)}
             />
           </Card>
         ) : null}
@@ -348,31 +361,63 @@ export default function ProfileDetails() {
       </Screen>
 
       <BottomSheet
-        visible={lockOpen}
-        onClose={() => setLockOpen(false)}
-        title={t('deviceLock.lockTitle', { name: profile.name })}
+        visible={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        title={t('profile.deleteTitle', { name: profile.name })}
       >
-        <Text variant="bodyLarge">{t('deviceLock.lockBody')}</Text>
+        <Text variant="bodyLarge">{t('profile.deleteBody')}</Text>
         <Button
-          label={t('deviceLock.lockConfirm')}
-          icon="cellphone-lock"
-          onPress={() => {
-            lockToProfile(profile.id);
-            setLockOpen(false);
-            router.replace('/(tabs)');
+          label={t('profile.deleteConfirm')}
+          icon="account-remove-outline"
+          variant="danger"
+          loading={busy}
+          onPress={async () => {
+            setBusy(true);
+            try {
+              await api.circles.deleteProfile(profile.id);
+              if (activeProfileId === profile.id) setActiveProfileId(null);
+              setBusy(false);
+              setDeleteOpen(false);
+              // Leave first: this screen has nothing to show once the profile is gone.
+              router.replace('/(tabs)/family');
+              void refresh();
+              notify(t('profile.deleted', { name: profile.name }));
+            } catch (e) {
+              setBusy(false);
+              notify(errorMessage(e, t), 'error');
+            }
           }}
         />
       </BottomSheet>
 
-      <StepUpSheet
-        visible={!!removeFor}
-        onClose={() => setRemoveFor(null)}
-        onToken={async (token) => {
-          if (removeFor) await api.circles.removeLink(removeFor.id, token);
-          setRemoveFor(null);
-          await refresh();
-        }}
-      />
+      <BottomSheet
+        visible={removeOpen}
+        onClose={() => setRemoveOpen(false)}
+        title={t('profile.removeTitle', { name: removeFor?.name ?? '' })}
+      >
+        <Text variant="bodyLarge">{t('profile.removeBody')}</Text>
+        <Button
+          label={t('profile.removePerson')}
+          icon="account-remove-outline"
+          variant="danger"
+          loading={busy}
+          onPress={async () => {
+            if (!removeFor) return;
+            setBusy(true);
+            try {
+              await api.circles.removeLink(removeFor.id);
+              await refresh();
+              setBusy(false);
+              // Close only once the content is settled: changing it while the sheet animates out
+              // leaves the sheet stuck on screen (web). removeFor stays set until the next open.
+              setRemoveOpen(false);
+            } catch (e) {
+              setBusy(false);
+              notify(errorMessage(e, t), 'error');
+            }
+          }}
+        />
+      </BottomSheet>
 
       <BottomSheet
         visible={inviteOpen}

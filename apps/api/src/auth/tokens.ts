@@ -5,7 +5,9 @@ export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 export const STEP_UP_TOKEN_TTL_SECONDS = 5 * 60;
 export const REFRESH_TOKEN_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
-export type Role = 'FAMILY_ADMIN' | 'PHARMACY_OWNER';
+/** FAMILY_MEMBER: a family member's connected phone (domain/members.ts). Its subject is `mdv_...`. */
+export type Role = 'FAMILY_ADMIN' | 'PHARMACY_OWNER' | 'FAMILY_MEMBER';
+const ROLES: ReadonlySet<unknown> = new Set<Role>(['FAMILY_ADMIN', 'PHARMACY_OWNER', 'FAMILY_MEMBER']);
 
 export interface AccessClaims {
   userId: string;
@@ -38,8 +40,11 @@ export function createTokenService(secret: string, clockNow: () => Date = () => 
           currentDate: clockNow(),
         });
         const role = payload['role'];
-        if (!payload.sub || (role !== 'FAMILY_ADMIN' && role !== 'PHARMACY_OWNER')) return null;
-        return { userId: payload.sub, role, isAdmin: payload['adm'] === true };
+        if (!payload.sub || !ROLES.has(role)) return null;
+        // A member phone's token is only ever for an `mdv_` subject, and never an admin.
+        const member = role === 'FAMILY_MEMBER';
+        if (member !== payload.sub.startsWith('mdv_')) return null;
+        return { userId: payload.sub, role: role as Role, isAdmin: !member && payload['adm'] === true };
       } catch {
         return null;
       }

@@ -1,0 +1,318 @@
+<!DOCTYPE html><html lang="bn"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>পরিবার বৃত্ত — উপশম (Uposhom)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#00614F',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#0D7C66',
+        'on-primary-container': '#BBFFE9',
+        'secondary': '#9E4300',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FF8843',
+        'on-secondary-container': '#692B00',
+        'tertiary': '#00647D',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#007F9D',
+        'on-tertiary-container': '#FAFDFF',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+        'background': '#F6FAF7',
+        'on-background': '#181D1B',
+        'surface': '#F6FAF7',
+        'surface-dim': '#D7DBD8',
+        'surface-bright': '#F6FAF7',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F0F5F1',
+        'surface-container': '#EBEFEB',
+        'surface-container-high': '#E5E9E6',
+        'surface-container-highest': '#DFE3E0',
+        'on-surface': '#181D1B',
+        'surface-variant': '#D9E5DF',
+        'on-surface-variant': '#3E4945',
+        'outline': '#6E7A75',
+        'outline-variant': '#BDC9C4',
+        'taken': '#006C4B',
+        'on-taken': '#FFFFFF',
+        'taken-soft': '#D7F9E9',
+        'on-taken-soft': '#003825',
+        'snooze': '#B45309',
+        'on-snooze': '#FFFFFF',
+        'snooze-soft': '#FEF3C7',
+        'on-snooze-soft': '#78350F',
+        'skip': '#3E4945',
+        'skip-soft': '#DFE3E0',
+        'emergency': '#BA1A1A',
+        'on-emergency': '#FFFFFF',
+        'emergency-soft': '#FFDAD6',
+        'on-emergency-soft': '#690005',
+        'tint-sun': '#FFF3D1',
+        'on-tint-sun': '#7C4A00',
+        'tint-peach': '#FFE6D8',
+        'on-tint-peach': '#9A3412',
+        'tint-sky': '#DFF1FF',
+        'on-tint-sky': '#00527A',
+        'tint-lilac': '#EFE8FF',
+        'on-tint-lilac': '#5236A8',
+        'tint-mint': '#DDF7EC',
+        'on-tint-mint': '#005138',
+        'tint-rose': '#FFE4EA',
+        'on-tint-rose': '#9E1B3B',
+      },
+      borderRadius: {
+        'sm': '12px',
+        'DEFAULT': '16px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'page-margin': '20px',
+        'touch-min': '56px',
+      },
+      fontFamily: {
+        'display': ['"Baloo Da 2"', 'sans-serif'],
+        'headline': ['"Baloo Da 2"', 'sans-serif'],
+        'title': ['"Hind Siliguri"', 'sans-serif'],
+        'body': ['"Hind Siliguri"', 'sans-serif'],
+        'label': ['"Hind Siliguri"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '23px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '600' }],
+        'mono-lg': ['26px', { lineHeight: '32px', fontWeight: '700' }],
+        'mono-sm': ['13px', { lineHeight: '18px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'press-feedback': '120ms',
+        'pill-morph': '280ms',
+        'ring-sweep': '750ms',
+        'surface-enter': '320ms',
+      },
+      transitionDelay: {
+        'press-feedback': '0ms',
+        'pill-morph': '0ms',
+        'ring-sweep': '100ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'press-feedback': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+        'pill-morph': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+        'ring-sweep': 'cubic-bezier(0.22, 1, 0.36, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+Da+2:wght@600;700&amp;family=Hind+Siliguri:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    @keyframes waveFloat {
+      0%, 100% { transform: translateX(0px); }
+      50% { transform: translateX(-12px); }
+    }
+    @keyframes cardEnter {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-wave { animation: waveFloat 6s infinite ease-in-out; }
+    .animate-enter { animation: cardEnter 0.35s cubic-bezier(0.2, 0, 0, 1) both; }
+    @media (prefers-reduced-motion: reduce) {
+      .animate-wave, .animate-enter { animation: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-background flex flex-col relative pb-4" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Shared TopBar -->
+    <header class="bg-primary text-on-primary relative overflow-hidden pt-gutter-md pb-gutter-lg px-page-margin">
+      <svg class="absolute inset-0 w-full h-full opacity-15 pointer-events-none" viewBox="0 0 390 140" fill="none" aria-hidden="true">
+        <path d="M-20 30C80 -10 180 70 300 20C350 0 390 25 420 15" stroke="currentColor" stroke-width="1.5"></path>
+        <path d="M-20 65C90 25 210 95 330 45C370 30 400 50 420 40" stroke="currentColor" stroke-width="1.5"></path>
+      </svg>
+
+      <div class="relative z-10 flex items-center justify-between gap-gutter-sm">
+        <button type="button" class="min-h-touch-min pl-1.5 pr-gutter-md rounded-full bg-surface-container-lowest text-on-surface shadow-sm flex items-center gap-gutter-sm active:scale-95 transition-transform duration-press-feedback">
+          <span class="h-10 w-10 rounded-full bg-tint-sky text-on-tint-sky font-headline text-headline-md inline-flex items-center justify-center border border-outline-variant">মা</span>
+          <div class="text-left">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface block leading-tight">আম্মুর রুটিন</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant block leading-tight">প্রোফাইল বদলান</span>
+          </div>
+          <span class="material-symbols-outlined text-title-lg text-on-surface-variant" aria-hidden="true">expand_more</span>
+        </button>
+
+        <div class="flex items-center gap-gutter-xs">
+          <a href="../voice-assistant/VoiceAssistant.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="ভয়েস প্রশ্ন" class="h-12 w-12 rounded-md bg-surface-container-lowest/20 border border-surface-container-lowest/30 text-on-primary inline-flex items-center justify-center active:scale-95 transition-transform">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">mic</span>
+          </a>
+          <a href="../caregiver-alerts/CaregiverAlerts.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="সতর্কতা (৩টি নতুন)" class="relative h-12 w-12 rounded-md bg-surface-container-lowest/20 border border-surface-container-lowest/30 text-on-primary inline-flex items-center justify-center active:scale-95 transition-transform">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">notifications</span>
+            <span data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status" aria-hidden="true" class="absolute -top-1 -right-1 min-w-[20px] h-[20px] px-1 rounded-full bg-emergency text-on-emergency font-label text-label-sm tabular-nums inline-flex items-center justify-center border-2 border-primary">
+              <span data-design-text-token="label-sm">৩</span>
+            </span>
+          </a>
+          <a href="../prescription-scan/PrescriptionScan.html" data-component-id="button-icon-solid" data-component-type="button" data-component-variant="icon" aria-label="প্রেসক্রিপশন স্ক্যান" class="h-12 w-12 rounded-md bg-surface-container-lowest text-primary inline-flex items-center justify-center shadow-sm active:scale-95 transition-transform">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">document_scanner</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="relative z-10 mt-gutter-md flex items-end justify-between">
+        <div>
+          <p data-design-text-token="label-sm" class="font-label text-label-sm text-tint-sun">৩ জন সদস্য • ১টি জরুরি সতর্কতা</p>
+          <h1 data-design-text-token="display-lg-mobile" class="font-headline text-display-lg-mobile text-on-primary mt-0.5">পরিবার বৃত্ত</h1>
+        </div>
+        <a href="../app-settings/AppSettings.html" aria-label="সেটিংস" class="h-12 w-12 rounded-full bg-surface-container-lowest/20 border border-surface-container-lowest/30 text-on-primary inline-flex items-center justify-center active:scale-95 transition-transform">
+          <span class="material-symbols-outlined" aria-hidden="true">settings</span>
+        </a>
+      </div>
+
+      <svg class="absolute -bottom-px left-0 w-[108%] h-6 text-background animate-wave pointer-events-none" viewBox="0 0 420 24" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0,12 C110,26 240,-2 420,14 L420,24 L0,24 Z" fill="currentColor"></path>
+      </svg>
+    </header>
+
+    <main class="flex-1 px-page-margin pt-gutter-md flex flex-col gap-gutter-md">
+
+      <!-- FA-16: Neutral white cards; identity via colored avatar, status via border + dot -->
+      <!-- Member 1: Missed Critical Dose (Amber status border) -->
+      <article class="rounded-xl bg-surface-container-lowest border-2 border-snooze p-gutter-md shadow-sm flex flex-col gap-gutter-sm animate-enter">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="h-14 w-14 rounded-full bg-tint-peach text-on-tint-peach font-headline text-headline-lg inline-flex items-center justify-center border border-outline-variant">আ</span>
+            <div>
+              <div class="flex items-center gap-gutter-xs">
+                <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">আব্বু (কামাল উদ্দিন)</h2>
+                <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="জরুরি ডোজ বাকি" class="relative inline-flex h-3 w-3">
+                  <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-snooze opacity-75"></span>
+                  <span class="relative inline-flex rounded-full h-3 w-3 bg-snooze"></span>
+                </span>
+              </div>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-tint-peach">জরুরি ওষুধ মিস হয়েছে • ২৫ মি. আগে</p>
+            </div>
+          </div>
+          <span class="material-symbols-outlined text-on-surface-variant" aria-hidden="true">chevron_right</span>
+        </div>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <div class="flex items-center justify-between">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">আজকের ডোজ</span>
+            <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-on-tint-peach tabular-nums">২ / ৪</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-surface-container-high overflow-hidden">
+            <div class="h-full w-1/2 rounded-full bg-snooze"></div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm pt-gutter-xs">
+          <a href="tel:01711000000" class="flex-1 min-h-touch-min rounded-full bg-snooze text-on-snooze font-label text-label-lg inline-flex items-center justify-center gap-1 active:scale-95 transition-transform">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">call</span>
+            <span data-design-text-token="label-lg">আব্বুকে কল করুন</span>
+          </a>
+          <button type="button" class="min-h-touch-min px-gutter-md rounded-full bg-surface-container-low text-on-surface border border-outline-variant font-label text-label-lg inline-flex items-center justify-center active:scale-95 transition-transform">
+            <span data-design-text-token="label-lg">দেখছি</span>
+          </button>
+        </div>
+      </article>
+
+      <!-- Member 2: Neutral white card, Sky avatar, honest status (FA-6) -->
+      <a href="../home-dashboard/HomeDashboard.html" class="rounded-xl bg-surface-container-lowest border border-outline-variant p-gutter-md shadow-sm flex flex-col gap-gutter-sm active:scale-95 transition-transform animate-enter">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="h-14 w-14 rounded-full bg-tint-sky text-on-tint-sky font-headline text-headline-lg inline-flex items-center justify-center">মা</span>
+            <div>
+              <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">আম্মু (রওশন আরা)</h2>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">এখন পর্যন্ত ঠিক আছে · আরও ২টি বাকি</p>
+            </div>
+          </div>
+          <span class="px-gutter-sm py-1 rounded-full bg-taken-soft text-on-taken-soft font-mono text-mono-sm tabular-nums">৪ / ৬</span>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-surface-container-high overflow-hidden">
+          <div class="h-full w-2/3 rounded-full bg-taken"></div>
+        </div>
+      </a>
+
+      <!-- Member 3: Neutral white card, Mint avatar, all done today -->
+      <a href="../home-dashboard/HomeDashboard.html" class="rounded-xl bg-surface-container-lowest border border-outline-variant p-gutter-md shadow-sm flex flex-col gap-gutter-sm active:scale-95 transition-transform animate-enter">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm">
+            <span class="h-14 w-14 rounded-full bg-tint-mint text-on-tint-mint font-headline text-headline-lg inline-flex items-center justify-center">ত</span>
+            <div>
+              <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">তানভীর (আমি)</h2>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-taken">আজকের সব ডোজ সম্পন্ন</p>
+            </div>
+          </div>
+          <span class="px-gutter-sm py-1 rounded-full bg-taken-soft text-on-taken-soft font-mono text-mono-sm tabular-nums">৪ / ৪</span>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-surface-container-high overflow-hidden">
+          <div class="h-full w-full rounded-full bg-taken"></div>
+        </div>
+      </a>
+
+      <!-- FA-8: Accurate free-plan limit banner -->
+      <div class="rounded-lg bg-tint-mint border border-outline-variant p-gutter-sm flex items-center justify-between gap-gutter-sm">
+        <p data-design-text-token="body-md" class="font-body text-body-md text-on-tint-mint">আরও ১ জন সদস্য যোগ করতে পারবেন</p>
+        <button data-component-id="button-secondary-with-icon" data-component-type="button" data-component-variant="secondary" type="button" class="min-h-[44px] px-gutter-md rounded-full bg-surface-container-lowest text-primary border border-primary font-label text-label-sm inline-flex items-center gap-1 shrink-0">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">person_add</span>
+          <span data-design-text-token="label-sm">যোগ করুন</span>
+        </button>
+      </div>
+
+    </main>
+
+    <!-- Shared Floating Capsule Bottom Dock -->
+    <nav aria-label="প্রধান নেভিগেশন" class="px-page-margin z-30 mt-gutter-md">
+      <div data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon">
+        <div role="tablist" aria-label="প্রধান নেভিগেশন" class="p-1.5 rounded-full bg-on-background text-surface-container-lowest shadow-xl grid grid-cols-4 gap-gutter-xs">
+          <a href="../home-dashboard/HomeDashboard.html" role="tab" aria-selected="false" class="min-h-touch-min rounded-full text-surface-container-highest flex flex-col items-center justify-center gap-0.5 hover:bg-surface-container-lowest/10 transition-all duration-pill-morph ease-pill-morph">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">home</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">হোম</span>
+          </a>
+          <a href="../family-circle/FamilyCircle.html" role="tab" aria-selected="true" class="min-h-touch-min rounded-full bg-primary-container text-on-primary-container flex flex-col items-center justify-center gap-0.5 transition-all duration-pill-morph ease-pill-morph">
+            <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">diversity_3</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">পরিবার</span>
+          </a>
+          <a href="../health-vault/HealthVault.html" role="tab" aria-selected="false" class="min-h-touch-min rounded-full text-surface-container-highest flex flex-col items-center justify-center gap-0.5 hover:bg-surface-container-lowest/10 transition-all duration-pill-morph ease-pill-morph">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">folder_shared</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">ভল্ট</span>
+          </a>
+          <a href="../medicine-explore/MedicineExplore.html" role="tab" aria-selected="false" class="min-h-touch-min rounded-full text-surface-container-highest flex flex-col items-center justify-center gap-0.5 hover:bg-surface-container-lowest/10 transition-all duration-pill-morph ease-pill-morph">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">local_pharmacy</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm">খুঁজুন</span>
+          </a>
+        </div>
+      </div>
+    </nav>
+
+  </div>
+
+
+</body></html>

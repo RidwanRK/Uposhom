@@ -49,6 +49,7 @@ describe.skipIf(!url)('domain schema on Postgres', () => {
       '0002_invites',
       '0003_notices',
       '0004_app_features',
+      '0005_member_devices',
       'drug:0002_drug_tables',
     ]);
     expect(await runDomainMigrations(pool)).toEqual([]);

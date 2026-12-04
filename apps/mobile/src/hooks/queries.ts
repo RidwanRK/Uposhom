@@ -81,25 +81,22 @@ export function useActiveProfile(): {
 } {
   const { data, isLoading } = useCircle();
   const activeId = useSettings((s) => s.activeProfileId);
-  const lockedId = useSettings((s) => s.lockedProfileId);
   const setActive = useSettings((s) => s.setActiveProfileId);
-  // A phone locked to one member sees that member only, never the rest of the family.
-  const profiles = useMemo(() => {
-    const all = data?.profiles ?? [];
-    return lockedId ? all.filter((p) => p.id === lockedId) : all;
-  }, [data, lockedId]);
+  // On a member's phone the server sends only what that phone may see, its own profile first.
+  const profiles = useMemo(() => data?.profiles ?? [], [data]);
   const profile = profiles.find((p) => p.id === activeId) ?? profiles[0];
   return { profile, profiles, setActive, isLoading };
 }
 
-/** Whether an admin locked this phone to one family member (see store/settings.ts). */
-export function useDeviceLock(): { locked: boolean; lockedProfile: Profile | undefined } {
+/**
+ * A family member's own phone, signed in with the admin's code (role FAMILY_MEMBER). The server
+ * limits it; the app shows the simple view: their medicines, their vault, nothing that manages.
+ */
+export function useMemberPhone(): { member: boolean; memberProfile: Profile | undefined } {
+  const member = useSession((s) => s.user?.role === 'FAMILY_MEMBER');
   const { data } = useCircle();
-  const lockedId = useSettings((s) => s.lockedProfileId);
-  return {
-    locked: !!lockedId,
-    lockedProfile: lockedId ? data?.profiles.find((p) => p.id === lockedId) : undefined,
-  };
+  const id = data?.circle.memberProfileId;
+  return { member, memberProfile: id ? data?.profiles.find((p) => p.id === id) : undefined };
 }
 
 /** The server's FAMILY_PHONE_LINKING switch: offer a member's own phone and invites by number. */
@@ -196,16 +193,25 @@ export function useDoseAction(profileId: string | undefined) {
   });
 }
 
+/** Caregiver alerts. A member's phone gets none: they are for the people who look after them. */
 export function useAlerts() {
+  const member = useSession((s) => s.user?.role === 'FAMILY_MEMBER');
   return useQuery({
     queryKey: qk.alerts,
+    enabled: !member,
     queryFn: () => api.alerts.list(),
     refetchInterval: 60_000,
   });
 }
 
 export function useEntitlements() {
-  return useQuery({ queryKey: qk.entitlements, queryFn: () => api.billing.entitlements() });
+  // Billing is the admin's: a member's phone never asks.
+  const member = useSession((s) => s.user?.role === 'FAMILY_MEMBER');
+  return useQuery({
+    queryKey: qk.entitlements,
+    enabled: !member,
+    queryFn: () => api.billing.entitlements(),
+  });
 }
 
 export function useSubscription(poll = false) {

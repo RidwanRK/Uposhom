@@ -108,7 +108,7 @@ export default function RootLayout() {
   }, []);
 
   useAuthGate(ready);
-  useDeviceLockGate(ready);
+  useMemberGate(ready);
 
   if (!ready) return null;
 
@@ -149,23 +149,27 @@ function useAuthGate(ready: boolean) {
   }, [ready, token, saved, segments]);
 }
 
-/** Screens a phone locked to one family member may open: its own doses and nothing that manages. */
-const LOCKED_ALLOWED = new Set(['(auth)', 'symptoms', 'voice', 'legal', 'battery-setup']);
-const LOCKED_ALLOWED_TABS = new Set(['index', 'explore']);
+/**
+ * Screens a family member's own phone may open: its medicines, vault and services, nothing that
+ * manages the family or spends the admin's money (scans, voice, symptom checks).
+ */
+const MEMBER_ALLOWED = new Set(['(auth)', 'legal', 'battery-setup', 'report', 'insights']);
+const MEMBER_ALLOWED_TABS = new Set(['index', 'vault', 'explore']);
 
 /**
- * A locked phone (store/settings.ts lockedProfileId) is sent back to Home from anything else,
- * whether reached by a link, a notification or the back stack.
+ * A member's phone (role FAMILY_MEMBER) is sent back to Home from anything else, whether reached
+ * by a link, a notification or the back stack. The server refuses those calls anyway; this keeps
+ * the member from landing on a screen that cannot load.
  */
-function useDeviceLockGate(ready: boolean) {
-  const locked = useSettings((s) => !!s.lockedProfileId);
+function useMemberGate(ready: boolean) {
+  const member = useSession((s) => s.user?.role === 'FAMILY_MEMBER');
   const token = useSession((s) => s.accessToken);
   const segments = useSegments() as string[];
   useEffect(() => {
-    if (!ready || !locked || !token) return;
+    if (!ready || !member || !token) return;
     const [first, second] = segments;
-    if (first === undefined || LOCKED_ALLOWED.has(first)) return;
-    if (first === '(tabs)' && (second === undefined || LOCKED_ALLOWED_TABS.has(second))) return;
+    if (first === undefined || MEMBER_ALLOWED.has(first)) return;
+    if (first === '(tabs)' && (second === undefined || MEMBER_ALLOWED_TABS.has(second))) return;
     router.replace('/(tabs)');
-  }, [ready, locked, token, segments]);
+  }, [ready, member, token, segments]);
 }

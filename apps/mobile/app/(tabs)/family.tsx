@@ -28,7 +28,7 @@ export default function Family() {
   const { data, isLoading, isError, error, refetch, isRefetching } = useCircle();
   const atLimit =
     !!data &&
-    data.profiles.length >= (data.circle.maxProfiles ?? (data.circle.tier === 'PREMIUM' ? 7 : 1));
+    data.profiles.length >= (data.circle.maxProfiles ?? (data.circle.tier === 'PREMIUM' ? 7 : 2));
 
   return (
     <ScrollView

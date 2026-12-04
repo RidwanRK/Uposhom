@@ -4,6 +4,7 @@
 export * from './common.js';
 export * from './auth.js';
 export * from './circles.js';
+export * from './members.js';
 export * from './prescriptions.js';
 export * from './doses.js';
 export * from './symptoms.js';

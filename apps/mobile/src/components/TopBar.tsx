@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useT } from '../i18n';
-import { useActiveProfile, useAlerts, useDeviceLock } from '../hooks/queries';
+import { useActiveProfile, useAlerts, useMemberPhone } from '../hooks/queries';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH, radius } from '../theme/spacing';
 import { BottomSheet } from './BottomSheet';
@@ -12,8 +12,8 @@ import { ContourLines, Wave } from './Decor';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { Avatar } from './Misc';
+import { MemberSheet } from './MemberSheet';
 import { Text } from './Text';
-import { UnlockSheet } from './UnlockSheet';
 
 /**
  * UPOSHOM top app bar (design.md section 5): dependent switcher, mic, bell with count, scan camera.
@@ -23,9 +23,9 @@ export function TopBar() {
   const t = useT();
   const { profile, profiles, setActive } = useActiveProfile();
   const { data } = useAlerts();
-  const { locked } = useDeviceLock();
+  const { member, memberProfile } = useMemberPhone();
   const [open, setOpen] = useState(false);
-  const [unlockOpen, setUnlockOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const unread = (data?.alerts ?? []).filter((a) => !a.acknowledged).length;
   const canSwitch = profiles.length > 1;
 
@@ -54,22 +54,22 @@ export function TopBar() {
               {canSwitch ? <Icon name="chevron-down" size={22} color="onPrimary" /> : null}
             </Pressable>
             <View style={{ flex: 1 }} />
-            <IconButton
-              tone="glass"
-              icon="microphone-outline"
-              label={t('topBar.mic')}
-              onPress={() => router.push('/voice')}
-            />
-            {locked ? (
-              // A phone kept for one member: no family alerts or scanning, only a way back out.
+            {member ? (
+              // A member's own phone: no family alerts, scanning or AI, just this phone's menu.
               <IconButton
                 tone="glass"
-                icon="lock-outline"
-                label={t('deviceLock.unlock')}
-                onPress={() => setUnlockOpen(true)}
+                icon="cog-outline"
+                label={t('member.menu')}
+                onPress={() => setMenuOpen(true)}
               />
             ) : (
               <>
+                <IconButton
+                  tone="glass"
+                  icon="microphone-outline"
+                  label={t('topBar.mic')}
+                  onPress={() => router.push('/voice')}
+                />
                 <IconButton
                   tone="glass"
                   icon="bell-outline"
@@ -89,7 +89,13 @@ export function TopBar() {
         </SafeAreaView>
       </View>
       <Wave />
-      <UnlockSheet visible={unlockOpen} onClose={() => setUnlockOpen(false)} />
+      {member ? (
+        <MemberSheet
+          visible={menuOpen}
+          onClose={() => setMenuOpen(false)}
+          name={memberProfile?.name ?? ''}
+        />
+      ) : null}
 
       <BottomSheet visible={open} onClose={() => setOpen(false)} title={t('topBar.switcherTitle')}>
         {profiles.map((p) => {

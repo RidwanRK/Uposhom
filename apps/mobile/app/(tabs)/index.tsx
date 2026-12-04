@@ -22,7 +22,7 @@ import { Text } from '../../src/components/Text';
 import {
   canActOn,
   useActiveProfile,
-  useDeviceLock,
+  useMemberPhone,
   useDoseAction,
   useNow,
   useTodayDoses,
@@ -55,7 +55,7 @@ export default function Home() {
   const userName = useSession((s) => s.user?.name);
   const { profile, isLoading: loadingProfile } = useActiveProfile();
   // A phone kept for one member: their doses, big, and no scanning or managing.
-  const { locked } = useDeviceLock();
+  const { member: locked, memberProfile: lockedProfile } = useMemberPhone();
   const { data, isLoading, isError, error, refetch, isRefetching } = useTodayDoses(profile?.id);
   const act = useDoseAction(profile?.id);
   const now = useNow();
@@ -110,8 +110,8 @@ export default function Home() {
     >
       <View style={{ gap: 2 }}>
         <Text variant="headlineMedium" accessibilityRole="header">
-          {locked && profile
-            ? `${greeting}, ${profile.name}`
+          {locked && lockedProfile
+            ? `${greeting}, ${lockedProfile.name}`
             : userName
               ? `${greeting}, ${userName}`
               : greeting}
@@ -176,11 +176,11 @@ export default function Home() {
       ) : null}
 
       {!canAct ? <Banner icon="eye-outline" text={t('home.viewerNote')} tone="mint" /> : null}
-      {locked && profile ? (
+      {locked && lockedProfile ? (
         <Banner
           icon="cellphone-lock"
           tone="mint"
-          text={t('deviceLock.lockedNote', { name: profile.name })}
+          text={t('member.note', { name: lockedProfile.name })}
         />
       ) : null}
 
@@ -234,18 +234,23 @@ export default function Home() {
               onPress={() => router.push('/scan')}
             />
           )}
-          <ActionTile
-            icon="stethoscope"
-            tint="rose"
-            label={t('home.tiles.symptoms')}
-            onPress={() => router.push('/symptoms')}
-          />
-          <ActionTile
-            icon="chat-question-outline"
-            tint="lilac"
-            label={t('home.tiles.ask')}
-            onPress={() => router.push('/voice')}
-          />
+          {/* Symptom checks and questions use the AI on the admin's account: not from a member's phone. */}
+          {locked ? null : (
+            <>
+              <ActionTile
+                icon="stethoscope"
+                tint="rose"
+                label={t('home.tiles.symptoms')}
+                onPress={() => router.push('/symptoms')}
+              />
+              <ActionTile
+                icon="chat-question-outline"
+                tint="lilac"
+                label={t('home.tiles.ask')}
+                onPress={() => router.push('/voice')}
+              />
+            </>
+          )}
           <ActionTile
             icon="pill-multiple"
             tint="peach"

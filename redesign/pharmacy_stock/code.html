@@ -1,0 +1,346 @@
+<!DOCTYPE html><html lang="bn"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>স্টক তালিকা — উপশম ফার্মেসি</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#00614F',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#0D7C66',
+        'on-primary-container': '#BBFFE9',
+        'secondary': '#9E4300',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FF8843',
+        'on-secondary-container': '#692B00',
+        'tertiary': '#00647D',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#007F9D',
+        'on-tertiary-container': '#FAFDFF',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+        'background': '#F6FAF7',
+        'on-background': '#181D1B',
+        'surface': '#F6FAF7',
+        'surface-dim': '#D7DBD8',
+        'surface-bright': '#F6FAF7',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F0F5F1',
+        'surface-container': '#EBEFEB',
+        'surface-container-high': '#E5E9E6',
+        'surface-container-highest': '#DFE3E0',
+        'on-surface': '#181D1B',
+        'surface-variant': '#D9E5DF',
+        'on-surface-variant': '#3E4945',
+        'outline': '#6E7A75',
+        'outline-variant': '#BDC9C4',
+        'taken': '#006C4B',
+        'on-taken': '#FFFFFF',
+        'taken-soft': '#D7F9E9',
+        'on-taken-soft': '#003825',
+        'snooze': '#B45309',
+        'on-snooze': '#FFFFFF',
+        'snooze-soft': '#FEF3C7',
+        'on-snooze-soft': '#78350F',
+        'skip': '#3E4945',
+        'skip-soft': '#DFE3E0',
+        'emergency': '#BA1A1A',
+        'on-emergency': '#FFFFFF',
+        'emergency-soft': '#FFDAD6',
+        'on-emergency-soft': '#690005',
+        'tint-sun': '#FFF3D1',
+        'on-tint-sun': '#7C4A00',
+        'tint-peach': '#FFE6D8',
+        'on-tint-peach': '#9A3412',
+        'tint-sky': '#DFF1FF',
+        'on-tint-sky': '#00527A',
+        'tint-lilac': '#EFE8FF',
+        'on-tint-lilac': '#5236A8',
+        'tint-mint': '#DDF7EC',
+        'on-tint-mint': '#005138',
+        'tint-rose': '#FFE4EA',
+        'on-tint-rose': '#9E1B3B',
+      },
+      borderRadius: {
+        'sm': '12px',
+        'DEFAULT': '16px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'page-margin': '20px',
+        'touch-min': '56px',
+      },
+      fontFamily: {
+        'display': ['"Baloo Da 2"', 'sans-serif'],
+        'headline': ['"Baloo Da 2"', 'sans-serif'],
+        'title': ['"Hind Siliguri"', 'sans-serif'],
+        'body': ['"Hind Siliguri"', 'sans-serif'],
+        'label': ['"Hind Siliguri"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '23px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '600' }],
+        'mono-lg': ['26px', { lineHeight: '32px', fontWeight: '700' }],
+        'mono-sm': ['13px', { lineHeight: '18px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'press-feedback': '120ms',
+        'pill-morph': '280ms',
+        'ring-sweep': '750ms',
+        'surface-enter': '320ms',
+      },
+      transitionDelay: {
+        'press-feedback': '0ms',
+        'pill-morph': '0ms',
+        'ring-sweep': '100ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'press-feedback': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+        'pill-morph': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+        'ring-sweep': 'cubic-bezier(0.22, 1, 0.36, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+Da+2:wght@600;700&amp;family=Hind+Siliguri:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    @keyframes waveFloat {
+      0%, 100% { transform: translateX(0px); }
+      50% { transform: translateX(-12px); }
+    }
+    .animate-wave { animation: waveFloat 6s infinite ease-in-out; }
+    .segment-pill {
+      transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1) 40ms, width 360ms cubic-bezier(0.22, 1, 0.36, 1) 40ms;
+    }
+    .segment-btn {
+      transition: color 300ms cubic-bezier(0.22, 1, 0.36, 1) 60ms;
+    }
+    .stock-pill {
+      transition: background-color 320ms cubic-bezier(0.22, 1, 0.36, 1) 40ms, color 320ms cubic-bezier(0.22, 1, 0.36, 1) 40ms, border-color 320ms cubic-bezier(0.22, 1, 0.36, 1) 40ms, transform 180ms ease-out;
+    }
+    .content-panel {
+      transition: opacity 280ms cubic-bezier(0.22, 1, 0.36, 1), transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .content-panel-leave {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    .content-panel-enter {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .animate-wave { animation: none !important; }
+      .segment-pill, .segment-btn, .stock-pill, .content-panel { transition: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-background flex flex-col pb-4" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Shared Pharmacy Header -->
+    <header class="bg-primary text-on-primary relative overflow-hidden pt-gutter-lg pb-gutter-lg px-page-margin">
+      <svg class="absolute inset-0 w-full h-full opacity-15 pointer-events-none" viewBox="0 0 390 120" fill="none" aria-hidden="true">
+        <path d="M-20 30C80 -10 180 70 300 20C350 0 390 25 420 15" stroke="currentColor" stroke-width="1.5"></path>
+      </svg>
+      <div class="relative z-10 flex items-center justify-between">
+        <div>
+          <p data-design-text-token="label-sm" class="font-label text-label-sm text-tint-sun">লাজ ফার্মা • ঝিগাতলা</p>
+          <h1 data-design-text-token="display-lg-mobile" class="font-headline text-display-lg-mobile text-on-primary mt-0.5">স্টক ব্যবস্থাপনা</h1>
+        </div>
+        <span class="px-gutter-sm py-1 rounded-full bg-taken-soft text-on-taken-soft font-label text-label-sm">পার্টনার</span>
+      </div>
+      <svg class="absolute -bottom-px left-0 w-[108%] h-6 text-background animate-wave pointer-events-none" viewBox="0 0 420 24" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0,12 C110,26 240,-2 420,14 L420,24 L0,24 Z" fill="currentColor"></path>
+      </svg>
+    </header>
+
+    <main class="flex-1 px-page-margin pt-gutter-md flex flex-col gap-gutter-md">
+
+      <!-- Setup Checklist Banner (PH-3) -->
+      <a href="../pharmacy-profile/PharmacyProfile.html" class="rounded-xl bg-tint-sun border border-outline-variant p-gutter-sm flex items-center justify-between gap-gutter-sm shadow-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="h-10 w-10 rounded-full bg-surface-container-lowest text-on-tint-sun inline-flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">pin_drop</span>
+          </span>
+          <div>
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-on-tint-sun">৩টির ১টি ধাপ বাকি</p>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface">লোকেশন পিন যুক্ত করলে গ্রাহকরা দেখতে পাবেন</p>
+          </div>
+        </div>
+        <span class="material-symbols-outlined text-on-tint-sun" aria-hidden="true">chevron_right</span>
+      </a>
+
+      <!-- Search Bar -->
+      <div class="relative">
+        <span class="material-symbols-outlined text-on-surface-variant absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">search</span>
+        <input type="search" placeholder="ওষুধের নাম লিখে খুঁজুন বা যোগ করুন" aria-label="ওষুধ খুঁজুন" class="w-full min-h-touch-min pl-12 pr-4 rounded-full bg-surface-container-lowest border border-outline text-on-surface font-body text-body-lg focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20">
+      </div>
+
+      <!-- Filter Chips (PH-4) -->
+      <div class="relative p-1 rounded-full bg-surface-container inline-flex items-center gap-1 self-start" role="tablist" aria-label="স্টক ফিল্টার">
+        <span id="stock-filter-pill" aria-hidden="true" class="segment-pill absolute top-1 bottom-1 left-1 rounded-full bg-primary shadow-sm pointer-events-none" style="width: 44px;"></span>
+        <button type="button" role="tab" aria-selected="true" onclick="selectStockFilter(this, &#39;all&#39;)" class="segment-btn relative z-10 min-h-[36px] px-gutter-md rounded-full text-on-primary font-label text-label-sm">সব</button>
+        <button type="button" role="tab" aria-selected="false" onclick="selectStockFilter(this, &#39;out&#39;)" class="segment-btn relative z-10 min-h-[36px] px-gutter-md rounded-full text-on-surface-variant font-label text-label-sm">স্টক শেষ</button>
+        <button type="button" role="tab" aria-selected="false" onclick="selectStockFilter(this, &#39;old&#39;)" class="segment-btn relative z-10 min-h-[36px] px-gutter-md rounded-full text-on-surface-variant font-label text-label-sm">৭ দিনের পুরনো</button>
+      </div>
+
+      <!-- Compact 64px Stock Card 1 (In Stock) -->
+      <article data-stock="in" data-age="fresh" class="stock-card content-panel min-h-[64px] rounded-xl bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-xs shadow-sm flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="h-10 w-10 rounded-md bg-tint-mint text-on-tint-mint inline-flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">medication</span>
+          </span>
+          <div>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface leading-tight">Sergel 20</h2>
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">২০ মি.গ্রা. • ৫ মি. আগে</p>
+          </div>
+        </div>
+        <button type="button" onclick="toggleStock(this)" class="stock-pill min-h-[44px] px-gutter-sm rounded-full bg-taken-soft text-on-taken-soft border border-taken/30 font-label text-label-sm inline-flex items-center gap-1 active:scale-95">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span>
+          <span>ইন স্টক</span>
+        </button>
+      </article>
+
+      <!-- Compact 64px Stock Card 2 (Out of Stock) -->
+      <article data-stock="out" data-age="old" class="stock-card content-panel min-h-[64px] rounded-xl bg-surface-container-lowest border border-outline-variant px-gutter-md py-gutter-xs shadow-sm flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="h-10 w-10 rounded-md bg-tint-rose text-on-tint-rose inline-flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">vaccines</span>
+          </span>
+          <div>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface leading-tight">Mixtard 30</h2>
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">ইনসুলিন • ২ ঘণ্টা আগে</p>
+          </div>
+        </div>
+        <button type="button" onclick="toggleStock(this)" class="stock-pill min-h-[44px] px-gutter-sm rounded-full bg-emergency-soft text-on-emergency-soft border border-emergency/30 font-label text-label-sm inline-flex items-center gap-1 active:scale-95">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">cancel</span>
+          <span>স্টক নেই</span>
+        </button>
+      </article>
+
+      <!-- Add from DGDA Catalogue -->
+      <section aria-label="ডিজিডিএ তালিকা থেকে যোগ করুন" class="flex flex-col gap-gutter-xs pt-gutter-xs">
+        <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface-variant">তালিকা থেকে দ্রুত যোগ করুন</h2>
+        <article class="rounded-xl bg-tint-sky border border-outline-variant p-gutter-md flex items-center justify-between gap-gutter-sm">
+          <div>
+            <h3 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Comet 500</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-tint-sky">Metformin • স্কয়ার</p>
+          </div>
+          <button type="button" class="min-h-[48px] px-gutter-md rounded-full bg-surface-container-lowest text-taken border border-taken font-label text-label-sm">
+            + ইন স্টক যোগ করুন
+          </button>
+        </article>
+      </section>
+
+    </main>
+
+    <!-- Shared 3-Tab Pharmacy Floating Capsule Dock -->
+    <nav aria-label="ফার্মেসি নেভিগেশন" class="px-page-margin z-30 mt-gutter-md">
+      <div role="tablist" aria-label="ফার্মেসি নেভিগেশন" class="p-1.5 rounded-full bg-on-background text-surface-container-lowest shadow-xl grid grid-cols-3 gap-gutter-xs">
+        <a href="../pharmacy-stock/PharmacyStock.html" role="tab" aria-selected="true" class="min-h-touch-min rounded-full bg-primary-container text-on-primary-container flex flex-col items-center justify-center gap-0.5">
+          <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">inventory_2</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">স্টক</span>
+        </a>
+        <a href="../pharmacy-subscription/PharmacySubscription.html" role="tab" aria-selected="false" class="min-h-touch-min rounded-full text-surface-container-highest flex flex-col items-center justify-center gap-0.5 hover:bg-surface-container-lowest/10">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">workspace_premium</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">সাবস্ক্রিপশন</span>
+        </a>
+        <a href="../pharmacy-profile/PharmacyProfile.html" role="tab" aria-selected="false" class="min-h-touch-min rounded-full text-surface-container-highest flex flex-col items-center justify-center gap-0.5 hover:bg-surface-container-lowest/10">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">storefront</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm">প্রোফাইল</span>
+        </a>
+      </div>
+    </nav>
+
+  </div>
+
+  <script>
+    let stockFilterTimer = null;
+    function selectStockFilter(btn, filter = 'all') {
+      const group = btn.parentElement;
+      const pill = document.getElementById('stock-filter-pill');
+      group.querySelectorAll('button').forEach((b) => {
+        const active = b === btn;
+        b.setAttribute('aria-selected', String(active));
+        b.classList.toggle('text-on-primary', active);
+        b.classList.toggle('text-on-surface-variant', !active);
+      });
+      pill.style.width = btn.offsetWidth + 'px';
+      pill.style.transform = `translateX(${btn.offsetLeft - 4}px)`;
+
+      const cards = Array.from(document.querySelectorAll('.stock-card'));
+      if (stockFilterTimer) clearTimeout(stockFilterTimer);
+      cards.forEach(c => {
+        if (!c.classList.contains('hidden')) c.classList.add('content-panel-leave');
+      });
+
+      stockFilterTimer = setTimeout(() => {
+        cards.forEach(c => {
+          c.classList.remove('content-panel-leave');
+          const matches = filter === 'all' || (filter === 'out' && c.dataset.stock === 'out') || (filter === 'old' && c.dataset.age === 'old');
+          if (matches) {
+            c.classList.add('content-panel-enter');
+            c.classList.remove('hidden');
+            void c.offsetWidth;
+            requestAnimationFrame(() => c.classList.remove('content-panel-enter'));
+          } else {
+            c.classList.add('hidden');
+            c.classList.remove('content-panel-enter');
+          }
+        });
+      }, 160);
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const first = document.querySelector('[aria-label="স্টক ফিল্টার"] button[aria-selected="true"]');
+      const pill = document.getElementById('stock-filter-pill');
+      if (first && pill) {
+        pill.style.width = first.offsetWidth + 'px';
+      }
+    });
+
+    function toggleStock(btn) {
+      const inStock = btn.innerText.includes('ইন স্টক');
+      if (inStock) {
+        btn.className = 'stock-pill min-h-[44px] px-gutter-sm rounded-full bg-emergency-soft text-on-emergency-soft border border-emergency/30 font-label text-label-sm inline-flex items-center gap-1 active:scale-95';
+        btn.innerHTML = '<span class="material-symbols-outlined text-title-md" aria-hidden="true">cancel</span><span>স্টক নেই</span>';
+      } else {
+        btn.className = 'stock-pill min-h-[44px] px-gutter-sm rounded-full bg-taken-soft text-on-taken-soft border border-taken/30 font-label text-label-sm inline-flex items-center gap-1 active:scale-95';
+        btn.innerHTML = '<span class="material-symbols-outlined text-title-md" aria-hidden="true">check_circle</span><span>ইন স্টক</span>';
+      }
+    }
+  </script>
+
+
+</body></html>

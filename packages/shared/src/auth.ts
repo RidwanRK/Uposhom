@@ -46,7 +46,8 @@ export const sessionUser = z.object({
   email: z.string().nullable().optional(),
   /** Normalised 8801XXXXXXXXX, set once a number is verified while subscribing to Premium. */
   msisdn: z.string().nullable().optional(),
-  role: z.enum(['FAMILY_ADMIN', 'PHARMACY_OWNER']),
+  /** FAMILY_MEMBER: a family member's own phone, connected with a code (no email or password). */
+  role: z.enum(['FAMILY_ADMIN', 'PHARMACY_OWNER', 'FAMILY_MEMBER']),
   /** Typed at sign-up. Null for accounts made before names were asked. */
   name: z.string().nullable().optional(),
   /** Proposed addition: the admin flag that unlocks the Agent Traces screen. */
@@ -92,9 +93,6 @@ export const passwordResetVerifyBody = z.object({
 
 export const refreshBody = z.object({ refreshToken: z.string() });
 export const refreshResponse = z.object({ token: z.string(), refreshToken: z.string().optional() });
-
-/** POST /auth/password/confirm: the signed-in user's own password (unlocking a locked phone). */
-export const passwordConfirmBody = z.object({ password: z.string().min(1).max(200) });
 
 /** Step-up code (emailed) before a sensitive action (remove a person, delete my data). */
 export const stepUpVerifyBody = z.object({ otp: z.string() });

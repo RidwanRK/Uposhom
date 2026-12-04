@@ -50,7 +50,7 @@ describe('circle and profiles', () => {
     const first = (await h.api(user, 'GET', '/circles')).json();
     const again = (await h.api(user, 'GET', '/circles')).json();
     expect(circleResponse.parse(first)).toMatchObject({
-      circle: { tier: 'FREE', memberCount: 1, maxProfiles: 1 },
+      circle: { tier: 'FREE', memberCount: 1, maxProfiles: 2 },
       profiles: [
         {
           relationship: 'SELF',
@@ -66,25 +66,26 @@ describe('circle and profiles', () => {
     await h.app.close();
   });
 
-  it('Free allows only the own profile; Premium allows dependents', async () => {
+  it('Free allows the own profile and one more; Premium allows more dependents', async () => {
     const { h, user } = await setup();
-    const add = () =>
-      h.api(user, 'POST', '/profiles', { name: 'Abba', relationship: 'father', age: 72 });
-    const refused = await add();
-    expect(refused.statusCode).toBe(402);
-    expect(refused.json().error).toEqual({ code: 'PAYMENT_REQUIRED', message: 'PREMIUM' });
-
-    vi.spyOn(h.app.services.subscriptions, 'isPremium').mockResolvedValue(true);
-    const created = await add();
-    expect(created.statusCode).toBe(201);
-    expect(created.json()).toMatchObject({
+    const add = (name: string) =>
+      h.api(user, 'POST', '/profiles', { name, relationship: 'father', age: 72 });
+    const first = await add('Abba');
+    expect(first.statusCode, first.body).toBe(201);
+    expect(first.json()).toMatchObject({
       name: 'Abba',
       relationship: 'FATHER',
       age: 72,
       myRole: 'ADMIN',
     });
+    const refused = await add('Nana');
+    expect(refused.statusCode).toBe(402);
+    expect(refused.json().error).toEqual({ code: 'PAYMENT_REQUIRED', message: 'PREMIUM' });
+
+    vi.spyOn(h.app.services.subscriptions, 'isPremium').mockResolvedValue(true);
+    expect((await add('Nana')).statusCode).toBe(201);
     const circle = (await h.api(user, 'GET', '/circles')).json();
-    expect(circle.circle).toMatchObject({ tier: 'PREMIUM', memberCount: 2, maxProfiles: 7 });
+    expect(circle.circle).toMatchObject({ tier: 'PREMIUM', memberCount: 3, maxProfiles: 7 });
     await h.app.close();
   });
 
@@ -113,6 +114,29 @@ describe('circle and profiles', () => {
     expect((await h.api(stranger, 'GET', `/doses/today?profileId=${self.id}`)).statusCode).toBe(
       404,
     );
+    await h.app.close();
+  });
+
+  it('an admin removes a family member with no extra code, which frees the Free slot', async () => {
+    const { h, user, self, confirm } = await setup();
+    const abba = (
+      await h.api(user, 'POST', '/profiles', { name: 'Abba', relationship: 'father' })
+    ).json();
+    expect((await confirm([NAPA], 'new', abba.id)).statusCode).toBe(201);
+
+    // Not their own profile, and not someone else's.
+    expect((await h.api(user, 'DELETE', `/profiles/${self.id}`)).statusCode).toBe(409);
+    const stranger = await h.addUser(OTHER, { msisdn: '8801711111111' });
+    expect((await h.api(stranger, 'DELETE', `/profiles/${abba.id}`)).statusCode).toBe(404);
+
+    const gone = await h.api(user, 'DELETE', `/profiles/${abba.id}`);
+    expect(gone.statusCode, gone.body).toBe(200);
+    const circle = (await h.api(user, 'GET', '/circles')).json();
+    expect(circle.profiles.map((p: { id: string }) => p.id)).toEqual([self.id]);
+    expect((await h.api(user, 'GET', `/doses/today?profileId=${abba.id}`)).statusCode).toBe(404);
+    // The slot is free again.
+    const again = await h.api(user, 'POST', '/profiles', { name: 'Amma', relationship: 'mother' });
+    expect(again.statusCode).toBe(201);
     await h.app.close();
   });
 

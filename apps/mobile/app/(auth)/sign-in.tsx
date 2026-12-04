@@ -202,6 +202,12 @@ export default function SignIn() {
           icon="account-plus-outline"
           onPress={() => router.push('/(auth)/account-type')}
         />
+        <Button
+          label={t('member.startTitle')}
+          variant="ghost"
+          icon="cellphone-key"
+          onPress={() => router.push('/(auth)/member-code')}
+        />
       </View>
     </HeroLayout>
   );

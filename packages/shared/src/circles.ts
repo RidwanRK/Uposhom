@@ -49,6 +49,11 @@ export const circleResponse = z.object({
      * SMS code to a second number, which Applink may not allow yet. Absent (older servers): off.
      */
     phoneLinking: z.boolean().optional(),
+    /**
+     * Set only for a family member's connected phone (members.ts): the profile that phone belongs
+     * to. It sees that profile, plus any the admin allowed, read only.
+     */
+    memberProfileId: z.string().optional(),
   }),
   profiles: z.array(profile),
 });

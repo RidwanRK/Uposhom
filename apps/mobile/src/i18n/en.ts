@@ -282,7 +282,7 @@ export const en: Dictionary<typeof bn> = {
     subtitle: "Everyone's medicines in one place",
     members: 'Members',
     add: 'Add member',
-    limit: 'The free version has one profile. Get Premium to add more members.',
+    limit: 'Free covers you and one more member (2 in all). Get Premium to add more members.',
     adherence: 'Done',
     statusOk: 'All medicines taken',
     statusMissed: 'Critical medicine missed',
@@ -337,6 +337,17 @@ export const en: Dictionary<typeof bn> = {
     invite: 'Invite someone',
     invitePhone: 'Their mobile number',
     removePerson: 'Remove',
+    removeTitle: 'Remove {{name}}?',
+    removeBody:
+      'They will no longer be able to see or change this profile. You can add them again later.',
+    deleteSection: 'Remove from family',
+    deleteHint: 'This member and all their medicines, reminders and records will be deleted.',
+    deleteAction: 'Remove {{name}} from the family',
+    deleteTitle: 'Remove {{name}} from the family?',
+    deleteBody:
+      'All their medicines, reminders, prescriptions and reports will be deleted. This cannot be undone.',
+    deleteConfirm: 'Yes, remove',
+    deleted: '{{name}} was removed.',
     stepUpTitle: 'Security code',
     stepUpBody: 'Enter the 6-digit code emailed to you to confirm this.',
     stepUpSend: 'Send code',
@@ -349,18 +360,49 @@ export const en: Dictionary<typeof bn> = {
     saved: 'Saved',
     adminOnly: 'Only an admin can change this.',
   },
-  deviceLock: {
-    section: 'This phone',
-    lockAction: 'Keep this phone for {{name}} only',
-    lockTitle: 'Keep this phone for {{name}}?',
-    lockBody:
-      "Turn this on for an elderly member's phone. It will show only their medicines and reminders, in large text. Family, reports, settings and other people's alerts stay hidden. Unlocking needs your password.",
-    lockConfirm: 'Turn on',
-    lockedNote: 'This phone is for {{name}} only.',
-    unlock: 'Unlock phone',
-    unlockBody: 'Enter the account password. Unlocking needs the internet.',
-    password: 'Password',
-    wrongPassword: 'The password is not correct.',
+  member: {
+    startTitle: "I'm a family member",
+    startSub: 'Someone in my family manages my medicines. I have a code from them.',
+    codeTitle: 'Enter the family code',
+    codeBody:
+      'The person who manages your medicines gets a 6-digit code from "Get a code to connect a phone" on your page in their app. Type it here.',
+    codeLabel: '6-digit code',
+    connect: 'Connect this phone',
+    codeWrong: 'That code is wrong or has expired. Ask for a new one.',
+    codeTooMany: 'Too many wrong tries. Try again in 15 minutes.',
+    note: "This is {{name}}'s phone. It shows only what the family admin allowed.",
+    menu: 'This phone',
+    menuTitle: "{{name}}'s phone",
+    menuBody:
+      "This phone is connected for {{name}}. It shows only their medicines and health vault. Nobody else's information comes here unless the family admin allows it.",
+    disconnect: 'Disconnect this phone',
+    disconnectBody:
+      'Nothing will show on this phone any more. Connecting it again needs a new code from the family admin.',
+    section: "Member's own phone",
+    sectionHint:
+      "If {{name}} wants the app on their own phone, get a code here. That phone will show only their medicines and reminders, in large text. Your email and password are never needed there.",
+    getCode: 'Get a code to connect a phone',
+    connectAnother: 'Connect another phone',
+    createBody:
+      'Once the code is made, open the app on {{name}}\'s phone, choose "I\'m a family member" and type the code.',
+    alsoSeesTitle: 'Who else can {{name}} see?',
+    alsoSeesHint:
+      'Only the members you pick will have their medicines and health vault shown on that phone, read only. Pick no one and they see only their own.',
+    makeCode: 'Make the code',
+    codeReadyTitle: 'Your code is ready',
+    codeSteps:
+      'Open the app on {{name}}\'s phone, choose "I\'m a family member", then type this code. It works once.',
+    codeExpires: 'Use it before {{time}}.',
+    connected: 'Connected phone',
+    lastSeen: 'Last used {{when}}',
+    onlyOwn: 'Sees only their own',
+    alsoSeesList: 'Also sees: {{names}}',
+    pendingNote: 'A code was made and has not been used yet.',
+    change: 'Change who they see',
+    save: 'Save',
+    disconnectTitle: 'Disconnect this phone?',
+    disconnectAdminBody:
+      "Nothing will show on {{name}}'s phone from now on. You can connect it again later with a new code.",
   },
   vault: {
     title: 'Health vault',

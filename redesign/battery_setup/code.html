@@ -1,0 +1,233 @@
+<!DOCTYPE html><html lang="bn"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>অ্যালার্ম ও ব্যাটারি সেটআপ — উপশম (Uposhom)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#00614F',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#0D7C66',
+        'on-primary-container': '#BBFFE9',
+        'secondary': '#9E4300',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FF8843',
+        'on-secondary-container': '#692B00',
+        'tertiary': '#00647D',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#007F9D',
+        'on-tertiary-container': '#FAFDFF',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+        'background': '#F6FAF7',
+        'on-background': '#181D1B',
+        'surface': '#F6FAF7',
+        'surface-dim': '#D7DBD8',
+        'surface-bright': '#F6FAF7',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F0F5F1',
+        'surface-container': '#EBEFEB',
+        'surface-container-high': '#E5E9E6',
+        'surface-container-highest': '#DFE3E0',
+        'on-surface': '#181D1B',
+        'surface-variant': '#D9E5DF',
+        'on-surface-variant': '#3E4945',
+        'outline': '#6E7A75',
+        'outline-variant': '#BDC9C4',
+        'taken': '#006C4B',
+        'on-taken': '#FFFFFF',
+        'taken-soft': '#D7F9E9',
+        'on-taken-soft': '#003825',
+        'snooze': '#B45309',
+        'on-snooze': '#FFFFFF',
+        'snooze-soft': '#FEF3C7',
+        'on-snooze-soft': '#78350F',
+        'skip': '#3E4945',
+        'skip-soft': '#DFE3E0',
+        'emergency': '#BA1A1A',
+        'on-emergency': '#FFFFFF',
+        'emergency-soft': '#FFDAD6',
+        'on-emergency-soft': '#690005',
+        'tint-sun': '#FFF3D1',
+        'on-tint-sun': '#7C4A00',
+        'tint-peach': '#FFE6D8',
+        'on-tint-peach': '#9A3412',
+        'tint-sky': '#DFF1FF',
+        'on-tint-sky': '#00527A',
+        'tint-lilac': '#EFE8FF',
+        'on-tint-lilac': '#5236A8',
+        'tint-mint': '#DDF7EC',
+        'on-tint-mint': '#005138',
+        'tint-rose': '#FFE4EA',
+        'on-tint-rose': '#9E1B3B',
+      },
+      borderRadius: {
+        'sm': '12px',
+        'DEFAULT': '16px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'page-margin': '20px',
+        'touch-min': '56px',
+      },
+      fontFamily: {
+        'display': ['"Baloo Da 2"', 'sans-serif'],
+        'headline': ['"Baloo Da 2"', 'sans-serif'],
+        'title': ['"Hind Siliguri"', 'sans-serif'],
+        'body': ['"Hind Siliguri"', 'sans-serif'],
+        'label': ['"Hind Siliguri"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '23px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '600' }],
+        'mono-lg': ['26px', { lineHeight: '32px', fontWeight: '700' }],
+        'mono-sm': ['13px', { lineHeight: '18px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'press-feedback': '120ms',
+        'pill-morph': '280ms',
+        'ring-sweep': '750ms',
+        'surface-enter': '320ms',
+      },
+      transitionDelay: {
+        'press-feedback': '0ms',
+        'pill-morph': '0ms',
+        'ring-sweep': '100ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'press-feedback': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+        'pill-morph': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+        'ring-sweep': 'cubic-bezier(0.22, 1, 0.36, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+Da+2:wght@600;700&amp;family=Hind+Siliguri:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    @keyframes waveFloat {
+      0%, 100% { transform: translateX(0px); }
+      50% { transform: translateX(-12px); }
+    }
+    .animate-wave { animation: waveFloat 6s infinite ease-in-out; }
+    @media (prefers-reduced-motion: reduce) {
+      .animate-wave { animation: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-background flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Emerald Header noBack -->
+    <header class="bg-primary text-on-primary relative overflow-hidden pt-gutter-lg pb-gutter-lg px-page-margin">
+      <div class="relative z-10">
+        <p data-design-text-token="label-sm" class="font-label text-label-sm text-tint-sun">অ্যালার্ম নির্ভরযোগ্যতা</p>
+        <h1 data-design-text-token="display-lg-mobile" class="font-headline text-display-lg-mobile text-on-primary mt-0.5">ব্যাটারি ও অ্যালার্ম সেটআপ</h1>
+      </div>
+      <svg class="absolute -bottom-px left-0 w-[108%] h-6 text-background animate-wave pointer-events-none" viewBox="0 0 420 24" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0,12 C110,26 240,-2 420,14 L420,24 L0,24 Z" fill="currentColor"></path>
+      </svg>
+    </header>
+
+    <main class="flex-1 px-page-margin pt-gutter-md pb-gutter-lg flex flex-col gap-gutter-md">
+
+      <!-- Step 1: Granted -->
+      <article class="rounded-xl bg-taken-soft/50 border border-taken/30 p-gutter-md flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="h-12 w-12 rounded-md bg-taken text-on-taken inline-flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined" aria-hidden="true">check</span>
+          </span>
+          <div>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">নোটিফিকেশন অনুমতি</h2>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-taken-soft">চালু করা হয়েছে</p>
+          </div>
+        </div>
+      </article>
+
+      <!-- Step 2: Granted -->
+      <article class="rounded-xl bg-taken-soft/50 border border-taken/30 p-gutter-md flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="h-12 w-12 rounded-md bg-taken text-on-taken inline-flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined" aria-hidden="true">check</span>
+          </span>
+          <div>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">সঠিক সময় অ্যালার্ম</h2>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-taken-soft">অনুমোদিত</p>
+          </div>
+        </div>
+      </article>
+
+      <!-- Step 3: Action Needed -->
+      <article class="rounded-xl bg-surface-container-lowest border-2 border-primary p-gutter-md shadow-sm flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="h-12 w-12 rounded-md bg-tint-sun text-on-tint-sun font-headline text-headline-md inline-flex items-center justify-center shrink-0">৩</span>
+          <div>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">ব্যাটারি অপটিমাইজেশন</h2>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">অ্যালার্ম বন্ধ হওয়া ঠেকাতে</p>
+          </div>
+        </div>
+        <button type="button" class="min-h-[48px] px-gutter-md rounded-full bg-tint-mint text-on-tint-mint font-label text-label-sm">সেটিংস</button>
+      </article>
+
+      <!-- Test Alarm Button -->
+      <button type="button" onclick="testAlarm(this)" class="w-full min-h-touch-min rounded-full bg-tint-sky text-on-tint-sky border border-outline-variant font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs active:scale-95 transition-transform">
+        <span class="material-symbols-outlined" aria-hidden="true">alarm_on</span>
+        <span>১০ সেকেন্ডের টেস্ট অ্যালার্ম বাজান</span>
+      </button>
+
+      <!-- SMS Fallback Note (SO-7) -->
+      <div class="rounded-lg bg-surface-container-low border border-outline-variant p-gutter-sm flex items-start gap-gutter-sm">
+        <span class="material-symbols-outlined text-on-surface-variant" aria-hidden="true">sms</span>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">
+          এসএমএস রিমাইন্ডার পেতে প্রিমিয়ামে নম্বর যোগ করুন
+        </p>
+      </div>
+
+    </main>
+
+    <footer class="sticky bottom-0 bg-surface-container-lowest border-t border-outline-variant rounded-t-xl px-page-margin py-gutter-md shadow-lg">
+      <a href="../home-dashboard/HomeDashboard.html" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="w-full min-h-touch-min rounded-full bg-primary text-on-primary font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs shadow-sm active:scale-95 transition-transform">
+        <span class="material-symbols-outlined text-headline-md" aria-hidden="true">done_all</span>
+        <span data-design-text-token="label-lg">সম্পন্ন হয়েছে</span>
+      </a>
+    </footer>
+
+  </div>
+
+  <script>
+    function testAlarm(btn) {
+      btn.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">notifications_active</span><span>১০ সেকেন্ড পর অ্যালার্ম বাজবে...</span>';
+    }
+  </script>
+
+
+</body></html>

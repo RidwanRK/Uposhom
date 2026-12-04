@@ -134,16 +134,15 @@ let refreshing: Promise<boolean> | null = null;
 async function refreshSession(): Promise<boolean> {
   if (refreshing) return refreshing;
   refreshing = (async () => {
-    const { refreshToken, setTokens, clear } = useSession.getState();
+    const { refreshToken, setTokens, clear, user } = useSession.getState();
     if (!refreshToken) {
       await clear();
       return false;
     }
+    // A member's connected phone has its own refresh (it is not an account).
+    const path = user?.role === 'FAMILY_MEMBER' ? '/auth/member/refresh' : '/auth/refresh';
     try {
-      const res = await send(
-        { method: 'POST', path: '/auth/refresh', body: { refreshToken }, anon: true },
-        null,
-      );
+      const res = await send({ method: 'POST', path, body: { refreshToken }, anon: true }, null);
       const parsed = refreshResponse.safeParse(res.json);
       if (res.status === 200 && parsed.success) {
         await setTokens(parsed.data.token, parsed.data.refreshToken);

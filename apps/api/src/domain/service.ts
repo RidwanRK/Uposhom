@@ -28,6 +28,7 @@ import { maskEmail } from '../auth/email.js';
 import { ApiError } from '../errors.js';
 import type { DoseReplyCode } from '../ports.js';
 import { DomainError } from './errors.js';
+import { isMemberPrincipal } from './members.js';
 import { isExpoPushToken } from './push.js';
 import type {
   ActionChannel,
@@ -75,7 +76,7 @@ export const DOSE_RULES = {
   maxTodayDays: 14,
 } as const;
 
-export const PROFILE_LIMITS = { free: 1, premium: 7 } as const; // premium: the admin plus 6
+export const PROFILE_LIMITS = { free: 2, premium: 7 } as const; // the admin plus 1 (free) or plus 6 (premium)
 export const LINK_LIMITS = { perProfile: 10, inviteDays: 7 } as const;
 
 export interface DomainServiceDeps {
@@ -263,6 +264,8 @@ export function createDomainService(deps: DomainServiceDeps) {
   const { store } = deps;
 
   async function ensureCircle(userId: string) {
+    // A member's phone belongs to a family already; it never gets one of its own.
+    if (isMemberPrincipal(userId)) throw new DomainError('FORBIDDEN', 403);
     const found = await deps.store.circles.findByOwner(userId);
     if (found) return found;
     const now = deps.now();
@@ -551,7 +554,7 @@ export function createDomainService(deps: DomainServiceDeps) {
     return { success: true };
   }
 
-  /** DELETE /links/:id (after a step-up OTP): an admin removes someone, or anyone leaves. */
+  /** DELETE /links/:id: an admin removes someone, or anyone leaves. No extra code is asked. */
   async function removeLink(userId: string, linkId: string): Promise<{ success: boolean }> {
     const { link, profile, callerRole } = await linkContext(userId, linkId);
     const leaving = link.userId === userId;
@@ -561,6 +564,28 @@ export function createDomainService(deps: DomainServiceDeps) {
       throw new DomainError('LAST_ADMIN', 409);
     }
     await store.links.remove(linkId);
+    return { success: true };
+  }
+
+  /**
+   * DELETE /profiles/:id: an admin removes a family member, with their medicines, doses and
+   * records. No extra code is asked. Someone's own profile (theirs as an account) cannot be removed:
+   * that is account deletion.
+   */
+  async function deleteProfile(userId: string, profileId: string): Promise<{ success: boolean }> {
+    const { profile, role } = await access(userId, profileId, true);
+    if (role !== 'ADMIN') throw new DomainError('FORBIDDEN', 403);
+    if (profile.userId) throw new DomainError('OWN_PROFILE', 409);
+    await store.profiles.remove(profileId);
+    await store.audit.record({
+      actorUserId: userId,
+      action: 'PROFILE_DELETED',
+      subjectType: 'profiles',
+      subjectId: profileId,
+      profileId: null,
+      detail: null,
+      at: deps.now(),
+    });
     return { success: true };
   }
 
@@ -581,7 +606,31 @@ export function createDomainService(deps: DomainServiceDeps) {
     return { success: true };
   }
 
+  /** GET /circles on a member's phone: their own profile first, then the ones the admin allowed. */
+  async function memberCircle(deviceId: string): Promise<CircleResponse> {
+    const linked = await store.profiles.listForUser(deviceId);
+    const own = linked[0]?.profile;
+    const circle = own ? await store.circles.findById(own.circleId) : null;
+    if (!own || !circle) throw new DomainError('NOT_FOUND', 404);
+    const premium = await deps.isPremium(circle.ownerUserId);
+    return {
+      circle: {
+        id: circle.id,
+        tier: premium ? 'PREMIUM' : 'FREE',
+        memberCount: await store.profiles.countInCircle(circle.id),
+        maxProfiles: premium ? PROFILE_LIMITS.premium : PROFILE_LIMITS.free,
+        phoneLinking: false,
+        memberProfileId: own.id,
+      },
+      // Who else is linked to each profile is the admin's business, not the member's.
+      profiles: await Promise.all(
+        linked.map(async (l) => ({ ...(await profileDto(l.profile, l.role)), links: [] })),
+      ),
+    };
+  }
+
   async function getCircle(userId: string): Promise<CircleResponse> {
+    if (isMemberPrincipal(userId)) return memberCircle(userId);
     await acceptInvites(userId);
     const circle = await ensureCircle(userId);
     const premium = await deps.isPremium(userId);
@@ -804,7 +853,7 @@ export function createDomainService(deps: DomainServiceDeps) {
   ): Promise<TodayDosesResponse> {
     let profileId = opts.profileId;
     if (!profileId) {
-      await ensureCircle(userId);
+      if (!isMemberPrincipal(userId)) await ensureCircle(userId);
       const linked = await store.profiles.listForUser(userId);
       profileId = (linked.find((l) => l.profile.userId === userId) ?? linked[0])?.profile.id;
       if (!profileId) throw new DomainError('NOT_FOUND', 404);
@@ -907,7 +956,9 @@ export function createDomainService(deps: DomainServiceDeps) {
     const dose = await store.doses.findById(doseId);
     if (!dose) throw new DomainError('NOT_FOUND', 404);
     await access(userId, dose.profileId, true);
-    const updated = await applyAction(dose, body, channel, userId);
+    // A member's phone is not a user: the log keeps no actor for it (like an SMS reply).
+    const actor = isMemberPrincipal(userId) ? null : userId;
+    const updated = await applyAction(dose, body, channel, actor);
     const now = deps.now();
     return {
       success: true,
@@ -1173,6 +1224,7 @@ export function createDomainService(deps: DomainServiceDeps) {
     recordProfileOptOut,
     changeRole,
     removeLink,
+    deleteProfile,
     setSecondary,
     createProfile,
     updateProfile,

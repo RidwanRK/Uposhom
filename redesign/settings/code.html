@@ -1,0 +1,305 @@
+<!DOCTYPE html><html lang="bn"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>সেটিংস — উপশম (Uposhom)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#00614F',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#0D7C66',
+        'on-primary-container': '#BBFFE9',
+        'secondary': '#9E4300',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FF8843',
+        'on-secondary-container': '#692B00',
+        'tertiary': '#00647D',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#007F9D',
+        'on-tertiary-container': '#FAFDFF',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+        'background': '#F6FAF7',
+        'on-background': '#181D1B',
+        'surface': '#F6FAF7',
+        'surface-dim': '#D7DBD8',
+        'surface-bright': '#F6FAF7',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F0F5F1',
+        'surface-container': '#EBEFEB',
+        'surface-container-high': '#E5E9E6',
+        'surface-container-highest': '#DFE3E0',
+        'on-surface': '#181D1B',
+        'surface-variant': '#D9E5DF',
+        'on-surface-variant': '#3E4945',
+        'outline': '#6E7A75',
+        'outline-variant': '#BDC9C4',
+        'taken': '#006C4B',
+        'on-taken': '#FFFFFF',
+        'taken-soft': '#D7F9E9',
+        'on-taken-soft': '#003825',
+        'snooze': '#B45309',
+        'on-snooze': '#FFFFFF',
+        'snooze-soft': '#FEF3C7',
+        'on-snooze-soft': '#78350F',
+        'skip': '#3E4945',
+        'skip-soft': '#DFE3E0',
+        'emergency': '#BA1A1A',
+        'on-emergency': '#FFFFFF',
+        'emergency-soft': '#FFDAD6',
+        'on-emergency-soft': '#690005',
+        'tint-sun': '#FFF3D1',
+        'on-tint-sun': '#7C4A00',
+        'tint-peach': '#FFE6D8',
+        'on-tint-peach': '#9A3412',
+        'tint-sky': '#DFF1FF',
+        'on-tint-sky': '#00527A',
+        'tint-lilac': '#EFE8FF',
+        'on-tint-lilac': '#5236A8',
+        'tint-mint': '#DDF7EC',
+        'on-tint-mint': '#005138',
+        'tint-rose': '#FFE4EA',
+        'on-tint-rose': '#9E1B3B',
+      },
+      borderRadius: {
+        'sm': '12px',
+        'DEFAULT': '16px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '28px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'page-margin': '20px',
+        'touch-min': '56px',
+      },
+      fontFamily: {
+        'display': ['"Baloo Da 2"', 'sans-serif'],
+        'headline': ['"Baloo Da 2"', 'sans-serif'],
+        'title': ['"Hind Siliguri"', 'sans-serif'],
+        'body': ['"Hind Siliguri"', 'sans-serif'],
+        'label': ['"Hind Siliguri"', 'sans-serif'],
+        'mono': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '28px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '26px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '23px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', fontWeight: '600' }],
+        'mono-lg': ['26px', { lineHeight: '32px', fontWeight: '700' }],
+        'mono-sm': ['13px', { lineHeight: '18px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'press-feedback': '120ms',
+        'pill-morph': '280ms',
+        'ring-sweep': '750ms',
+        'surface-enter': '320ms',
+      },
+      transitionDelay: {
+        'press-feedback': '0ms',
+        'pill-morph': '0ms',
+        'ring-sweep': '100ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'press-feedback': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+        'pill-morph': 'cubic-bezier(0.34, 1.56, 0.64, 1)',
+        'ring-sweep': 'cubic-bezier(0.22, 1, 0.36, 1)',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+Da+2:wght@600;700&amp;family=Hind+Siliguri:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    .toggle-track {
+      transition: background-color 320ms cubic-bezier(0.22, 1, 0.36, 1) 40ms, border-color 320ms cubic-bezier(0.22, 1, 0.36, 1) 40ms;
+    }
+    .toggle-thumb {
+      transition: transform 340ms cubic-bezier(0.34, 1.45, 0.64, 1) 40ms;
+    }
+    .segment-pill {
+      transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1) 40ms, width 360ms cubic-bezier(0.22, 1, 0.36, 1) 40ms;
+    }
+    .segment-btn {
+      transition: color 300ms cubic-bezier(0.22, 1, 0.36, 1) 60ms;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .toggle-track, .toggle-thumb, .segment-pill, .segment-btn {
+        transition: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-background text-on-background font-body antialiased">
+  <div class="min-h-[884px] max-w-md mx-auto bg-background flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Task Flow Header -->
+    <header class="px-page-margin pt-gutter-md pb-gutter-sm flex items-center justify-between gap-gutter-sm">
+      <a href="../family-circle/FamilyCircle.html" aria-label="পিছনে যান" class="h-touch-min w-touch-min rounded-md bg-surface-container-lowest border border-outline-variant text-on-surface inline-flex items-center justify-center shadow-sm">
+        <span class="material-symbols-outlined text-headline-md" aria-hidden="true">arrow_back</span>
+      </a>
+      <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">অ্যাপ সেটিংস</h1>
+      <span class="h-touch-min w-touch-min" aria-hidden="true"></span>
+    </header>
+
+    <main class="flex-1 px-page-margin pt-gutter-xs pb-gutter-lg flex flex-col gap-gutter-md">
+
+      <!-- Account Section (FA-24) -->
+      <section aria-label="অ্যাকাউন্ট" class="rounded-xl bg-surface-container-lowest border border-outline-variant p-gutter-md shadow-sm flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="h-12 w-12 rounded-full bg-tint-mint text-on-tint-mint font-headline text-headline-md inline-flex items-center justify-center shrink-0">ত</span>
+          <div>
+            <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-surface">তানভীর আহমেদ</h2>
+            <p data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">ta***@gmail.com</p>
+          </div>
+        </div>
+        <button type="button" class="min-h-[40px] px-gutter-sm rounded-full bg-surface-container-low text-primary font-label text-label-sm">পাসওয়ার্ড বদলান</button>
+      </section>
+
+      <!-- Reminders Section -->
+      <section aria-label="রিমাইন্ডার ও অ্যালার্ম" class="rounded-xl bg-surface-container-lowest border border-outline-variant p-gutter-md shadow-sm flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between">
+          <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">রিমাইন্ডার ও অ্যালার্ম</h2>
+          <span class="px-gutter-sm py-0.5 rounded-full bg-taken-soft text-on-taken-soft font-label text-label-sm">সচল</span>
+        </div>
+
+        <div class="flex items-center justify-between min-h-touch-min">
+          <div>
+            <p data-design-text-token="title-md" class="font-title text-title-md text-on-surface">এসএমএস রিমাইন্ডার</p>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">অফলাইনে থাকলে মেসেজ যাবে</p>
+          </div>
+          <button type="button" role="switch" aria-checked="true" onclick="toggleSwitch(this)" class="toggle-track relative w-14 h-8 rounded-full bg-primary border border-transparent p-1 flex items-center">
+            <span class="toggle-thumb block w-6 h-6 rounded-full bg-surface-container-lowest shadow-sm translate-x-6"></span>
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between min-h-touch-min border-t border-outline-variant/60 pt-gutter-xs">
+          <div>
+            <p data-design-text-token="title-md" class="font-title text-title-md text-on-surface">গোপনীয় এসএমএস মোড</p>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">মেসেজে ওষুধের নাম লেখা থাকবে না</p>
+          </div>
+          <button type="button" role="switch" aria-checked="false" onclick="toggleSwitch(this)" class="toggle-track relative w-14 h-8 rounded-full bg-surface-container-highest border border-outline p-1 flex items-center">
+            <span class="toggle-thumb block w-6 h-6 rounded-full bg-surface-container-lowest shadow-sm translate-x-0"></span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Language & Text Size -->
+      <section aria-label="ভাষা ও লেখার আকার" class="rounded-xl bg-surface-container-lowest border border-outline-variant p-gutter-md shadow-sm flex flex-col gap-gutter-sm">
+        <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">ভাষা ও লেখার আকার</h2>
+
+        <div role="radiogroup" aria-label="ভাষা নির্বাচন" class="relative p-1 rounded-full bg-surface-container grid grid-cols-2 gap-1">
+          <span id="lang-pill" aria-hidden="true" class="segment-pill absolute top-1 bottom-1 left-1 w-[calc(50%-0.375rem)] rounded-full bg-primary shadow-sm pointer-events-none"></span>
+          <button type="button" role="radio" aria-checked="true" onclick="selectSegment(this, &#39;lang-pill&#39;)" class="segment-btn relative z-10 min-h-[48px] rounded-full text-on-primary font-label text-label-lg">বাংলা</button>
+          <button type="button" role="radio" aria-checked="false" onclick="selectSegment(this, &#39;lang-pill&#39;)" class="segment-btn relative z-10 min-h-[48px] rounded-full text-on-surface-variant font-label text-label-lg">English</button>
+        </div>
+
+        <div class="flex items-center justify-between min-h-touch-min">
+          <div>
+            <p data-design-text-token="title-md" class="font-title text-title-md text-on-surface">বড় লেখা (বয়স্কদের জন্য)</p>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">সব লেখা ১.২ গুণ বড় দেখাবে</p>
+          </div>
+          <button type="button" role="switch" aria-checked="true" onclick="toggleSwitch(this)" class="toggle-track relative w-14 h-8 rounded-full bg-primary border border-transparent p-1 flex items-center">
+            <span class="toggle-thumb block w-6 h-6 rounded-full bg-surface-container-lowest shadow-sm translate-x-6"></span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Subscription & Usage Meters -->
+      <section aria-label="সাবস্ক্রিপশন ও ব্যবহার" class="rounded-xl bg-tint-mint border border-outline-variant p-gutter-md flex flex-col gap-gutter-sm">
+        <div class="flex items-center justify-between">
+          <div>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-tint-mint">বর্তমান প্ল্যান</span>
+            <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">ফ্যামিলি প্রিমিয়াম</h2>
+          </div>
+          <span data-design-text-token="mono-sm" class="px-gutter-sm py-1 rounded-full bg-surface-container-lowest text-on-tint-mint font-mono text-mono-sm">৳৩০/মাস</span>
+        </div>
+
+        <div class="flex flex-col gap-gutter-xs">
+          <div class="flex justify-between">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-variant">মাসিক প্রেসক্রিপশন স্ক্যান</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-tint-mint">সীমাহীন</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-surface-container-lowest overflow-hidden">
+            <div class="h-full w-full rounded-full bg-taken"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Destructive Privacy Actions & Sign Out (Isolated at Bottom) -->
+      <section aria-label="গোপনীয়তা ও সাইন আউট" class="rounded-xl bg-tint-rose border border-emergency/30 p-gutter-md flex flex-col gap-gutter-sm mt-gutter-xs">
+        <h2 data-design-text-token="title-md" class="font-title text-title-md text-on-tint-rose">গোপনীয়তা</h2>
+        <button type="button" class="w-full min-h-touch-min rounded-full bg-surface-container-lowest text-emergency border border-emergency font-label text-label-lg inline-flex items-center justify-center">
+          সব তথ্য স্থায়ীভাবে মুছুন
+        </button>
+      </section>
+
+      <a href="../sign-in/SignIn.html" class="w-full min-h-touch-min rounded-full bg-surface-container-lowest border border-outline text-on-surface font-label text-label-lg inline-flex items-center justify-center gap-gutter-xs shadow-sm">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">logout</span>
+        <span>সাইন আউট</span>
+      </a>
+
+    </main>
+
+  </div>
+
+  <script>
+    function toggleSwitch(btn) {
+      const checked = btn.getAttribute('aria-checked') === 'true';
+      const nextState = !checked;
+      btn.setAttribute('aria-checked', String(nextState));
+      const thumb = btn.querySelector('.toggle-thumb');
+      if (nextState) {
+        btn.classList.remove('bg-surface-container-highest', 'border-outline');
+        btn.classList.add('bg-primary', 'border-transparent');
+        thumb.classList.remove('translate-x-0');
+        thumb.classList.add('translate-x-6');
+      } else {
+        btn.classList.remove('bg-primary', 'border-transparent');
+        btn.classList.add('bg-surface-container-highest', 'border-outline');
+        thumb.classList.remove('translate-x-6');
+        thumb.classList.add('translate-x-0');
+      }
+    }
+
+    function selectSegment(btn, pillId) {
+      const group = btn.parentElement;
+      const pill = document.getElementById(pillId);
+      const buttons = Array.from(group.querySelectorAll('button'));
+      buttons.forEach((b) => {
+        const isTarget = b === btn;
+        b.setAttribute('aria-checked', String(isTarget));
+        b.classList.toggle('text-on-primary', isTarget);
+        b.classList.toggle('text-on-surface-variant', !isTarget);
+      });
+      const offset = btn.offsetLeft - 4;
+      pill.style.width = btn.offsetWidth + 'px';
+      pill.style.transform = `translateX(${offset}px)`;
+    }
+  </script>
+
+
+</body></html>
