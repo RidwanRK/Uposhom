@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { View } from 'react-native';
 import { colors } from '../theme/colors';
-import { radius } from '../theme/spacing';
+import { elevation, radius } from '../theme/spacing';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 import { Toast, useToast } from './ui/toast';
@@ -9,9 +9,16 @@ import { Toast, useToast } from './ui/toast';
 type Tone = 'success' | 'info' | 'error';
 
 const TONES: Record<Tone, { bg: string; fg: string; icon: IconName }> = {
-  success: { bg: colors.taken, fg: colors.onPrimary, icon: 'check-circle' },
-  info: { bg: colors.primaryDark, fg: colors.onPrimary, icon: 'information' },
-  error: { bg: colors.emergency, fg: colors.onError, icon: 'alert-circle' },
+  success: { bg: colors.onBackground, fg: colors.surfaceContainerLowest, icon: 'check-circle' },
+  info: { bg: colors.onBackground, fg: colors.surfaceContainerLowest, icon: 'information' },
+  error: { bg: colors.emergency, fg: colors.onEmergency, icon: 'alert-circle' },
+};
+
+/** The icon carries the state on the dark snackbar (design.md undo snackbar). */
+const ICON_FG: Record<Tone, string> = {
+  success: colors.takenSoft,
+  info: colors.tintSun,
+  error: colors.onEmergency,
 };
 
 /**
@@ -32,17 +39,18 @@ export function useNotify() {
             nativeID={`toast-${id}`}
             style={{
               backgroundColor: c.bg,
-              borderRadius: radius.lg,
-              marginHorizontal: 16,
-              paddingVertical: 14,
-              paddingHorizontal: 16,
+              borderRadius: radius.pill,
+              marginHorizontal: 20,
+              paddingVertical: 12,
+              paddingHorizontal: 18,
+              ...elevation.raised,
             }}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Icon name={c.icon} size={24} color={c.fg} />
+              <Icon name={c.icon} size={24} color={ICON_FG[tone]} />
               <Text
-                variant="titleMedium"
-                style={{ color: c.fg, flex: 1 }}
+                variant="bodyMedium"
+                style={{ color: c.fg, flex: 1, fontWeight: '600' }}
                 accessibilityLiveRegion="polite"
               >
                 {text}

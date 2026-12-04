@@ -112,7 +112,7 @@ export default function BatterySetup() {
                   width: 48,
                   height: 48,
                   borderRadius: 16,
-                  backgroundColor: s.ok ? colors.taken : colors.primaryContainer,
+                  backgroundColor: s.ok ? colors.taken : colors.tintMint,
                   alignItems: 'center',
                   justifyContent: 'center',
                 }}
@@ -120,7 +120,9 @@ export default function BatterySetup() {
                 {s.ok ? (
                   <Icon name="check" size={26} color="onPrimary" />
                 ) : (
-                  <Text variant="titleMedium">{String.fromCharCode(0x09e7 + idx)}</Text>
+                  <Text variant="monoSmall" style={{ color: colors.onTintMint, fontSize: 16 }}>
+                    {String.fromCharCode(0x09e7 + idx)}
+                  </Text>
                 )}
               </View>
               <Text variant="titleMedium" style={{ flex: 1 }}>

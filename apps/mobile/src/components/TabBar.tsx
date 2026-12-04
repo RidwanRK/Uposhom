@@ -1,19 +1,63 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import type { BottomTabBarProps } from 'expo-router/tabs';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
 import { colors } from '../theme/colors';
-import { MIN_TOUCH, elevation } from '../theme/spacing';
+import { motion } from '../theme/motion';
+import { MIN_TOUCH, elevation, radius } from '../theme/spacing';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 
+/** The filled glyph for the active tab, when the icon set has one (home-variant-outline -> home-variant). */
+function filled(name: IconName): IconName {
+  const f = name.replace(/-outline$/, '');
+  return (f in MaterialCommunityIcons.glyphMap ? f : name) as IconName;
+}
+
 /**
- * Floating green bottom bar. The active tab is a white pill with green text; every item keeps a
- * visible label (design.md section 5). Used for the 4 family tabs and the 3 pharmacy tabs.
+ * design.md tabs-with-icon: the floating capsule dock. A dark capsule (on-background) on the page
+ * margin with the deep emerald shadow; the active tab is a primary-container pill that glides to
+ * the tapped tab. Every item keeps a visible label. Used for the 4 family tabs and the 3 pharmacy
+ * tabs.
  */
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
+  const reduce = useReducedMotion();
+  const [layouts, setLayouts] = useState<Record<string, { x: number; width: number }>>({});
+  const activeKey = state.routes[state.index]?.key ?? '';
+  const target = layouts[activeKey];
+  const x = useSharedValue(0);
+  const w = useSharedValue(0);
+
+  useEffect(() => {
+    if (!target) return;
+    if (reduce || w.value === 0) {
+      x.value = target.x;
+      w.value = target.width;
+      return;
+    }
+    const cfg = { duration: motion.slide.duration, easing: motion.slide.easing };
+    x.value = withDelay(motion.slide.delay, withTiming(target.x, cfg));
+    w.value = withDelay(motion.slide.delay, withTiming(target.width, cfg));
+  }, [target, reduce, x, w]);
+
+  const pill = useAnimatedStyle(() => ({
+    width: w.value,
+    transform: [{ translateX: x.value }],
+    opacity: w.value ? 1 : 0,
+  }));
+
   return (
-    <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+    <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 10) + 4 }]}>
       <View style={styles.bar} accessibilityRole="tablist">
+        <Animated.View pointerEvents="none" style={[styles.pill, pill]} />
         {state.routes.map((route, index) => {
           const options = descriptors[route.key]?.options;
           // A tab can be taken out of the bar (a phone locked to one family member).
@@ -22,12 +66,21 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
           const label = options?.title ?? route.name;
           const icon = ((options as { tabBarIconName?: IconName } | undefined)?.tabBarIconName ??
             'circle') as IconName;
+          const fg = focused ? colors.onPrimaryContainer : colors.surfaceContainerHighest;
           return (
             <Pressable
               key={route.key}
               accessibilityRole="tab"
               accessibilityState={{ selected: focused }}
               accessibilityLabel={label}
+              onLayout={(e) => {
+                const { x: lx, width } = e.nativeEvent.layout;
+                setLayouts((prev) =>
+                  prev[route.key]?.x === lx && prev[route.key]?.width === width
+                    ? prev
+                    : { ...prev, [route.key]: { x: lx, width } },
+                );
+              }}
               onPress={() => {
                 void Haptics.selectionAsync().catch(() => undefined);
                 const e = emitter.emit({
@@ -37,17 +90,10 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
                 });
                 if (!focused && !e.defaultPrevented) navigateToTab(route.key);
               }}
-              style={[styles.item, focused && styles.itemOn]}
+              style={styles.item}
             >
-              <Icon name={icon} size={24} color={focused ? colors.primary : colors.onPrimary} />
-              <Text
-                variant="caption"
-                numberOfLines={1}
-                style={{
-                  color: focused ? colors.primary : colors.onPrimary,
-                  fontWeight: focused ? '700' : '500',
-                }}
-              >
+              <Icon name={focused ? filled(icon) : icon} size={24} color={fg} />
+              <Text variant="labelSmall" numberOfLines={1} style={{ color: fg }}>
                 {label}
               </Text>
             </Pressable>
@@ -59,23 +105,30 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
 }
 
 const styles = StyleSheet.create({
-  wrap: { backgroundColor: colors.background, paddingHorizontal: 14, paddingTop: 6 },
+  wrap: { backgroundColor: colors.background, paddingHorizontal: 20, paddingTop: 8 },
   bar: {
     flexDirection: 'row',
-    backgroundColor: colors.primary,
-    borderRadius: 30,
+    backgroundColor: colors.onBackground,
+    borderRadius: radius.pill,
     padding: 6,
     gap: 4,
     ...elevation.bar,
   },
+  pill: {
+    position: 'absolute',
+    top: 6,
+    bottom: 6,
+    left: 0,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primaryContainer,
+  },
   item: {
     flex: 1,
     minHeight: MIN_TOUCH + 4,
-    borderRadius: 24,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 1,
+    gap: 2,
     paddingHorizontal: 4,
   },
-  itemOn: { backgroundColor: colors.surface },
 });

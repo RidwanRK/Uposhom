@@ -16,7 +16,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   orientation: 'portrait',
   userInterfaceStyle: 'light', // single light, high-contrast theme (design.md section 8)
   icon: './assets/icon.png',
-  backgroundColor: '#F6FAF8',
+  backgroundColor: '#F6FAF7',
   // Android only. EXPO_WEB_PREVIEW=1 adds a web target purely so the UI can be looked at in a browser.
   platforms: process.env.EXPO_WEB_PREVIEW ? ['android', 'web'] : ['android'],
   web: { bundler: 'metro' },
@@ -25,7 +25,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     versionCode: 1,
     adaptiveIcon: {
       foregroundImage: './assets/android-icon-foreground.png',
-      backgroundColor: '#0D5C52',
+      backgroundColor: '#00614F',
       monochromeImage: './assets/android-icon-monochrome.png',
     },
     permissions: [
@@ -52,7 +52,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-router',
     [
       'expo-splash-screen',
-      { image: './assets/splash-icon.png', backgroundColor: '#0D5C52', imageWidth: 200 },
+      { image: './assets/splash-icon.png', backgroundColor: '#00614F', imageWidth: 200 },
     ],
     [
       'expo-font',

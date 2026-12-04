@@ -226,7 +226,7 @@ export default function Confirm() {
             {t('confirm.successCount', { n: toBn(success?.count ?? 0) })}
           </Text>
         </View>
-        <View style={{ backgroundColor: colors.mintTint, padding: 14, borderRadius: 12 }}>
+        <View style={{ backgroundColor: colors.tintMint, padding: 14, borderRadius: 12 }}>
           <Text variant="bodyLarge" color="onSurface">
             {success?.summary}
           </Text>
@@ -243,7 +243,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: colors.mintTint,
+    backgroundColor: colors.tintMint,
     borderRadius: 12,
     paddingHorizontal: 12,
   },
@@ -252,6 +252,6 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     padding: 12,
     borderRadius: 12,
-    backgroundColor: colors.mintTint,
+    backgroundColor: colors.tintMint,
   },
 });
