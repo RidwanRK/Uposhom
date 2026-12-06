@@ -104,6 +104,8 @@ jobs:
         env:
           EXPO_PUBLIC_API_URL: ${{ vars.API_URL || 'https://uposhom.duckdns.org' }}
           EXPO_PUBLIC_USE_MOCK: '0'
+          # Maps SDK for Android key (repository secret). Written into the manifest at prebuild.
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
         run: npx expo prebuild --platform android --no-install
 
       - name: Assemble Release APK
