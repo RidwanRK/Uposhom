@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { api } from '../../src/api/endpoints';
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
-import { LogoMark } from '../../src/components/Decor';
+import { LogoBadge } from '../../src/components/Decor';
 import { HeroLayout } from '../../src/components/HeroLayout';
 import { Icon } from '../../src/components/Icon';
 import { Avatar } from '../../src/components/Misc';
@@ -104,16 +104,19 @@ export default function SignIn() {
               onChange={setLanguage}
             />
           </View>
-          <LogoMark size={76} />
+          <LogoBadge size={76} />
           <View style={{ alignItems: 'center', gap: 2, paddingBottom: 6 }}>
             <Text
-              variant="headlineMedium"
+              variant="displayLarge"
               style={{ color: colors.onPrimary, textAlign: 'center' }}
               accessibilityRole="header"
             >
               {useSaved ? t('auth.signIn.welcomeBack') : t('auth.signIn.title')}
             </Text>
-            <Text variant="bodyLarge" style={{ color: colors.sand, textAlign: 'center' }}>
+            <Text
+              variant="bodyLarge"
+              style={{ color: colors.onPrimaryContainer, textAlign: 'center' }}
+            >
               {t('common.tagline')}
             </Text>
           </View>

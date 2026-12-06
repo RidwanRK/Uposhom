@@ -18,7 +18,7 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import type { Dose } from '@uposhom/shared';
 import { useLang, useT } from '../i18n';
 import { colors, type TintName } from '../theme/colors';
-import { MIN_TOUCH, elevation, radius } from '../theme/spacing';
+import { BORDER_WIDTH, MIN_TOUCH, elevation, radius } from '../theme/spacing';
 import { formAndStrengthBn, medicineNames } from '../utils/drug';
 import type { Bucket } from '../utils/bangla';
 import { bucketOfInstant, formatTimeBn } from '../utils/dates';
@@ -26,6 +26,7 @@ import { Button } from './Button';
 import { Badge } from './Chip';
 import { Icon, type IconName } from './Icon';
 import { IconTile } from './Misc';
+import { usePop } from './Motion';
 import { Text } from './Text';
 import { Divider } from './ui/divider';
 
@@ -106,7 +107,7 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
     backgroundColor: interpolateColor(
       tx.value,
       [0, width.value * 0.5],
-      [colors.surface, colors.taken],
+      [colors.takenSoft, colors.taken],
     ),
     opacity: interpolate(tx.value, [0, 12], [0, 1], Extrapolation.CLAMP),
   }));
@@ -126,7 +127,11 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
             : t('dose.mealNone');
   const badge = formAndStrengthBn(dose.form, dose.strength ?? dose.medicine.replace(/^[^\d]*/, ''));
   const taken = dose.status === 'TAKEN' || dose.status === 'TAKEN_LATE';
-  const borderColor = overdue ? colors.tertiary : taken ? colors.taken : colors.outlineSoft;
+  const borderColor = overdue
+    ? colors.snooze
+    : taken
+      ? 'rgba(0,108,75,0.3)'
+      : colors.outlineVariant;
   const tint: TintName = taken
     ? 'mint'
     : overdue
@@ -157,27 +162,26 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
 
         <GestureDetector gesture={pan}>
           <Animated.View
-            style={[styles.card, { borderColor, borderWidth: overdue || taken ? 2 : 1 }, fg]}
+            style={[
+              styles.card,
+              taken && styles.cardTaken,
+              { borderColor, borderWidth: overdue ? 2 : BORDER_WIDTH },
+              fg,
+            ]}
           >
             <View style={styles.topRow}>
-              <IconTile icon={formIcon(dose.form)} tint={tint} size={52} />
+              <IconTile icon={formIcon(dose.form)} tint={tint} size={48} />
               <View style={{ flex: 1, gap: 2 }}>
-                <Text variant="headlineSmall">{name}</Text>
+                <Text variant="titleLarge">{name}</Text>
                 {names.secondary ? <Text variant="bodyMedium">({names.secondary})</Text> : null}
                 {badge ? <Text variant="bodyMedium">{badge}</Text> : null}
               </View>
-              {taken ? <Icon name="check-circle" size={30} color="taken" /> : null}
+              <TimePill dueAt={dose.dueAt} taken={taken} overdue={overdue} />
             </View>
 
             <Divider />
 
             <View style={styles.chips}>
-              <View style={styles.time}>
-                <Icon name="clock-outline" size={18} color="onPrimaryContainer" />
-                <Text variant="titleMedium" style={{ color: colors.onPrimaryContainer }}>
-                  {formatTimeBn(dose.dueAt)}
-                </Text>
-              </View>
               {mealLabel ? (
                 <View style={styles.mealChip}>
                   <Icon name="silverware-fork-knife" size={16} color="onSurfaceVariant" />
@@ -263,6 +267,27 @@ function formIcon(form: string | undefined): IconName {
   return 'pill';
 }
 
+/**
+ * The dose's time in a mono pill at the top right: amber while it waits, then it morphs to the taken
+ * pill with a checkmark pop (design.md "Morphing Status Pills").
+ */
+function TimePill({ dueAt, taken, overdue }: { dueAt: string; taken: boolean; overdue: boolean }) {
+  const pop = usePop(taken);
+  const c = taken
+    ? { bg: colors.takenSoft, fg: colors.onTakenSoft }
+    : overdue
+      ? { bg: colors.snoozeSoft, fg: colors.onSnoozeSoft }
+      : { bg: colors.surfaceContainer, fg: colors.onSurfaceVariant };
+  return (
+    <Animated.View style={[styles.time, { backgroundColor: c.bg }, pop]}>
+      {taken ? <Icon name="check-circle" size={16} color={c.fg} /> : null}
+      <Text variant="monoSmall" style={{ color: c.fg }}>
+        {formatTimeBn(dueAt)}
+      </Text>
+    </Animated.View>
+  );
+}
+
 function StatusPill({ dose, overdue }: { dose: Dose; overdue: boolean }) {
   const t = useT();
   switch (dose.status) {
@@ -284,28 +309,29 @@ function StatusPill({ dose, overdue }: { dose: Dose; overdue: boolean }) {
 const styles = StyleSheet.create({
   revealed: {
     ...ABS,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     paddingLeft: 20,
   },
   card: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderRadius: radius.xl,
     padding: 16,
-    gap: 10,
+    gap: 12,
     minHeight: MIN_TOUCH * 2,
     ...elevation.card,
   },
+  // taken-soft at 60% (redesign home: bg-taken-soft/60), resting flat once done.
+  cardTaken: { backgroundColor: '#E7FBF2', elevation: 0, shadowOpacity: 0 },
   topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   time: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: colors.primaryContainer,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: radius.pill,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
@@ -313,7 +339,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: colors.surfaceVariant,
+    backgroundColor: colors.surfaceContainer,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: radius.pill,

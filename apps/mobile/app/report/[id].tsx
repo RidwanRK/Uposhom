@@ -71,7 +71,7 @@ function Metric({ v }: { v: ReportValue }) {
   return (
     <Card
       style={{ gap: 10 }}
-      borderColor={v.flag === 'HIGH' || v.flag === 'LOW' ? colors.tertiary : undefined}
+      borderColor={v.flag === 'HIGH' || v.flag === 'LOW' ? colors.snooze : undefined}
     >
       <Text variant="titleMedium">{v.test}</Text>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
@@ -94,7 +94,7 @@ function Metric({ v }: { v: ReportValue }) {
         </Text>
       </Pressable>
       {open ? (
-        <View style={{ backgroundColor: colors.mintTint, padding: 14, borderRadius: 14 }}>
+        <View style={{ backgroundColor: colors.tintMint, padding: 14, borderRadius: 14 }}>
           <Text variant="bodyLarge" color="onSurface">
             {v.explanationBn}
           </Text>

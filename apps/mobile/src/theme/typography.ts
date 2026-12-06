@@ -1,29 +1,58 @@
 import type { TextStyle } from 'react-native';
 import { colors } from './colors';
 
+/**
+ * design.md "Typography": three families.
+ * - Baloo Da 2 (headline): rounded Bangla display letters for greetings, screen titles, sections.
+ * - Hind Siliguri (body): medicine names, instructions and UI labels.
+ * - JetBrains Mono (mono): tabular numbers for times, doses, percentages and lab values. It has no
+ *   Bangla glyphs, so Bangla digits fall back to the system Bangla face at the same size.
+ */
 export const fonts = {
   regular: 'HindSiliguri-Regular',
   medium: 'HindSiliguri-Medium',
   semibold: 'HindSiliguri-SemiBold',
   bold: 'HindSiliguri-Bold',
+  headline: 'BalooDa2-SemiBold',
+  headlineBold: 'BalooDa2-Bold',
+  mono: 'JetBrainsMono-SemiBold',
+  monoBold: 'JetBrainsMono-Bold',
 } as const;
 
 /**
- * Hind Siliguri, the Bangla UI face most people in Bangladesh already read every day. Headings use
- * SemiBold rather than Bold so screens feel calm; only big numbers stay Bold.
- *
- * Every Bangla style sets lineHeight at 1.4x to 1.5x the font size and includeFontPadding:false,
- * so matras and conjuncts (ী ূ ৈ ৌ ্র) are not clipped on Android (design.md section 3.2).
+ * Every style sets includeFontPadding:false and an explicit lineHeight, so Bangla matras and
+ * conjuncts (ী ূ ৈ ৌ ্র) are not clipped on Android.
  */
 const base: TextStyle = { includeFontPadding: false, color: colors.onSurface };
+const tabular: TextStyle = { fontVariant: ['tabular-nums'] };
 
 export const typography = {
-  headlineLarge: { ...base, fontFamily: fonts.semibold, fontSize: 28, lineHeight: 40 },
-  headlineMedium: { ...base, fontFamily: fonts.semibold, fontSize: 22, lineHeight: 31 },
-  headlineSmall: { ...base, fontFamily: fonts.semibold, fontSize: 20, lineHeight: 28 },
-  titleLarge: { ...base, fontFamily: fonts.semibold, fontSize: 19, lineHeight: 27 },
+  /** display-lg-mobile: greetings and hero titles. */
+  displayLarge: {
+    ...base,
+    fontFamily: fonts.headlineBold,
+    fontSize: 28,
+    lineHeight: 36,
+    letterSpacing: -0.25,
+  },
+  /** headline-lg: screen titles. */
+  headlineLarge: {
+    ...base,
+    fontFamily: fonts.headlineBold,
+    fontSize: 24,
+    lineHeight: 32,
+    letterSpacing: -0.2,
+  },
+  /** headline-md: section headers. */
+  headlineMedium: { ...base, fontFamily: fonts.headline, fontSize: 20, lineHeight: 28 },
+  headlineSmall: { ...base, fontFamily: fonts.headline, fontSize: 20, lineHeight: 28 },
+  /** title-lg */
+  titleLarge: { ...base, fontFamily: fonts.semibold, fontSize: 18, lineHeight: 26 },
+  /** title-md */
   titleMedium: { ...base, fontFamily: fonts.semibold, fontSize: 16, lineHeight: 23 },
+  /** body-lg */
   bodyLarge: { ...base, fontFamily: fonts.regular, fontSize: 16, lineHeight: 24 },
+  /** body-md */
   bodyMedium: {
     ...base,
     fontFamily: fonts.regular,
@@ -31,6 +60,7 @@ export const typography = {
     lineHeight: 21,
     color: colors.onSurfaceVariant,
   },
+  /** Small supporting text (between body-md and label-sm). */
   caption: {
     ...base,
     fontFamily: fonts.regular,
@@ -38,46 +68,67 @@ export const typography = {
     lineHeight: 19,
     color: colors.onSurfaceVariant,
   },
+  /** label-lg: buttons and strong labels. */
   labelLarge: {
     ...base,
     fontFamily: fonts.semibold,
     fontSize: 15,
-    lineHeight: 21,
+    lineHeight: 20,
     color: colors.onPrimary,
   },
+  /** label-sm: pills, badges and tab labels. */
+  labelSmall: {
+    ...base,
+    fontFamily: fonts.semibold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.onSurfaceVariant,
+  },
+  /** mono-lg: big counts, adherence and lab values. */
   numberLarge: {
     ...base,
-    fontFamily: fonts.bold,
-    fontSize: 30,
-    lineHeight: 42,
+    ...tabular,
+    fontFamily: fonts.monoBold,
+    fontSize: 26,
+    lineHeight: 32,
     color: colors.primary,
   },
+  /** mono-sm: dose times, strengths and prices in pills. */
+  monoSmall: { ...base, ...tabular, fontFamily: fonts.mono, fontSize: 13, lineHeight: 18 },
 } satisfies Record<string, TextStyle>;
 
 export type TypographyVariant = keyof typeof typography;
 
+type Family = 'hind' | 'baloo' | 'mono';
+
+function familyOf(fontFamily: string | undefined): Family {
+  if (fontFamily?.startsWith('BalooDa2')) return 'baloo';
+  if (fontFamily?.startsWith('JetBrainsMono')) return 'mono';
+  return 'hind';
+}
+
 /**
- * Each weight is its own font file, so a fontWeight must pick the matching file. Android would
- * otherwise smear the Regular file into a fake bold.
+ * Each weight is its own font file, so a fontWeight must pick the matching file of the same family.
+ * Android would otherwise smear the Regular file into a fake bold. Baloo Da 2 and JetBrains Mono
+ * ship SemiBold and Bold only, so lighter weights round up to SemiBold.
  */
-export function fontForWeight(weight: TextStyle['fontWeight']): string | undefined {
-  switch (String(weight)) {
-    case '100':
-    case '200':
-    case '300':
-    case '400':
-    case 'normal':
-      return fonts.regular;
-    case '500':
-      return fonts.medium;
-    case '600':
-      return fonts.semibold;
-    case '700':
-    case '800':
-    case '900':
-    case 'bold':
-      return fonts.bold;
+export function fontForWeight(
+  weight: TextStyle['fontWeight'],
+  fontFamily?: string,
+): string | undefined {
+  const w = String(weight);
+  const heavy = w === '700' || w === '800' || w === '900' || w === 'bold';
+  const known = heavy || ['100', '200', '300', '400', '500', '600', 'normal'].includes(w);
+  if (!known) return undefined;
+  switch (familyOf(fontFamily)) {
+    case 'baloo':
+      return heavy ? fonts.headlineBold : fonts.headline;
+    case 'mono':
+      return heavy ? fonts.monoBold : fonts.mono;
     default:
-      return undefined;
+      if (heavy) return fonts.bold;
+      if (w === '600') return fonts.semibold;
+      if (w === '500') return fonts.medium;
+      return fonts.regular;
   }
 }

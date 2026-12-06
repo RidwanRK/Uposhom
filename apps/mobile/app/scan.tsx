@@ -31,7 +31,7 @@ import { usePaymentGate } from '../src/hooks/usePaymentGate';
 import { useT } from '../src/i18n';
 import { useDraft } from '../src/store/draft';
 import { colors } from '../src/theme/colors';
-import { MIN_TOUCH } from '../src/theme/spacing';
+import { MIN_TOUCH, radius } from '../src/theme/spacing';
 import { prepareImage } from '../src/utils/image';
 import { openAppSettings } from '../src/utils/permissions';
 
@@ -251,7 +251,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
   overlay: { ...ABS },
   mask: { backgroundColor: 'rgba(0,0,0,0.55)' },
-  frame: { borderWidth: 3, borderColor: colors.primary, borderRadius: 18 },
+  frame: { borderWidth: 3, borderColor: colors.primaryContainer, borderRadius: radius.xl },
   top: { position: 'absolute', top: 0, left: 0, right: 0 },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
   round: {

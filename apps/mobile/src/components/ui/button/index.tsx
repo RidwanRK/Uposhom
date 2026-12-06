@@ -21,45 +21,46 @@ const UIButton = createButton({
 // Uposhom uses MaterialCommunityIcons (src/components/Icon), not gluestack's SVG icons, so the
 // cssInterop(UIIcon) mapping from the template is left out.
 /*
- * Uposhom variants (design.md section 4): pill shaped, never shorter than 56dp, label in bold Noto
- * Sans Bengali. A disabled button stays readable (solid grey, dark text), never a faded colour.
+ * Uposhom variants (design.md button-primary / button-with-icon): full capsules, never shorter than
+ * 56dp, label-lg in Hind Siliguri SemiBold. A disabled button stays readable (solid grey, dark
+ * text), never a faded colour. The spring press lives in src/components/Button.
  */
 const buttonStyle = tva({
-  base: 'rounded-full flex-row items-center justify-center gap-2 min-h-[56px] min-w-[56px] px-5 py-2.5 data-[active=true]:opacity-85 data-[focus-visible=true]:web:outline-none data-[focus-visible=true]:web:ring-2 data-[focus-visible=true]:web:ring-ring',
+  base: 'rounded-full flex-row items-center justify-center gap-2 min-h-[56px] min-w-[56px] px-5 py-2.5 data-[active=true]:opacity-90 data-[focus-visible=true]:web:outline-none data-[focus-visible=true]:web:ring-2 data-[focus-visible=true]:web:ring-ring',
   variants: {
     variant: {
       primary: 'bg-primary',
       outline: 'bg-surface border-[1.5px] border-primary',
-      tonal: 'bg-primaryContainer',
-      danger: 'bg-destructive',
+      tonal: 'bg-tintMint border-[1.5px] border-outlineVariant',
+      danger: 'bg-emergency',
       success: 'bg-taken',
-      ghost: 'bg-transparent data-[active=true]:bg-accent',
+      ghost: 'bg-transparent data-[active=true]:bg-tintMint',
       light: 'bg-surface',
-      disabled: 'bg-surfaceVariant border-[1.5px] border-outline',
+      disabled: 'bg-surfaceContainerHighest border-[1.5px] border-outlineVariant',
     },
     size: {
       md: '',
-      lg: 'min-h-[64px] px-6',
+      lg: 'min-h-[60px] px-6',
       xl: 'min-h-[72px] px-6',
     },
   },
 });
 const buttonTextStyle = tva({
-  base: 'web:select-none font-bn-semibold text-center text-[16px] leading-[23px] shrink',
+  base: 'web:select-none font-bn-semibold text-center text-[15px] leading-[20px] shrink',
   parentVariants: {
     variant: {
-      primary: 'text-primary-foreground',
+      primary: 'text-onPrimary',
       outline: 'text-primary',
-      tonal: 'text-onPrimaryContainer',
-      danger: 'text-destructive-foreground',
-      success: 'text-onPrimary',
+      tonal: 'text-onTintMint',
+      danger: 'text-onEmergency',
+      success: 'text-onTaken',
       ghost: 'text-primary',
       light: 'text-primary',
       disabled: 'text-onSurfaceVariant',
     },
     size: {
       md: '',
-      lg: 'text-[17px] leading-[24px]',
+      lg: 'text-[16px] leading-[22px]',
       xl: 'text-[18px] leading-[26px]',
     },
   },
@@ -80,11 +81,11 @@ const buttonIconStyle = tva({
   base: 'fill-none pointer-events-none shrink-0',
   parentVariants: {
     variant: {
-      primary: 'text-primary-foreground',
+      primary: 'text-onPrimary',
       outline: 'text-primary',
-      tonal: 'text-onPrimaryContainer',
-      danger: 'text-destructive-foreground',
-      success: 'text-onPrimary',
+      tonal: 'text-onTintMint',
+      danger: 'text-onEmergency',
+      success: 'text-onTaken',
       ghost: 'text-primary',
       light: 'text-primary',
       disabled: 'text-onSurfaceVariant',

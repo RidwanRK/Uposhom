@@ -12,19 +12,27 @@ export const colors = {
 export type ColorName = keyof typeof colorTokens;
 
 /**
- * Soft pastel tints for icon tiles, quick actions and list cards. Each `fg` is at least 4.5:1 on its
- * `bg`, so it can carry an icon or a short label.
+ * The six pastel tint pairs of design.md (tint-* / on-tint-*): meal-time buckets, quick actions,
+ * icon wells and family member cards. Each `fg` carries an icon or a short label on its `bg`.
  */
 export const tints = {
-  mint: { bg: '#E3F4EC', fg: '#136B58' },
-  sky: { bg: '#E3EFFC', fg: '#2B67A8' },
-  peach: { bg: '#FDEBDD', fg: '#9C4413' },
-  rose: { bg: '#FCE7EA', fg: '#B03043' },
-  lilac: { bg: '#ECE8FB', fg: '#5644B8' },
-  sun: { bg: '#FFF3D6', fg: '#8A5700' },
+  sun: { bg: colorTokens.tintSun, fg: colorTokens.onTintSun },
+  peach: { bg: colorTokens.tintPeach, fg: colorTokens.onTintPeach },
+  sky: { bg: colorTokens.tintSky, fg: colorTokens.onTintSky },
+  lilac: { bg: colorTokens.tintLilac, fg: colorTokens.onTintLilac },
+  mint: { bg: colorTokens.tintMint, fg: colorTokens.onTintMint },
+  rose: { bg: colorTokens.tintRose, fg: colorTokens.onTintRose },
 } as const;
 
 export type TintName = keyof typeof tints;
 
 /** Rotating tints for lists of people or items, so neighbouring cards are easy to tell apart. */
 export const TINT_CYCLE: TintName[] = ['sky', 'peach', 'mint', 'lilac', 'sun', 'rose'];
+
+/** Part-of-day buckets (design.md: morning, noon, evening, night) each own one tint. */
+export const MEAL_TINT = {
+  morning: 'sun',
+  noon: 'peach',
+  evening: 'sky',
+  night: 'lilac',
+} as const satisfies Record<string, TintName>;

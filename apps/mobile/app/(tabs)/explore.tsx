@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import type { DrugBrand, NearbyPharmacy } from '@uposhom/shared';
 import { api } from '../../src/api/endpoints';
 import { Button } from '../../src/components/Button';
@@ -17,6 +17,7 @@ import {
   Loading,
   SectionTitle,
 } from '../../src/components/Misc';
+import { PressableScale } from '../../src/components/Motion';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
 import { useNotify } from '../../src/components/Toast';
@@ -59,7 +60,7 @@ export default function Explore() {
       showsVerticalScrollIndicator={false}
     >
       <View style={{ gap: 2 }}>
-        <Text variant="headlineMedium" accessibilityRole="header">
+        <Text variant="headlineLarge" accessibilityRole="header">
           {t('explore.heading')}
         </Text>
         <Text variant="bodyMedium">{t('explore.subtitle')}</Text>
@@ -87,7 +88,7 @@ export default function Explore() {
         ) : (
           <View style={{ gap: 8 }}>
             {search.data?.results.map((d) => (
-              <Pressable key={d.id} accessibilityRole="button" onPress={() => setSelected(d)}>
+              <PressableScale key={d.id} accessibilityRole="button" onPress={() => setSelected(d)}>
                 <Card style={styles.result}>
                   <IconTile icon="pill" tint="mint" />
                   <View style={{ flex: 1 }}>
@@ -101,7 +102,7 @@ export default function Explore() {
                   </View>
                   <Icon name="chevron-right" size={26} color="onSurfaceVariant" />
                 </Card>
-              </Pressable>
+              </PressableScale>
             ))}
           </View>
         )
@@ -191,7 +192,7 @@ function DrugCard({ drug, saving }: { drug: DrugBrand; saving?: number | null })
       </View>
       <Text variant="bodyLarge">
         {t('explore.price')} ({t('explore.indicative')}):{' '}
-        <Text variant="titleMedium">
+        <Text variant="monoSmall" style={{ fontSize: 16, lineHeight: 24, color: colors.onSurface }}>
           {/* 0 means the catalogue has no price. Solid forms are priced per piece; liquids,
               injections and the like per container (bottle, vial), so no unit is shown for them. */}
           {drug.indicativePrice > 0 ? formatMoneyBn(drug.indicativePrice) : '—'}
@@ -287,7 +288,7 @@ function Pharmacies({ drugId }: { drugId?: string }) {
       <SectionTitle>{t('explore.pharmacies')}</SectionTitle>
       {!drugId ? <Text variant="bodyMedium">{t('explore.selectDrug')}</Text> : null}
       {denied ? (
-        <Text variant="bodyMedium" style={{ color: colors.tertiary }}>
+        <Text variant="bodyMedium" style={{ color: colors.snooze }}>
           {t('explore.locationDenied')}
         </Text>
       ) : null}
@@ -346,18 +347,12 @@ function PharmacyCard({ p }: { p: NearbyPharmacy }) {
         </Text>
       </View>
       {p.stockStatus ? (
-        <View style={{ gap: 2 }}>
-          <Text
-            variant="bodyLarge"
-            style={{
-              color: p.stockStatus === 'IN_STOCK' ? colors.taken : colors.emergency,
-              fontWeight: '700',
-            }}
-          >
-            {p.stockStatus === 'IN_STOCK'
-              ? `🟢 ${t('explore.inStock')} (In Stock)`
-              : `🔴 ${t('explore.outOfStock')}`}
-          </Text>
+        <View style={{ gap: 4 }}>
+          {p.stockStatus === 'IN_STOCK' ? (
+            <Badge tone="green" icon="check-circle" label={`${t('explore.inStock')} (In Stock)`} />
+          ) : (
+            <Badge tone="red" icon="close-circle" label={t('explore.outOfStock')} />
+          )}
           {p.stockUpdatedAt ? (
             <Text variant="caption">
               {t('explore.updated', { when: relativeAgoBn(p.stockUpdatedAt) })}

@@ -14,6 +14,7 @@ import {
   Loading,
   SectionTitle,
 } from '../../src/components/Misc';
+import { AnimatedSwitch } from '../../src/components/Switch56';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
 import { qk } from '../../src/hooks/queries';
@@ -25,7 +26,7 @@ import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
 import { errorMessage } from '../../src/utils/errors';
 
 /** Soft green with dark green text (6.2:1). */
-const IN_STOCK = { bg: '#DDF3E6', fg: '#11643C' };
+const IN_STOCK = { bg: colors.takenSoft, fg: colors.onTakenSoft };
 
 type StockRow = MyPharmacyResponse['stock'][number];
 type StockChange = {
@@ -163,41 +164,29 @@ export default function Stock() {
                   minHeight: MIN_TOUCH + 4,
                   borderRadius: 999,
                   paddingLeft: 18,
-                  paddingRight: 8,
+                  paddingRight: 12,
                   flexDirection: 'row',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  backgroundColor: inStock ? IN_STOCK.bg : colors.dangerSoft,
+                  backgroundColor: inStock ? IN_STOCK.bg : colors.emergencySoft,
                   borderWidth: 1.5,
-                  borderColor: inStock ? colors.taken : colors.emergency,
+                  borderColor: inStock ? 'rgba(0,108,75,0.3)' : 'rgba(186,26,26,0.3)',
                 }}
               >
-                <Text
-                  variant="titleMedium"
-                  style={{ color: inStock ? IN_STOCK.fg : colors.emergency }}
-                >
-                  {inStock ? `🟢 ${t('pharmacy.inStock')}` : `🔴 ${t('pharmacy.outOfStock')}`}
-                </Text>
-                <View
-                  style={{
-                    width: 64,
-                    height: 36,
-                    borderRadius: 18,
-                    padding: 3,
-                    backgroundColor: inStock ? colors.taken : colors.outline,
-                    justifyContent: 'center',
-                  }}
-                >
-                  <View
-                    style={{
-                      width: 30,
-                      height: 30,
-                      borderRadius: 15,
-                      backgroundColor: colors.surface,
-                      alignSelf: inStock ? 'flex-end' : 'flex-start',
-                    }}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Icon
+                    name={inStock ? 'check-circle' : 'close-circle'}
+                    size={20}
+                    color={inStock ? IN_STOCK.fg : colors.onEmergencySoft}
                   />
+                  <Text
+                    variant="labelLarge"
+                    style={{ color: inStock ? IN_STOCK.fg : colors.onEmergencySoft }}
+                  >
+                    {inStock ? t('pharmacy.inStock') : t('pharmacy.outOfStock')}
+                  </Text>
                 </View>
+                <AnimatedSwitch value={inStock} />
               </Pressable>
             </Card>
           );

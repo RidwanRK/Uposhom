@@ -1,11 +1,13 @@
 import { useFocusEffect, router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import type { Dose } from '@uposhom/shared';
 import { AdherenceRing } from '../../src/components/AdherenceRing';
 import { BottomSheet } from '../../src/components/BottomSheet';
 import { Button } from '../../src/components/Button';
-import { ContourLines } from '../../src/components/Decor';
+import { Card } from '../../src/components/Card';
+import { Badge } from '../../src/components/Chip';
 import { BUCKET_ICON, BUCKET_TINT, DoseCard } from '../../src/components/DoseCard';
 import { FactsCarousel } from '../../src/components/FactsCarousel';
 import { Icon } from '../../src/components/Icon';
@@ -18,6 +20,8 @@ import {
   Loading,
   SectionTitle,
 } from '../../src/components/Misc';
+import { Enter, Meter, ShimmerBar, useDelayedSwap } from '../../src/components/Motion';
+import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
 import {
   canActOn,
@@ -33,7 +37,7 @@ import { getReminderHealth } from '../../src/notifications/reminders';
 import { useSession } from '../../src/store/session';
 import { colors } from '../../src/theme/colors';
 import { radius } from '../../src/theme/spacing';
-import { bucketWord, toBn, type Bucket } from '../../src/utils/bangla';
+import { bucketWord, formatPercentBn, toBn, type Bucket } from '../../src/utils/bangla';
 import { bucketOfInstant, dhakaParts, formatDateBn, formatTimeBn } from '../../src/utils/dates';
 import { medicineNames } from '../../src/utils/drug';
 
@@ -61,6 +65,9 @@ export default function Home() {
   const now = useNow();
   const [skipFor, setSkipFor] = useState<Dose | null>(null);
   const [batteryOk, setBatteryOk] = useState(true);
+  // The pill moves at once; the list fades out, swaps after 160ms and fades back in (design.md).
+  const [filter, setFilter] = useState<'all' | Bucket>('all');
+  const { shown: shownFilter, style: listStyle } = useDelayedSwap(filter);
 
   useFocusEffect(
     useCallback(() => {
@@ -94,6 +101,16 @@ export default function Home() {
   ];
 
   const greeting = t(greetingKey(now));
+  const takenCount = doses.filter((d) => d.status === 'TAKEN' || d.status === 'TAKEN_LATE').length;
+  const filters = [
+    { value: 'all' as const, label: t('home.filterAll') },
+    ...grouped.map((g) => ({ value: g.bucket, label: bucketWord(g.bucket) })),
+  ];
+  // A filter for a time of day that no longer has doses falls back to all.
+  const has = (f: 'all' | Bucket) => f === 'all' || grouped.some((g) => g.bucket === f);
+  const pillValue = has(filter) ? filter : 'all';
+  const listFilter = has(shownFilter) ? shownFilter : 'all';
+  const visible = grouped.filter((g) => listFilter === 'all' || g.bucket === listFilter);
 
   return (
     <ScrollView
@@ -108,58 +125,107 @@ export default function Home() {
       }
       showsVerticalScrollIndicator={false}
     >
+      {isRefetching ? <ShimmerBar label={t('common.loading')} /> : null}
+
       <View style={{ gap: 2 }}>
-        <Text variant="headlineMedium" accessibilityRole="header">
+        <Text variant="labelSmall">{formatDateBn(now)}</Text>
+        <Text variant="displayLarge" accessibilityRole="header">
           {locked && lockedProfile
             ? `${greeting}, ${lockedProfile.name}`
             : userName
               ? `${greeting}, ${userName}`
               : greeting}
         </Text>
-        <Text variant="bodyLarge" color="onSurfaceVariant">
-          {formatDateBn(now)}
-        </Text>
       </View>
 
       {doses.length > 0 ? (
-        <View style={styles.hero}>
-          <ContourLines opacity={0.28} />
-          <View style={styles.heroTop}>
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text variant="titleMedium" style={{ color: colors.sand }}>
-                {t('home.title')}
-              </Text>
-              <Text variant="headlineSmall" style={{ color: colors.onPrimary }}>
-                {pending.length > 0
-                  ? t('home.dosesLeft', { n: toBn(pending.length) })
-                  : t('home.allDone')}
-              </Text>
-            </View>
-            <AdherenceRing
-              percent={data?.adherenceRate}
-              label={t('home.adherence')}
-              size={88}
-              onDark
-            />
-          </View>
-          {next ? (
-            <View style={styles.next}>
-              <View style={styles.nextIcon}>
-                <Icon name="alarm" size={24} color="primary" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text variant="caption" style={{ color: colors.onPrimary }}>
-                  {t('home.nextDose')}
-                </Text>
-                <Text variant="titleMedium" style={{ color: colors.onPrimary }} numberOfLines={2}>
-                  {formatTimeBn(next.dueAt)} ·{' '}
-                  {medicineNames(next.medicine, next.medicineBn).primary}
+        <Enter>
+          <Card style={styles.hero} borderColor={colors.tintSky}>
+            <View style={styles.heroTop}>
+              {/* Honest progress: taken out of total, never "100% done" while doses remain. */}
+              <AdherenceRing
+                percent={(takenCount / doses.length) * 100}
+                center={`${toBn(takenCount)} / ${toBn(doses.length)}`}
+                label={t('home.adherence')}
+                size={80}
+              />
+              <View style={{ flex: 1, gap: 6 }}>
+                <View style={styles.heroTitleRow}>
+                  <Text variant="titleMedium" style={{ flexShrink: 1 }}>
+                    {t('home.progressTitle')}
+                  </Text>
+                  {data?.adherenceRate != null ? (
+                    <Text variant="labelSmall" style={{ color: colors.taken }}>
+                      {t('home.onTime', { n: formatPercentBn(data.adherenceRate) })}
+                    </Text>
+                  ) : null}
+                </View>
+                <Meter value={takenCount / doses.length} />
+                <Text variant="bodyMedium">
+                  {pending.length > 0
+                    ? t('home.dosesLeft', { n: toBn(pending.length) })
+                    : t('home.allDone')}
                 </Text>
               </View>
             </View>
-          ) : null}
-        </View>
+            {next ? (
+              <View style={styles.next}>
+                <View style={styles.nextIcon}>
+                  <Icon name="alarm" size={22} color="onTintSun" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text variant="labelSmall" style={{ color: colors.onTintSun }}>
+                    {t('home.nextIn')}
+                  </Text>
+                  <Text variant="titleMedium" numberOfLines={2}>
+                    {medicineNames(next.medicine, next.medicineBn).primary}
+                  </Text>
+                </View>
+                <View style={styles.nextTime}>
+                  <Text variant="monoSmall" style={{ color: colors.onTintSun }}>
+                    {formatTimeBn(next.dueAt)}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+          </Card>
+        </Enter>
       ) : null}
+
+      {/* Scan and help stay one tap away, right under the day's progress. */}
+      <Enter index={1} style={styles.tiles}>
+        {locked ? null : (
+          <ActionTile
+            icon="line-scan"
+            tint="sky"
+            label={t('home.tiles.scan')}
+            onPress={() => router.push('/scan')}
+          />
+        )}
+        {/* Symptom checks and questions use the AI on the admin's account: not from a member's phone. */}
+        {locked ? null : (
+          <>
+            <ActionTile
+              icon="heart-pulse"
+              tint="rose"
+              label={t('home.tiles.symptoms')}
+              onPress={() => router.push('/symptoms')}
+            />
+            <ActionTile
+              icon="microphone-outline"
+              tint="lilac"
+              label={t('home.tiles.ask')}
+              onPress={() => router.push('/voice')}
+            />
+          </>
+        )}
+        <ActionTile
+          icon="pill-multiple"
+          tint="mint"
+          label={t('home.tiles.find')}
+          onPress={() => router.push('/(tabs)/explore')}
+        />
+      </Enter>
 
       {act.isError ? (
         <Banner icon="alert-circle-outline" text={errorMessage(act.error, t)} />
@@ -197,68 +263,49 @@ export default function Home() {
             : { actionLabel: t('home.emptyAction'), onAction: () => router.push('/scan') })}
         />
       ) : (
-        grouped.map((g) => (
-          <View key={g.bucket} style={{ gap: 12 }}>
-            <View style={styles.bucket}>
-              <IconTile icon={BUCKET_ICON[g.bucket]} tint={BUCKET_TINT[g.bucket]} size={40} />
-              <Text variant="titleLarge" accessibilityRole="header">
-                {bucketWord(g.bucket)}
-              </Text>
-            </View>
-            {g.items.map((d) => (
-              <DoseCard
-                key={d.id}
-                dose={d}
-                canAct={canAct}
-                overdue={d.status === 'SCHEDULED' && new Date(d.dueAt).getTime() < now}
-                onTaken={() => act.mutate({ dose: d, body: { action: 'TAKEN' } })}
-                onSnooze={() =>
-                  act.mutate({ dose: d, body: { action: 'SNOOZE', snoozeMinutes: 15 } })
-                }
-                onSkip={() => setSkipFor(d)}
-              />
-            ))}
-          </View>
-        ))
-      )}
-
-      {/* Quick actions after the doses: taking today's medicine is the first job here. */}
-      <View style={{ gap: 12 }}>
-        <SectionTitle>{t('home.quickTitle')}</SectionTitle>
-        <View style={styles.tiles}>
-          {locked ? null : (
-            <ActionTile
-              icon="line-scan"
-              tint="sky"
-              label={t('home.tiles.scan')}
-              onPress={() => router.push('/scan')}
-            />
-          )}
-          {/* Symptom checks and questions use the AI on the admin's account: not from a member's phone. */}
-          {locked ? null : (
-            <>
-              <ActionTile
-                icon="stethoscope"
-                tint="rose"
-                label={t('home.tiles.symptoms')}
-                onPress={() => router.push('/symptoms')}
-              />
-              <ActionTile
-                icon="chat-question-outline"
-                tint="lilac"
-                label={t('home.tiles.ask')}
-                onPress={() => router.push('/voice')}
-              />
-            </>
-          )}
-          <ActionTile
-            icon="pill-multiple"
-            tint="peach"
-            label={t('home.tiles.find')}
-            onPress={() => router.push('/(tabs)/explore')}
-          />
+        <View style={{ gap: 16 }}>
+          <SectionTitle>{t('home.scheduleTitle')}</SectionTitle>
+          {grouped.length > 1 ? (
+            <Segmented options={filters} value={pillValue} onChange={setFilter} />
+          ) : null}
+          <Animated.View style={[{ gap: 16 }, listStyle]}>
+            {visible.map((g) => {
+              const left = g.items.filter((d) => PENDING.has(d.status)).length;
+              return (
+                <View key={g.bucket} style={{ gap: 8 }}>
+                  <View style={styles.bucket}>
+                    <IconTile icon={BUCKET_ICON[g.bucket]} tint={BUCKET_TINT[g.bucket]} size={32} />
+                    <Text variant="titleMedium" accessibilityRole="header">
+                      {bucketWord(g.bucket)}
+                    </Text>
+                    <Badge
+                      tone={left === 0 ? 'green' : 'amber'}
+                      label={
+                        left === 0
+                          ? t('home.bucketDone')
+                          : t('home.bucketLeft', { n: toBn(left) })
+                      }
+                    />
+                  </View>
+                  {g.items.map((d) => (
+                    <DoseCard
+                      key={d.id}
+                      dose={d}
+                      canAct={canAct}
+                      overdue={d.status === 'SCHEDULED' && new Date(d.dueAt).getTime() < now}
+                      onTaken={() => act.mutate({ dose: d, body: { action: 'TAKEN' } })}
+                      onSnooze={() =>
+                        act.mutate({ dose: d, body: { action: 'SNOOZE', snoozeMinutes: 15 } })
+                      }
+                      onSkip={() => setSkipFor(d)}
+                    />
+                  ))}
+                </View>
+              );
+            })}
+          </Animated.View>
         </View>
-      </View>
+      )}
 
       <FactsCarousel />
 
@@ -281,31 +328,40 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingTop: 4, gap: 20, paddingBottom: 32 },
-  hero: {
-    backgroundColor: colors.primary,
-    borderRadius: 26,
-    padding: 18,
-    gap: 16,
-    overflow: 'hidden',
+  content: { paddingHorizontal: 20, paddingTop: 4, gap: 16, paddingBottom: 32 },
+  hero: { gap: 16 },
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  heroTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
-  heroTop: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   next: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 12,
+    gap: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
     borderRadius: radius.lg,
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: colors.tintSun,
+    borderWidth: 1,
+    borderColor: 'rgba(189,201,196,0.6)',
   },
   nextIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.surface,
+    width: 40,
+    height: 40,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceContainerLowest,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tiles: { flexDirection: 'row', gap: 8 },
-  bucket: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  nextTime: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceContainerLowest,
+  },
+  tiles: { flexDirection: 'row', gap: 6 },
+  bucket: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

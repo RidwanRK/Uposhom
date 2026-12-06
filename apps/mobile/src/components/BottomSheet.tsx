@@ -62,7 +62,7 @@ export function BottomSheet({
         )}
         {title ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text variant="headlineSmall" style={{ flex: 1 }} accessibilityRole="header">
+            <Text variant="headlineMedium" style={{ flex: 1 }} accessibilityRole="header">
               {title}
             </Text>
             {dismissable ? (
@@ -82,8 +82,8 @@ export function BottomSheet({
                   style={{
                     width: 44,
                     height: 44,
-                    borderRadius: 22,
-                    backgroundColor: colors.surfaceVariant,
+                    borderRadius: 16,
+                    backgroundColor: colors.surfaceContainer,
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}

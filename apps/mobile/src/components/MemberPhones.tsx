@@ -170,7 +170,7 @@ export function MemberPhones({ profile, others }: { profile: Profile; others: Pr
           <>
             <Text variant="bodyLarge">{t('member.codeSteps', { name: profile.name })}</Text>
             <View style={styles.codeBox} accessibilityLabel={mode.res.code.split('').join(' ')}>
-              <Text variant="headlineLarge" style={styles.code}>
+              <Text variant="numberLarge" style={styles.code}>
                 {toBn(mode.res.code.slice(0, 3))} {toBn(mode.res.code.slice(3))}
               </Text>
             </View>
@@ -228,13 +228,13 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: radius.lg,
     borderWidth: 1.5,
-    borderColor: colors.outlineSoft,
+    borderColor: colors.outlineVariant,
   },
   codeBox: {
     alignItems: 'center',
     paddingVertical: 18,
     borderRadius: radius.lg,
-    backgroundColor: colors.mintTint,
+    backgroundColor: colors.tintMint,
   },
   code: { letterSpacing: 6, fontSize: 40, lineHeight: 52, color: colors.primary },
 });

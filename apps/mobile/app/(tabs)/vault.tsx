@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { api } from '../../src/api/endpoints';
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
@@ -17,6 +18,7 @@ import {
   Loading,
   SectionTitle,
 } from '../../src/components/Misc';
+import { PressableScale, useDelayedSwap } from '../../src/components/Motion';
 import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
 import { qk, useActiveProfile, useMemberPhone, useTodayDoses } from '../../src/hooks/queries';
@@ -33,6 +35,7 @@ type Seg = 'rx' | 'reports' | 'history';
 export default function Vault() {
   const t = useT();
   const [seg, setSeg] = useState<Seg>('rx');
+  const panel = useDelayedSwap(seg);
   const { profile } = useActiveProfile();
   // A member's own phone reads the vault but adds nothing (scans, uploads and checks may cost).
   const { member: locked } = useMemberPhone();
@@ -44,7 +47,7 @@ export default function Vault() {
       showsVerticalScrollIndicator={false}
     >
       <View style={{ gap: 2 }}>
-        <Text variant="headlineMedium" accessibilityRole="header">
+        <Text variant="headlineLarge" accessibilityRole="header">
           {t('vault.title')}
         </Text>
         <Text variant="bodyMedium">{t('vault.subtitle')}</Text>
@@ -58,7 +61,7 @@ export default function Vault() {
             onPress={() => router.push('/scan')}
           />
           <ActionCard
-            icon="stethoscope"
+            icon="heart-pulse"
             tint="rose"
             label={t('vault.symptoms')}
             onPress={() => router.push('/symptoms')}
@@ -74,9 +77,13 @@ export default function Vault() {
           { value: 'history', label: t('vault.segHistory') },
         ]}
       />
-      {seg === 'rx' ? <RxList profileId={profile?.id} readOnly={locked} /> : null}
-      {seg === 'reports' ? <ReportList profileId={profile?.id} readOnly={locked} /> : null}
-      {seg === 'history' ? <HistoryView profileId={profile?.id} /> : null}
+      <Animated.View style={panel.style}>
+        {panel.shown === 'rx' ? <RxList profileId={profile?.id} readOnly={locked} /> : null}
+        {panel.shown === 'reports' ? (
+          <ReportList profileId={profile?.id} readOnly={locked} />
+        ) : null}
+        {panel.shown === 'history' ? <HistoryView profileId={profile?.id} /> : null}
+      </Animated.View>
     </ScrollView>
   );
 }
@@ -183,7 +190,7 @@ function ReportList({ profileId, readOnly }: { profileId: string | undefined; re
         <EmptyState icon="flask-outline" title={t('vault.emptyReports')} />
       ) : null}
       {data.reports.map((r) => (
-        <Pressable
+        <PressableScale
           key={r.id}
           accessibilityRole="button"
           onPress={() => router.push(`/report/${r.id}`)}
@@ -197,7 +204,7 @@ function ReportList({ profileId, readOnly }: { profileId: string | undefined; re
             </View>
             <Icon name="chevron-right" size={26} color="onSurfaceVariant" />
           </Card>
-        </Pressable>
+        </PressableScale>
       ))}
     </View>
   );
