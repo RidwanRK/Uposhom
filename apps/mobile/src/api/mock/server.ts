@@ -15,11 +15,10 @@
  * digits sign in as the demo family's first member (the live server accepts only real codes).
  * A new Pharmacy account starts with four sample orders (new, new with a prescription, being
  * prepared, delivered). The customer's code for every sample order is 1234.
- * Ordering medicines (family account): the mock always places you in Dhanmondi, so the demo
- * stores are in reach. A Pharmacy account signed up in this session (same browser tab) is listed
- * too and receives the order for real; the built-in demo stores answer by themselves: accepted
- * after ~6 s (or asking you to approve, if a medicine is out of stock there), on its way ~8 s after
- * that, delivered ~20 s later. Each family account has one sample prescription to attach.
+ * There are no demo pharmacies: search and ordering list only the Pharmacy accounts signed up in
+ * this session (same browser tab, no reload), whose store pin starts in Dhanmondi. The mock always
+ * places the customer in Dhanmondi too, so those stores are in reach. An order goes to that
+ * account's Orders tab. Each family account has one sample prescription to attach.
  *
  * IMPORTANT: the dose generation below stands in for packages/schedule-engine, which runs on the
  * server only. The real app never computes doses.
@@ -44,7 +43,6 @@ import {
   DRUGS,
   FOLLOW_UP_QUESTIONS,
   PATTERNS,
-  PHARMACIES,
   REPORTS,
   TIMELINE,
   TRACES,
@@ -110,6 +108,8 @@ interface World {
     order: MockOrder;
     pharmacy: { id: string; name: string; address: string; phone: string };
   }[];
+  /** A Pharmacy account's daily counts for its dashboard, by `day|drugId` ('' = the store). */
+  stats: Map<string, { shown: number; missed: number }>;
   /** Confirmed prescriptions, for attaching to an order. */
   prescriptions: {
     id: string;
@@ -124,7 +124,12 @@ interface World {
   }[];
 }
 
-type MockOrder = PharmacyOrder & { handoverCode: string; codeAttempts: number };
+type MockOrder = PharmacyOrder & {
+  handoverCode: string;
+  codeAttempts: number;
+  /** Who ordered (the customer's account), for counting returning customers. */
+  customerKey: string | null;
+};
 
 const worlds = new Map<string, World>(); // by email
 const worldsById = new Map<string, World>(); // by user id: tokens carry it
@@ -275,13 +280,20 @@ function sampleOrder(
     address: string | null;
     note?: string;
     prescription?: PharmacyOrder['prescription'];
+    customerKey?: string;
+    /** Missing at the store (answered "Don't have"). */
+    lacking?: string[];
   },
 ): MockOrder {
   const items = orderLines(o.items);
   const created = now - o.minutesAgo * MIN;
   const done = !OPEN_ORDER.includes(o.status);
-  if (o.status !== 'REQUESTED') for (const i of items) i.available = true;
-  const itemsTotal = money(items.reduce((sum, i) => sum + i.lineTotal, 0));
+  if (o.status !== 'REQUESTED') {
+    for (const i of items) i.available = !(o.lacking ?? []).includes(i.drugId);
+  }
+  const itemsTotal = money(
+    items.filter((i) => i.available !== false).reduce((sum, i) => sum + i.lineTotal, 0),
+  );
   const deliveryFee =
     o.fulfilment === 'DELIVERY' && o.distanceKm !== null
       ? 30 + 10 * Math.max(1, Math.ceil(o.distanceKm))
@@ -302,7 +314,7 @@ function sampleOrder(
     closeReason: null,
     createdAt: at(0),
     expiresAt: o.status === 'REQUESTED' ? at(30) : null,
-    respondedAt: o.status === 'REQUESTED' ? null : at(5),
+    respondedAt: o.status === 'REQUESTED' || o.status === 'EXPIRED' ? null : at(5),
     dispatchedAt: o.status === 'DELIVERED' ? at(20) : null,
     closedAt: done ? at(45) : null,
     contactName: o.contactName,
@@ -312,6 +324,7 @@ function sampleOrder(
     prescription: o.prescription ?? null,
     handoverCode: SAMPLE_CODE,
     codeAttempts: 0,
+    customerKey: o.customerKey ?? null,
   };
 }
 
@@ -367,8 +380,58 @@ function sampleOrders(now: number): MockOrder[] {
       contactName: 'নাসরিন আক্তার',
       distanceKm: 0.8,
       address: 'রোড ২, ধানমন্ডি',
+      customerKey: 'sample-nasrin',
+    }),
+    // A few days of history, so the dashboard has something to show.
+    sampleOrder(now, {
+      code: 'Q4ZK8T',
+      status: 'DELIVERED',
+      fulfilment: 'DELIVERY',
+      minutesAgo: 3 * 24 * 60,
+      items: [
+        { drugId: 'd_napa500', qty: 20 },
+        { drugId: 'd_metformin500', qty: 30 },
+      ],
+      contactName: 'নাসরিন আক্তার',
+      distanceKm: 0.8,
+      address: 'রোড ২, ধানমন্ডি',
+      customerKey: 'sample-nasrin',
+      lacking: ['d_metformin500'],
+    }),
+    sampleOrder(now, {
+      code: 'R7DW2C',
+      status: 'COLLECTED',
+      fulfilment: 'PICKUP',
+      minutesAgo: 4 * 24 * 60,
+      items: [{ drugId: 'd_seclo20', qty: 28 }],
+      contactName: 'জামাল হোসেন',
+      distanceKm: null,
+      address: null,
+      customerKey: 'sample-jamal',
+    }),
+    sampleOrder(now, {
+      code: 'T5HN9V',
+      status: 'EXPIRED',
+      fulfilment: 'DELIVERY',
+      minutesAgo: 5 * 24 * 60,
+      items: [{ drugId: 'd_amlodipine5', qty: 30 }],
+      contactName: 'রুবিনা ইয়াসমিন',
+      distanceKm: 1.9,
+      address: 'ধানমন্ডি ৯/এ',
     }),
   ];
+}
+
+/** A week of being shown to customers, with a medicine the store keeps missing. */
+function sampleStats(now: number): World['stats'] {
+  const stats: World['stats'] = new Map();
+  [14, 9, 17, 12, 8, 15, 6].forEach((shown, i) => {
+    const day = dhakaDateKey(now - (6 - i) * 24 * 60 * MIN);
+    stats.set(`${day}|`, { shown, missed: 0 });
+    stats.set(`${day}|d_metformin500`, { shown: 3, missed: 2 });
+    if (i % 2 === 0) stats.set(`${day}|d_amlodipine5`, { shown: 2, missed: 1 });
+  });
+  return stats;
 }
 
 /** Ends what nobody answered in time, as the server's sweep does. */
@@ -388,7 +451,12 @@ function sweepOrders(w: World) {
   }
 }
 
-const orderView = ({ handoverCode: _c, codeAttempts: _a, ...o }: MockOrder): PharmacyOrder => o;
+const orderView = ({
+  handoverCode: _c,
+  codeAttempts: _a,
+  customerKey: _k,
+  ...o
+}: MockOrder): PharmacyOrder => o;
 
 function ensureWorld(email: string, accountType?: 'INDIVIDUAL' | 'PHARMACY'): World {
   const existing = worlds.get(email);
@@ -439,6 +507,7 @@ function ensureWorld(email: string, accountType?: 'INDIVIDUAL' | 'PHARMACY'): Wo
     subOtpTo: null,
     orders: accountType === 'PHARMACY' ? sampleOrders(now) : [],
     myOrders: [],
+    stats: accountType === 'PHARMACY' ? sampleStats(now) : new Map(),
     prescriptions: [],
   };
 
@@ -1557,34 +1626,30 @@ function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
     Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
+// Only stores of Pharmacy accounts made in this session are listed (no demo pharmacies). The mock
+// always searches from Dhanmondi, where a new store's pin starts.
 route('GET', '/pharmacies', true, (req) => {
-  const lat = Number(req.query.lat);
-  const lng = Number(req.query.lng);
   const area = String(req.query.area ?? '').trim();
   const drugId = req.query.drugId as string | undefined;
   const radius = Number(req.query.radiusKm ?? 3);
-  let origin = Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : DHAKA_CENTER;
-  // An emulator reports a US location; demo from central Dhaka instead.
-  if (km(origin, DHAKA_CENTER) > 60) origin = DHAKA_CENTER;
-  const now = Date.now();
-  let list = PHARMACIES.map((p) => ({ p, d: km(origin, p) }));
-  if (area) list = list.filter(({ p }) => p.address.includes(area) || p.name.includes(area));
+  let list = orderStores().map((st) => ({ st, d: km(DHAKA_CENTER, st) }));
+  if (area) list = list.filter(({ st }) => st.address.includes(area) || st.name.includes(area));
   else list = list.filter(({ d }) => d <= radius);
-  // Same order as the server: priority listing, then partner, then nearest.
-  const rank = (p: (typeof PHARMACIES)[number]) => (p.priorityListing ? 0 : p.isPartner ? 1 : 2);
-  list.sort((a, b) => rank(a.p) - rank(b.p) || a.d - b.d);
+  list.sort((a, b) => Number(b.st.isPartner) - Number(a.st.isPartner) || a.d - b.d);
   return ok({
-    pharmacies: list.map(({ p, d }) => {
-      const s = drugId ? p.stock[drugId] : undefined;
+    pharmacies: list.map(({ st, d }) => {
+      const stock = drugId ? st.world.stock.get(drugId) : undefined;
+      bumpStat(st.world, '', false);
+      if (drugId) bumpStat(st.world, drugId, stock?.status !== 'IN_STOCK');
       return {
-        id: p.id,
-        name: p.name,
-        address: p.address,
+        id: st.id,
+        name: st.name,
+        address: st.address,
         distanceKm: area ? null : Math.round(d * 10) / 10,
-        phone: p.phone,
-        isPartner: p.isPartner,
-        stockStatus: s?.status,
-        stockUpdatedAt: s ? new Date(now - s.minutesAgo * MIN).toISOString() : undefined,
+        phone: st.phone,
+        isPartner: st.isPartner,
+        stockStatus: stock?.status,
+        stockUpdatedAt: stock?.updatedAt,
       };
     }),
   });
@@ -1625,6 +1690,105 @@ const storeOrder = (w: World, id: string | undefined) => {
   return w.orders.find((o) => o.id === id) ?? null;
 };
 const moved = (o: MockOrder, from: OrderStatus[]) => !from.includes(o.status);
+
+route('GET', '/pharmacies/me/dashboard', true, (req, _p, w) => {
+  if (w.role !== 'PHARMACY_OWNER') return fail(403, 'FORBIDDEN');
+  const days = Number(req.query.days ?? 7);
+  if (days !== 7 && days !== 30) return fail(400, 'INVALID_INPUT');
+  sweepOrders(w);
+  settleSub(w);
+  const now = Date.now();
+  const dayKeys = Array.from({ length: days }, (_, i) =>
+    dhakaDateKey(now - (days - 1 - i) * 24 * 60 * MIN),
+  );
+  const first = dayKeys[0] ?? '';
+  const inRange = w.orders.filter((o) => dhakaDateKey(o.createdAt) >= first);
+  const DONE = ['DELIVERED', 'COLLECTED'];
+  const done = inRange.filter((o) => DONE.includes(o.status));
+  const answered = inRange.filter((o) => o.respondedAt);
+  const accepted = answered.filter((o) => o.status !== 'DECLINED');
+  const replies = answered.map(
+    (o) => (new Date(o.respondedAt!).getTime() - new Date(o.createdAt).getTime()) / MIN,
+  );
+  const perCustomer = new Map<string, number>();
+  for (const o of done) {
+    const key = o.customerKey ?? o.id;
+    perCustomer.set(key, (perCustomer.get(key) ?? 0) + 1);
+  }
+  const top = new Map<string, { i: MockOrder['items'][number]; qty: number; orders: number }>();
+  for (const o of done) {
+    for (const i of o.items) {
+      if (i.available === false) continue;
+      const cur = top.get(i.drugId) ?? { i, qty: 0, orders: 0 };
+      top.set(i.drugId, { i, qty: cur.qty + i.qty, orders: cur.orders + 1 });
+    }
+  }
+  const partner = w.sub.status === 'ACTIVE';
+  let missedDemand = null;
+  if (partner) {
+    const lost = new Map<string, number>();
+    for (const [key, v] of w.stats) {
+      const [day, drugId] = key.split('|');
+      if (drugId && (day ?? '') >= first && v.missed)
+        lost.set(drugId, (lost.get(drugId) ?? 0) + v.missed);
+    }
+    for (const o of inRange) {
+      for (const i of o.items)
+        if (i.available === false) lost.set(i.drugId, (lost.get(i.drugId) ?? 0) + 1);
+    }
+    missedDemand = [...lost.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .flatMap(([drugId, times]) => {
+        const d = DRUGS.find((x) => x.id === drugId);
+        return d
+          ? [{ drugId, nameEn: d.nameEn, nameBn: d.nameBn, strength: d.strength, times }]
+          : [];
+      })
+      .slice(0, 5);
+  }
+  return ok({
+    days,
+    partner,
+    waiting: w.orders.filter((o) => o.status === 'REQUESTED').length,
+    inProgress: w.orders.filter((o) => OPEN_ORDER.includes(o.status) && o.status !== 'REQUESTED')
+      .length,
+    shown: [...w.stats.entries()]
+      .filter(([key]) => key.endsWith('|') && key.slice(0, 10) >= first)
+      .reduce((n, [, v]) => n + v.shown, 0),
+    received: inRange.length,
+    completed: done.length,
+    missed: inRange.filter((o) => o.status === 'EXPIRED' && !o.respondedAt).length,
+    declined: inRange.filter((o) => o.status === 'DECLINED').length,
+    acceptanceRate: inRange.length ? Math.round((accepted.length / inRange.length) * 100) : null,
+    avgResponseMinutes: replies.length
+      ? Math.round(replies.reduce((a, b) => a + b, 0) / replies.length)
+      : null,
+    sales: money(done.reduce((n, o) => n + o.total, 0)),
+    deliveryEarned: money(done.reduce((n, o) => n + o.deliveryFee, 0)),
+    customers: perCustomer.size,
+    repeatCustomers: [...perCustomer.values()].filter((n) => n > 1).length,
+    daily: dayKeys.map((date) => {
+      const onDay = inRange.filter((o) => dhakaDateKey(o.createdAt) === date);
+      return {
+        date,
+        received: onDay.length,
+        completed: onDay.filter((o) => DONE.includes(o.status)).length,
+      };
+    }),
+    topMedicines: [...top.values()]
+      .sort((a, b) => b.qty - a.qty)
+      .slice(0, 5)
+      .map(({ i, qty, orders }) => ({
+        drugId: i.drugId,
+        nameEn: i.nameEn,
+        nameBn: i.nameBn,
+        strength: i.strength,
+        qty,
+        orders,
+      })),
+    missedDemand,
+  });
+});
 
 route('GET', '/pharmacies/me/orders', true, (_r, _p, w) => {
   if (w.role !== 'PHARMACY_OWNER') return fail(403, 'FORBIDDEN');
@@ -1740,24 +1904,13 @@ type StoreRef = {
   lng: number;
   isPartner: boolean;
   inStock: (drugId: string) => boolean | null;
-  /** A Pharmacy account in this session: it gets the order. Null: a demo store that answers itself. */
-  world: World | null;
+  /** The Pharmacy account that owns the store: it receives the orders. */
+  world: World;
 };
 
-/** Every store that can take orders: the demo stores and Pharmacy accounts made in this session. */
+/** Every store that can take orders: the Pharmacy accounts made in this session. */
 function orderStores(): StoreRef[] {
-  const demo = PHARMACIES.map((p) => ({
-    id: p.id,
-    name: p.name,
-    address: p.address,
-    phone: p.phone,
-    lat: p.lat,
-    lng: p.lng,
-    isPartner: p.isPartner,
-    inStock: (drugId: string) => (p.stock[drugId] ? p.stock[drugId].status === 'IN_STOCK' : null),
-    world: null,
-  }));
-  const owners = [...worlds.values()]
+  return [...worlds.values()]
     .filter((w) => w.role === 'PHARMACY_OWNER' && w.pharmacyProfile.lat != null)
     .map((w) => ({
       id: `phm_${w.userId}`,
@@ -1768,12 +1921,18 @@ function orderStores(): StoreRef[] {
       lng: w.pharmacyProfile.lng as number,
       isPartner: w.sub.status === 'ACTIVE',
       inStock: (drugId: string) => {
-        const s = w.stock.get(drugId);
-        return s ? s.status === 'IN_STOCK' : null;
+        const st = w.stock.get(drugId);
+        return st ? st.status === 'IN_STOCK' : null;
       },
       world: w,
     }));
-  return [...owners, ...demo];
+}
+
+/** For the store's dashboard: shown, and shown for a medicine it did not have in stock. */
+function bumpStat(w: World, drugId: string, missed: boolean) {
+  const key = `${dhakaDateKey(Date.now())}|${drugId}`;
+  const cur = w.stats.get(key) ?? { shown: 0, missed: 0 };
+  w.stats.set(key, { shown: cur.shown + 1, missed: cur.missed + (missed ? 1 : 0) });
 }
 
 /** The mock always puts the customer in Dhanmondi, so the demo stores are in reach. */
@@ -1804,51 +1963,6 @@ function customerView({ order: o, pharmacy }: World['myOrders'][number]) {
     handoverCode: OPEN_ORDER.includes(o.status) ? o.handoverCode : null,
   };
 }
-
-/** A demo store walks the order through its steps by itself. */
-function autoPharmacy(o: MockOrder, store: StoreRef) {
-  setTimeout(() => {
-    if (o.status !== 'REQUESTED') return;
-    const now = new Date().toISOString();
-    for (const i of o.items) i.available = store.inStock(i.drugId) !== false;
-    const have = o.items.filter((i) => i.available);
-    o.itemsTotal = money(have.reduce((sum, i) => sum + i.lineTotal, 0));
-    o.total = money(o.itemsTotal + o.deliveryFee);
-    o.respondedAt = now;
-    if (have.length === 0) {
-      Object.assign(o, {
-        status: 'DECLINED',
-        closeReason: 'OUT_OF_STOCK',
-        closedAt: now,
-        expiresAt: null,
-      });
-    } else if (have.length < o.items.length) {
-      Object.assign(o, {
-        status: 'AWAITING_CUSTOMER',
-        expiresAt: new Date(Date.now() + 2 * 60 * MIN).toISOString(),
-      });
-    } else {
-      Object.assign(o, { status: 'ACCEPTED', expiresAt: null });
-      autoDeliver(o);
-    }
-  }, 6000);
-}
-
-function autoDeliver(o: MockOrder) {
-  setTimeout(() => {
-    if (o.status !== 'ACCEPTED') return;
-    o.status = o.fulfilment === 'DELIVERY' ? 'OUT_FOR_DELIVERY' : 'READY_FOR_PICKUP';
-    o.dispatchedAt = new Date().toISOString();
-    setTimeout(() => {
-      if (o.status !== 'OUT_FOR_DELIVERY' && o.status !== 'READY_FOR_PICKUP') return;
-      o.status = o.fulfilment === 'DELIVERY' ? 'DELIVERED' : 'COLLECTED';
-      o.closedAt = new Date().toISOString();
-    }, 20000);
-  }, 8000);
-}
-
-const isAuto = (w: World, orderId: string) =>
-  !orderStores().some((s) => s.world?.orders.some((o) => o.id === orderId));
 
 route('GET', '/orders/prescriptions', true, (_r, _p, w) => {
   if (w.role !== 'FAMILY_ADMIN') return fail(403, 'FORBIDDEN');
@@ -1902,6 +2016,12 @@ route('POST', '/orders/quote', true, (req, _p, w) => {
         (a.distanceKm ?? 0) - (b2.distanceKm ?? 0),
     )
     .slice(0, 20);
+  for (const st of stores) {
+    const ref = orderStores().find((x) => x.id === st.pharmacyId);
+    if (!ref) continue;
+    bumpStat(ref.world, '', false);
+    for (const l of lines) bumpStat(ref.world, l.drugId, ref.inStock(l.drugId) !== true);
+  }
   return ok({
     lines: lines.map(({ available: _a, ...l }) => l),
     itemsTotal,
@@ -1979,14 +2099,14 @@ route('POST', '/orders', true, (req, _p, w) => {
       : null,
     handoverCode: String(Math.floor(Math.random() * 10000)).padStart(4, '0'),
     codeAttempts: 0,
+    customerKey: w.userId,
   };
   const entry = {
     order,
     pharmacy: { id: store.id, name: store.name, address: store.address, phone: store.phone },
   };
   w.myOrders.unshift(entry);
-  if (store.world) store.world.orders.unshift(order);
-  else autoPharmacy(order, store);
+  store.world.orders.unshift(order);
   return ok(customerView(entry), 201);
 });
 
@@ -2022,7 +2142,6 @@ route('POST', '/orders/:id/approve', true, (_r, [id], w) => {
   if (!e) return fail(404, 'NOT_FOUND');
   if (e.order.status !== 'AWAITING_CUSTOMER') return fail(409, 'ORDER_STATE');
   Object.assign(e.order, { status: 'ACCEPTED', expiresAt: null });
-  if (isAuto(w, e.order.id)) autoDeliver(e.order);
   return ok(customerView(e));
 });
 route('POST', '/orders/:id/cancel', true, (_r, [id], w) => {

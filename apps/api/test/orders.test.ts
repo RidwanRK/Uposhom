@@ -5,6 +5,7 @@ import {
   customerOrdersResponse,
   myPharmacyResponse,
   orderQuoteResponse,
+  pharmacyDashboard,
   pharmacyOrder,
   pharmacyOrdersResponse,
   type ConfirmItem,
@@ -510,6 +511,88 @@ describe('privacy', () => {
     expect(erased).toMatchObject({ contactName: null, contactPhone: null, address: null });
     // The store still knows what was ordered.
     expect(erased.items).toHaveLength(2);
+    await t.h.app.close();
+  });
+});
+
+describe('the dashboard', () => {
+  it('counts what Uposhom brought the store, and shows lost demand to partners', async () => {
+    const t = await setup();
+    const premium = vi.spyOn(t.h.app.services.subscriptions, 'isPremium').mockResolvedValue(false);
+    const view = async (days = 7) =>
+      pharmacyDashboard.parse(
+        (await t.h.api(t.owner, 'GET', `/pharmacies/me/dashboard?days=${days}`)).json(),
+      );
+
+    const empty = await view();
+    expect(empty).toMatchObject({
+      days: 7,
+      partner: false,
+      shown: 0,
+      received: 0,
+      acceptanceRate: null,
+      avgResponseMinutes: null,
+      missedDemand: null,
+    });
+    expect(empty.daily).toHaveLength(7);
+
+    // Customers see the store twice: in drug search (Seclo not in stock) and in the picker.
+    await t.h.api(t.customer, 'GET', `/pharmacies?lat=${HOME.lat}&lng=${HOME.lng}&drugId=${SECLO}`);
+    await t.h.api(t.customer, 'POST', '/orders/quote', {
+      items: ITEMS,
+      fulfilment: 'DELIVERY',
+      ...HOME,
+    });
+
+    // One delivered after 4 minutes, one never answered.
+    const a = customerOrder.parse((await t.place()).json());
+    t.h.clock.now = new Date(t.h.clock.now.getTime() + 4 * MIN);
+    await t.asStore(`POST /pharmacies/me/orders/${a.id}/respond`, {
+      items: [
+        { drugId: NAPA, available: true },
+        { drugId: SECLO, available: false },
+      ],
+    });
+    await t.h.api(t.customer, 'POST', `/orders/${a.id}/approve`);
+    await t.asStore(`POST /pharmacies/me/orders/${a.id}/dispatch`);
+    await t.asStore(`POST /pharmacies/me/orders/${a.id}/complete`, { code: a.handoverCode });
+    const b = customerOrder.parse((await t.place()).json());
+    t.h.clock.now = new Date(t.h.clock.now.getTime() + 31 * MIN);
+    await t.h.app.orders.sweep();
+
+    const d = await view();
+    expect(d).toMatchObject({
+      shown: 2,
+      received: 2,
+      completed: 1,
+      missed: 1,
+      declined: 0,
+      acceptanceRate: 50,
+      avgResponseMinutes: 4,
+      sales: 62, // 10 × ৳1.20 + ৳50 delivery
+      deliveryEarned: 50,
+      customers: 1,
+      repeatCustomers: 0,
+      waiting: 0,
+      inProgress: 0,
+      missedDemand: null,
+    });
+    expect(d.topMedicines).toEqual([expect.objectContaining({ drugId: NAPA, qty: 10, orders: 1 })]);
+    expect(d.daily.at(-1)).toMatchObject({ received: 2, completed: 1 });
+    expect(b.id).toBeTruthy();
+
+    // A partner sees the medicines customers wanted that it lacked.
+    premium.mockResolvedValue(true);
+    const p = await view(30);
+    expect(p.days).toBe(30);
+    expect(p.missedDemand?.[0]).toMatchObject({ drugId: SECLO });
+    expect(p.missedDemand?.[0]?.times).toBeGreaterThanOrEqual(3);
+
+    // Only a Pharmacy account has one; other periods are refused.
+    expect((await t.h.api(t.customer, 'GET', '/pharmacies/me/dashboard')).statusCode).toBe(403);
+    expect((await t.h.api(t.owner, 'GET', '/pharmacies/me/dashboard?days=12')).statusCode).toBe(
+      400,
+    );
     await t.h.app.close();
   });
 });

@@ -9,7 +9,7 @@
  */
 import { randomInt, randomUUID } from 'node:crypto';
 import { getDrugById } from '@uposhom/ai';
-import { toDhakaIso } from '@uposhom/schedule-engine';
+import { addDays, dhakaMidnight, toDhakaDate, toDhakaIso } from '@uposhom/schedule-engine';
 import type {
   AttachablePrescription,
   CreateOrderBody,
@@ -18,6 +18,7 @@ import type {
   OrderLine,
   OrderQuoteBody,
   OrderQuoteResponse,
+  PharmacyDashboard,
   PharmacyOrder,
   QuoteStore,
 } from '@uposhom/shared';
@@ -197,10 +198,10 @@ export function createOrderService(deps: OrderDeps) {
     }
     const itemsTotalPaisa = sumPaisa(lines);
 
-    const inStock = new Map<string, number>(); // pharmacy id -> medicines in stock
+    const has = new Map<string, Set<string>>(); // pharmacy id -> the chosen medicines in stock
     for (const l of lines) {
       for (const s of await store.pharmacies.stockForDrug(l.drugId)) {
-        if (s.inStock) inStock.set(s.pharmacyId, (inStock.get(s.pharmacyId) ?? 0) + 1);
+        if (s.inStock) has.set(s.pharmacyId, (has.get(s.pharmacyId) ?? new Set()).add(l.drugId));
       }
     }
 
@@ -222,7 +223,7 @@ export function createOrderService(deps: OrderDeps) {
         phone: p.phone ?? '',
         distanceKm: d === null ? null : Math.round(d * 10) / 10,
         isPartner: await deps.isPremium(p.ownerUserId!),
-        inStockCount: inStock.get(p.id) ?? 0,
+        inStockCount: has.get(p.id)?.size ?? 0,
         itemCount: lines.length,
         itemsTotal: taka(itemsTotalPaisa),
         deliveryFee: fee === null ? null : taka(fee),
@@ -235,10 +236,29 @@ export function createOrderService(deps: OrderDeps) {
         Number(b.isPartner) - Number(a.isPartner) ||
         (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity),
     );
+    const shown = rows.slice(0, ORDER_RULES.quoteStores);
+
+    // For each store's dashboard: shown, and shown for each medicine it did not have.
+    const day = toDhakaDate(deps.now().getTime());
+    await store.pharmacyStats
+      .bump(
+        shown.flatMap((s) => [
+          { pharmacyId: s.pharmacyId, day, drugBrandId: '', shown: 1, missed: 0 },
+          ...lines.map((l) => ({
+            pharmacyId: s.pharmacyId,
+            day,
+            drugBrandId: l.drugId,
+            shown: 1,
+            missed: has.get(s.pharmacyId)?.has(l.drugId) ? 0 : 1,
+          })),
+        ]),
+      )
+      .catch(() => undefined);
+
     return {
       lines: lines.map(({ unitPricePaisa: _, ...l }) => l),
       itemsTotal: taka(itemsTotalPaisa),
-      stores: rows.slice(0, ORDER_RULES.quoteStores),
+      stores: shown,
     };
   }
 
@@ -612,6 +632,119 @@ export function createOrderService(deps: OrderDeps) {
     return getForStore(userId, id);
   }
 
+  // ---------------------------------------------------------------- the dashboard
+
+  /**
+   * GET /pharmacies/me/dashboard: what Uposhom brought the store in the last 7 or 30 Dhaka days
+   * (today included). Lost demand is a Partner feature.
+   */
+  async function dashboard(userId: string, days: 7 | 30): Promise<PharmacyDashboard> {
+    const pharmacy = await ownStore(userId);
+    const partner = await deps.isPremium(userId);
+    const today = toDhakaDate(deps.now().getTime());
+    const start = addDays(dhakaMidnight(today)!, -(days - 1));
+    const fromDay = toDhakaDate(start);
+    const rows = await store.orders.listForPharmacySince(pharmacy.id, new Date(start));
+    const stats = await store.pharmacyStats.since(pharmacy.id, fromDay);
+
+    const DONE: OrderStatus[] = ['DELIVERED', 'COLLECTED'];
+    const done = rows.filter((r) => DONE.includes(r.order.status));
+    const answered = rows.filter((r) => r.order.respondedAt !== null);
+    const accepted = answered.filter((r) => r.order.status !== 'DECLINED');
+    const responseMinutes = answered.map(
+      (r) => (r.order.respondedAt!.getTime() - r.order.createdAt.getTime()) / MIN,
+    );
+
+    // Customers: the account when known; an erased customer counts once per order.
+    const perCustomer = new Map<string, number>();
+    for (const r of done) {
+      const key = r.order.customerUserId ?? `order:${r.order.id}`;
+      perCustomer.set(key, (perCustomer.get(key) ?? 0) + 1);
+    }
+
+    const daily = Array.from({ length: days }, (_, i) => {
+      const date = toDhakaDate(addDays(start, i));
+      const onDay = rows.filter((r) => toDhakaDate(r.order.createdAt.getTime()) === date);
+      return {
+        date,
+        received: onDay.length,
+        completed: onDay.filter((r) => DONE.includes(r.order.status)).length,
+      };
+    });
+
+    const top = new Map<string, { item: OrderItemRecord; qty: number; orders: number }>();
+    for (const r of done) {
+      for (const i of r.items) {
+        if (i.available === false) continue;
+        const t = top.get(i.drugBrandId) ?? { item: i, qty: 0, orders: 0 };
+        t.qty += i.qty;
+        t.orders += 1;
+        top.set(i.drugBrandId, t);
+      }
+    }
+
+    // Lost demand: shown for a medicine without it in stock, plus ordered medicines it lacked.
+    let missedDemand: PharmacyDashboard['missedDemand'] = null;
+    if (partner) {
+      const lost = new Map<string, number>();
+      for (const s of stats) {
+        if (s.drugBrandId && s.missed > 0) {
+          lost.set(s.drugBrandId, (lost.get(s.drugBrandId) ?? 0) + s.missed);
+        }
+      }
+      for (const r of rows) {
+        for (const i of r.items) {
+          if (i.available === false) lost.set(i.drugBrandId, (lost.get(i.drugBrandId) ?? 0) + 1);
+        }
+      }
+      missedDemand = [...lost.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .flatMap(([drugId, times]) => {
+          const d = getDrugById(drugId);
+          return d
+            ? [{ drugId, nameEn: d.nameEn, nameBn: d.nameBn, strength: d.strength, times }]
+            : [];
+        })
+        .slice(0, 5);
+    }
+
+    const open = await store.orders.listForPharmacy(pharmacy.id, ORDER_RULES.listLimit);
+    return {
+      days,
+      partner,
+      waiting: open.filter((r) => r.order.status === 'REQUESTED').length,
+      inProgress: open.filter((r) => isOpen(r.order.status) && r.order.status !== 'REQUESTED')
+        .length,
+      shown: stats.filter((s) => s.drugBrandId === '').reduce((n, s) => n + s.shown, 0),
+      received: rows.length,
+      completed: done.length,
+      missed: rows.filter((r) => r.order.status === 'EXPIRED' && r.order.respondedAt === null)
+        .length,
+      declined: rows.filter((r) => r.order.status === 'DECLINED').length,
+      acceptanceRate: rows.length ? Math.round((accepted.length / rows.length) * 100) : null,
+      avgResponseMinutes: responseMinutes.length
+        ? Math.round(responseMinutes.reduce((a, b) => a + b, 0) / responseMinutes.length)
+        : null,
+      sales: taka(done.reduce((n, r) => n + r.order.itemsTotalPaisa + r.order.deliveryFeePaisa, 0)),
+      deliveryEarned: taka(done.reduce((n, r) => n + r.order.deliveryFeePaisa, 0)),
+      customers: perCustomer.size,
+      repeatCustomers: [...perCustomer.values()].filter((n) => n > 1).length,
+      daily,
+      topMedicines: [...top.values()]
+        .sort((a, b) => b.qty - a.qty || a.item.nameEn.localeCompare(b.item.nameEn))
+        .slice(0, 5)
+        .map(({ item, qty, orders }) => ({
+          drugId: item.drugBrandId,
+          nameEn: item.nameEn,
+          nameBn: item.nameBn,
+          strength: item.strength,
+          qty,
+          orders,
+        })),
+      missedDemand,
+    };
+  }
+
   // ---------------------------------------------------------------- the sweep
 
   /** Every 5 minutes: remind slow pharmacies once, then expire what nobody answered. */
@@ -827,6 +960,7 @@ export function createOrderService(deps: OrderDeps) {
     dispatch,
     complete,
     fail,
+    dashboard,
     sweep,
   };
 }

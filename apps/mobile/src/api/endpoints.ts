@@ -27,6 +27,7 @@ import {
   customerOrder,
   customerOrdersResponse,
   orderQuoteResponse,
+  pharmacyDashboard,
   pharmacyOrder,
   pharmacyOrdersResponse,
   profile,
@@ -422,6 +423,8 @@ export const api = {
 
   /** The store's incoming medicine orders (a Pharmacy account). */
   pharmacyOrders: {
+    dashboard: (days: 7 | 30) =>
+      request({ path: '/pharmacies/me/dashboard', query: { days }, schema: pharmacyDashboard }),
     list: () => request({ path: '/pharmacies/me/orders', schema: pharmacyOrdersResponse }),
     get: (id: string) => request({ path: `/pharmacies/me/orders/${id}`, schema: pharmacyOrder }),
     respond: (id: string, items: { drugId: string; available: boolean }[]) =>

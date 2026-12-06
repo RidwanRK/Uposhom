@@ -10,6 +10,7 @@ import type {
   NoticeRecord,
   OrderItemRecord,
   OrderRecord,
+  PharmacyStatRow,
   PharmacyRecord,
   ReportRecord,
   ReportValueRecord,
@@ -51,6 +52,7 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
   const stock = new Map<string, StockRecord>(); // pharmacyId|drugBrandId
   const settings = new Map<string, SettingsRecord>();
   const orders = new Map<string, OrderRecord>();
+  const stats = new Map<string, PharmacyStatRow>(); // pharmacyId|day|drug
   const orderItems = new Map<string, OrderItemRecord[]>(); // by order id
   const phoneEncs = new Map<string, string>(); // profile id -> the dependent's encrypted number
   const summaries = new Map<string, DoctorSummaryRecord>();
@@ -642,6 +644,12 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
           .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
           .map(copy);
       },
+      async listForPharmacySince(pharmacyId, since) {
+        return [...orders.values()]
+          .filter((o) => o.pharmacyId === pharmacyId && o.createdAt.getTime() >= since.getTime())
+          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.id.localeCompare(b.id))
+          .map((o) => ({ order: copy(o), items: copy(orderItems.get(o.id) ?? []) }));
+      },
       async listUnreminded(before) {
         return [...orders.values()]
           .filter(
@@ -651,6 +659,26 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
               o.createdAt.getTime() <= before.getTime(),
           )
           .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+          .map(copy);
+      },
+    },
+    pharmacyStats: {
+      async bump(rows) {
+        for (const r of rows) {
+          const key = `${r.pharmacyId}|${r.day}|${r.drugBrandId}`;
+          const found = stats.get(key);
+          if (found) {
+            found.shown += r.shown;
+            found.missed += r.missed;
+          } else {
+            stats.set(key, copy(r));
+          }
+        }
+      },
+      async since(pharmacyId, fromDay) {
+        return [...stats.values()]
+          .filter((r) => r.pharmacyId === pharmacyId && r.day >= fromDay)
+          .sort((a, b) => a.day.localeCompare(b.day) || a.drugBrandId.localeCompare(b.drugBrandId))
           .map(copy);
       },
     },

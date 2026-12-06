@@ -28,6 +28,7 @@ export const qk = {
   orders: ['orders'] as const,
   order: (id: string) => ['orders', id] as const,
   pharmacyOrders: ['pharmacyOrders'] as const,
+  pharmacyDashboard: (days: number) => ['pharmacyOrders', 'dashboard', days] as const,
   pharmacyOrder: (id: string) => ['pharmacyOrders', id] as const,
 };
 

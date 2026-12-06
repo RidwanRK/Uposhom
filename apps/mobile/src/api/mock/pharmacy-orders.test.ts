@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { pharmacyOrder, pharmacyOrdersResponse } from '@uposhom/shared';
+import { pharmacyDashboard, pharmacyOrder, pharmacyOrdersResponse } from '@uposhom/shared';
 import { mockRequest } from './server';
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-const call = async (method: string, path: string, token: string | null, body?: unknown) => {
-  const res = await mockRequest({ method, path, query: {}, body, token });
+const call = async (
+  method: string,
+  path: string,
+  token: string | null,
+  body?: unknown,
+  query: Record<string, string | number> = {},
+) => {
+  const res = await mockRequest({ method, path, query, body, token });
   return { status: res.status, json: res.json as Json };
 };
 
@@ -27,6 +33,9 @@ describe('mock pharmacy orders', () => {
       'REQUESTED',
       'ACCEPTED',
       'DELIVERED',
+      'DELIVERED',
+      'COLLECTED',
+      'EXPIRED',
     ]);
     expect(list.orders[0]).not.toHaveProperty('handoverCode');
     const first = list.orders[0]!;
@@ -78,13 +87,38 @@ describe('mock pharmacy orders', () => {
     expect(declined.json).toMatchObject({ status: 'DECLINED', closeReason: 'CLOSED' });
   });
 
+  it('the dashboard sums the sample week, and lost demand waits for the plan', async () => {
+    const token = await pharmacyToken('dash-shop@example.com');
+    const d = pharmacyDashboard.parse(
+      (await call('GET', '/pharmacies/me/dashboard', token, undefined, { days: 7 })).json,
+    );
+    expect(d).toMatchObject({
+      days: 7,
+      partner: false,
+      waiting: 2,
+      inProgress: 1,
+      received: 7,
+      completed: 3,
+      missed: 1,
+      customers: 2, // Nasrin twice, Jamal once
+      repeatCustomers: 1,
+      missedDemand: null,
+    });
+    expect(d.shown).toBe(81);
+    expect(d.daily).toHaveLength(7);
+    expect(d.topMedicines[0]).toMatchObject({ drugId: 'd_seclo20', qty: 28 });
+    expect(
+      (await call('GET', '/pharmacies/me/dashboard', token, undefined, { days: 12 })).status,
+    ).toBe(400);
+  });
+
   it('a family account has no store orders', async () => {
     const login = await call('POST', '/auth/login', null, {
       email: 'family-orders@example.com',
       password: 'x',
     });
-    expect((await call('GET', '/pharmacies/me/orders', login.json.token as string)).status).toBe(
-      403,
-    );
+    const family = login.json.token as string;
+    expect((await call('GET', '/pharmacies/me/orders', family)).status).toBe(403);
+    expect((await call('GET', '/pharmacies/me/dashboard', family)).status).toBe(403);
   });
 });

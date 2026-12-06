@@ -496,13 +496,15 @@ describe('pharmacies', () => {
         await t.h.api(t.user, 'GET', '/pharmacies?lat=23.807&lng=90.369&drugId=dgda-napa-500')
       ).json(),
     );
-    // Partners and priority listings come first; the new shop is in the list with its stock.
-    expect(found.pharmacies.find((p) => p.name === 'Shanti Pharmacy')).toMatchObject({
-      stockStatus: 'IN_STOCK',
-      phone: '01744444444',
-      isPartner: false,
-    });
-    expect(found.pharmacies[0]?.isPartner).toBe(true);
+    // Only real stores are listed (no seeded demo pharmacies), with the owner's stock.
+    expect(found.pharmacies).toEqual([
+      expect.objectContaining({
+        name: 'Shanti Pharmacy',
+        stockStatus: 'IN_STOCK',
+        phone: '01744444444',
+        isPartner: false,
+      }),
+    ]);
 
     // Only Pharmacy accounts have a store.
     expect((await t.h.api(t.user, 'GET', '/pharmacies/me')).statusCode).toBe(403);
@@ -560,16 +562,31 @@ describe('pharmacies', () => {
     await t.h.app.close();
   });
 
-  it('lists the partner pharmacies by area, partners first', async () => {
+  it('finds stores by area, and lists no demo pharmacies when there are none', async () => {
     const t = await setup();
-    const res = pharmaciesResponse.parse(
-      (await t.h.api(t.user, 'GET', '/pharmacies?area=Dhanmondi')).json(),
-    );
-    expect(res.pharmacies.length).toBeGreaterThan(0);
+    const area = async (name: string) =>
+      pharmaciesResponse.parse(
+        (await t.h.api(t.user, 'GET', `/pharmacies?area=${encodeURIComponent(name)}`)).json(),
+      ).pharmacies;
+    expect(await area('Dhanmondi')).toEqual([]);
     expect(
-      res.pharmacies.every((p) => p.address.includes('Dhanmondi') || p.name.includes('Dhanmondi')),
-    ).toBe(true);
-    expect(res.pharmacies.every((p) => p.distanceKm === null)).toBe(true);
+      pharmaciesResponse.parse((await t.h.api(t.user, 'GET', '/pharmacies')).json()).pharmacies,
+    ).toEqual([]);
+
+    const owner = await t.h.addUser('tel:8801777777777', {
+      msisdn: '8801777777777',
+      accountType: 'PHARMACY',
+    });
+    // No location pin: found by area only, without a distance.
+    await t.h.api(owner, 'PUT', '/pharmacies/me/profile', {
+      name: 'Dhanmondi Drug House',
+      address: 'Road 27, Dhanmondi, Dhaka',
+      phone: '01777777777',
+      openingHours: '',
+    });
+    expect(await area('Dhanmondi')).toEqual([
+      expect.objectContaining({ name: 'Dhanmondi Drug House', distanceKm: null }),
+    ]);
     await t.h.app.close();
   });
 });

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Location from 'expo-location';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import type { Fulfilment, QuoteStore } from '@uposhom/shared';
@@ -59,7 +59,11 @@ export default function Checkout() {
   const [address, setAddress] = useState(contact.address);
   const [note, setNote] = useState('');
   const [prescriptionId, setPrescriptionId] = useState<string | null>(null);
-  const [storeId, setStoreId] = useState<string | null>(null);
+  // A store chosen in Explore ("Order online from this store") comes first until changed.
+  const params = useLocalSearchParams<{ store?: string }>();
+  const [storeId, setStoreId] = useState<string | null>(
+    typeof params.store === 'string' ? params.store : null,
+  );
   const [message, setMessage] = useState<string | null>(null);
 
   const delivery = fulfilment === 'DELIVERY';

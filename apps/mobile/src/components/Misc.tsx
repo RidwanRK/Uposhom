@@ -113,7 +113,13 @@ export function EmptyState({
         {title}
       </Text>
       {actionLabel && onAction ? (
-        <Button label={actionLabel} onPress={onAction} fullWidth={false} />
+        // Centred under the message: a button that is not full width otherwise hugs the left edge.
+        <Button
+          label={actionLabel}
+          onPress={onAction}
+          fullWidth={false}
+          style={{ alignSelf: 'center' }}
+        />
       ) : null}
     </View>
   );

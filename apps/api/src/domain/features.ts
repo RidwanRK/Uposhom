@@ -6,8 +6,6 @@
  * the same way as the rest of B's routes.
  */
 import { randomUUID } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import {
   autocompleteBrandNames,
   createDoctorSummary,
@@ -49,7 +47,12 @@ import { bnDate } from './care-jobs.js';
 import { DomainError } from './errors.js';
 import { isMemberPrincipal } from './members.js';
 import type { DomainService } from './service.js';
-import type { DomainStore, PharmacyRecord, PrescriptionItemRecord } from './types.js';
+import type {
+  DomainStore,
+  PharmacyRecord,
+  PharmacyStatRow,
+  PrescriptionItemRecord,
+} from './types.js';
 
 const DAY = 86_400_000;
 const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
@@ -78,41 +81,6 @@ export interface FeatureDeps {
 
 /** An SMS answer stays within about three Bangla (UCS-2) segments. */
 export const SMS_ANSWER_MAX_CHARS = 200;
-
-// ---------------------------------------------------------------- data files
-
-/**
- * Workstream C's seed data (data/*.json) is read from the working directory, as C's own loaders do:
- * the repo root in development, /app in the API image (deploy/Dockerfile.api copies data/ there).
- */
-function readDataFile<T>(name: string): T | null {
-  for (const p of [
-    path.resolve(process.cwd(), 'data', name),
-    path.resolve(process.cwd(), '../../data', name),
-  ]) {
-    try {
-      if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, 'utf-8')) as T;
-    } catch {
-      return null;
-    }
-  }
-  return null;
-}
-
-interface SeedPharmacy {
-  id: string;
-  name: string;
-  address: string;
-  phone: string;
-  lat: number;
-  lng: number;
-  isPartner?: boolean;
-  priorityListing?: boolean;
-}
-
-let seedPharmacies: SeedPharmacy[] | null = null;
-const partnerPharmacies = (): SeedPharmacy[] =>
-  (seedPharmacies ??= readDataFile<SeedPharmacy[]>('pharmacies.json') ?? []);
 
 const toDrugBrand = (d: DgdaDrugRecord): DrugBrand => ({
   id: d.id,
@@ -632,8 +600,8 @@ export function createFeatureService(deps: FeatureDeps) {
   // ---------------------------------------------------------------- pharmacies
 
   /**
-   * GET /pharmacies: stores that signed up as Pharmacy accounts, plus workstream C's partner list
-   * (data/pharmacies.json). Stock comes only from owners' own updates, never guessed.
+   * GET /pharmacies: stores that signed up as Pharmacy accounts, and only those: every store
+   * listed can take orders. Stock comes only from owners' own updates, never guessed.
    */
   async function nearbyPharmacies(q: {
     lat?: number | undefined;
@@ -700,6 +668,8 @@ export function createFeatureService(deps: FeatureDeps) {
       });
     };
 
+    const day = toDhakaDate(deps.now().getTime());
+    const seen: PharmacyStatRow[] = [];
     for (const p of await store.pharmacies.list()) {
       if (!p.name) continue; // an owner who has not filled in the store yet
       // The owner deleted their account: the store and its phone number leave the search with them.
@@ -718,11 +688,20 @@ export function createFeatureService(deps: FeatureDeps) {
       // last opened the app: a plan that lapsed or was cancelled loses its badge at once.
       const premium = await deps.isPremium(p.ownerUserId);
       add(place, d, premium, premium);
+      // For the store's dashboard: shown, and shown for this medicine without it in stock.
+      seen.push({ pharmacyId: p.id, day, drugBrandId: '', shown: 1, missed: 0 });
+      if (q.drugId) {
+        const inStock = stock.get(p.id)?.status === 'IN_STOCK';
+        seen.push({
+          pharmacyId: p.id,
+          day,
+          drugBrandId: q.drugId,
+          shown: 1,
+          missed: inStock ? 0 : 1,
+        });
+      }
     }
-    for (const p of partnerPharmacies()) {
-      const d = match(p);
-      if (d !== undefined) add(p, d, p.isPartner ?? true, p.priorityListing ?? false);
-    }
+    await store.pharmacyStats.bump(seen).catch(() => undefined);
     rows.sort((a, b) => a.rank - b.rank || (a.d ?? Infinity) - (b.d ?? Infinity));
     return { pharmacies: rows.map((r) => r.p) };
   }
