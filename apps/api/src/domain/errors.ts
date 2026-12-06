@@ -28,7 +28,9 @@ export type DomainErrorCode =
   /** Too many tries: `retryAfterSeconds` is not sent, the app just says to wait. */
   | 'RATE_LIMITED'
   /** The AI service (OpenRouter) failed or is not reachable: try again later. */
-  | 'AI_UNAVAILABLE';
+  | 'AI_UNAVAILABLE'
+  /** The order is not in a state that allows this (already answered, dispatched, closed...). */
+  | 'ORDER_STATE';
 
 /** Errors from the domain routes. Same body shape as A's ApiError, plus optional details. */
 export class DomainError extends Error {

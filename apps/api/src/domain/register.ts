@@ -23,11 +23,19 @@ import type { TokenService } from '../auth/tokens.js';
 import { domainRoutes } from '../routes/domain.js';
 import { featureRoutes } from '../routes/features.js';
 import { memberAuthRoutes } from '../routes/member-auth.js';
+import { orderRoutes } from '../routes/orders.js';
 import { createMemberService, scopeForMembers, type MemberService } from './members.js';
 import { createFeatureService, type FeatureService } from './features.js';
 import { CARE_JOBS, createCareJobs, type CareJobs } from './care-jobs.js';
 import { LADDER_JOB, createLadderRunner, type LadderRunner } from './escalation.js';
 import { createMemoryDomainStore } from './memory.js';
+import {
+  DEFAULT_DELIVERY,
+  ORDER_JOB,
+  createOrderService,
+  type DeliveryRates,
+  type OrderService,
+} from './orders.js';
 import { createPostgresDomainStore } from './postgres.js';
 import {
   PUSH_QUEUE,
@@ -55,6 +63,8 @@ declare module 'fastify' {
     purgeDomainData: () => Promise<{ agentTraces: number; auditLog: number }>;
     /** A family member's own phone: codes, sign-in and its limits (domain/members.ts). */
     members: MemberService;
+    /** Medicine orders to pharmacies (tests call sweep() directly). */
+    orders: OrderService;
   }
 }
 
@@ -77,6 +87,8 @@ export interface DomainOptions {
    * the default, for development and tests, uses a key made up at start.
    */
   encryptPhone?: (msisdn: string) => string;
+  /** Reads back what encryptPhone wrote, for an order's contact number. Null when it cannot. */
+  decryptPhone?: (enc: string) => string | null;
   /** Where caregiver pushes go. Defaults to Expo, or nowhere under NODE_ENV=test. */
   push?: PushSender;
 }
@@ -88,6 +100,13 @@ export function postgresDomain(pool: Pool, phoneEncKey: string): DomainOptions {
     store: createPostgresDomainStore(createDb(pool)),
     phoneKey: (msisdn) => crypto.lookupHash(msisdn),
     encryptPhone: (msisdn) => crypto.encrypt(msisdn),
+    decryptPhone: (enc) => {
+      try {
+        return crypto.decrypt(enc);
+      } catch {
+        return null;
+      }
+    },
   };
 }
 
@@ -128,6 +147,8 @@ export function createDomainHooks() {
       phoneLinking?: boolean;
       /** Signs the access tokens of members' connected phones. */
       tokens: TokenService;
+      /** Delivery charge for medicine orders. Defaults to DEFAULT_DELIVERY. */
+      delivery?: DeliveryRates | undefined;
     },
   ): void {
     const { stores, services, queue } = ctx;
@@ -297,6 +318,38 @@ export function createDomainHooks() {
     };
     app.decorate('features', features);
     void app.register(featureRoutes(features), { prefix: '/api/v1' });
+
+    // Medicine orders: customer to pharmacy, delivered by the store or collected, paid in cash.
+    // Without the real key (development and tests) the contact number uses a key made up at start.
+    const devCrypto = createPhoneCrypto(randomBytes(32).toString('hex'));
+    const orders = createOrderService({
+      store,
+      now,
+      isPremium,
+      accountType: async (userId) => (await stores.users.findById(userId))?.accountType ?? null,
+      subscriberOf,
+      useSms: (userId) => services.entitlements.useSms(userId),
+      sendSms: (msg) => services.sms.enqueue(msg),
+      push,
+      encryptPhone: ctx.options?.encryptPhone ?? ((p) => devCrypto.encrypt(p)),
+      decryptPhone:
+        ctx.options?.decryptPhone ??
+        ((enc) => {
+          try {
+            return devCrypto.decrypt(enc);
+          } catch {
+            return null;
+          }
+        }),
+      delivery: ctx.delivery ?? DEFAULT_DELIVERY,
+      log,
+    });
+    queue.work(ORDER_JOB.queue, async () => {
+      await orders.sweep();
+    });
+    void queue.schedule(ORDER_JOB.queue, ORDER_JOB.cron, { tz: 'Asia/Dhaka' });
+    app.decorate('orders', orders);
+    void app.register(orderRoutes(orders), { prefix: '/api/v1' });
   }
 
   return { ports, attach };

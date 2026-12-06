@@ -524,6 +524,98 @@ export const pharmacyStock = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------- medicine orders
+
+export const ORDER_STATUSES = [
+  'REQUESTED',
+  'AWAITING_CUSTOMER',
+  'ACCEPTED',
+  'OUT_FOR_DELIVERY',
+  'READY_FOR_PICKUP',
+  'DELIVERED',
+  'COLLECTED',
+  'DECLINED',
+  'EXPIRED',
+  'CANCELLED',
+  'FAILED',
+] as const;
+export const FULFILMENTS = ['DELIVERY', 'PICKUP'] as const;
+
+/**
+ * A customer's order to one pharmacy: delivered by the store's own staff or collected, paid in cash.
+ * Prices are fixed when it is placed (each item keeps its unit price) and the delivery fee is set
+ * by distance. Money is whole paisa. The customer's number is only kept encrypted.
+ */
+export const pharmacyOrders = pgTable(
+  'pharmacy_orders',
+  {
+    id: text('id').primaryKey(),
+    /** Short code shown to both sides, e.g. K7Q2M9. Not unique, not a secret. */
+    code: text('code').notNull(),
+    pharmacyId: text('pharmacy_id')
+      .notNull()
+      .references(() => pharmacies.id, { onDelete: 'cascade' }),
+    customerUserId: text('customer_user_id').references(() => users.id, { onDelete: 'set null' }),
+    prescriptionId: text('prescription_id').references(() => prescriptions.id, {
+      onDelete: 'set null',
+    }),
+    fulfilment: text('fulfilment', { enum: FULFILMENTS }).notNull(),
+    status: text('status', { enum: ORDER_STATUSES }).notNull(),
+    itemsTotalPaisa: integer('items_total_paisa').notNull(),
+    deliveryFeePaisa: integer('delivery_fee_paisa').notNull().default(0),
+    distanceKm: doublePrecision('distance_km'),
+    contactName: text('contact_name'),
+    contactPhoneEnc: text('contact_phone_enc'),
+    address: text('address'),
+    lat: doublePrecision('lat'),
+    lng: doublePrecision('lng'),
+    note: text('note'),
+    /** Four digits the customer gives at the door or the counter; the pharmacy enters it. */
+    handoverCode: text('handover_code').notNull(),
+    codeAttempts: integer('code_attempts').notNull().default(0),
+    closeReason: text('close_reason'),
+    createdAt: createdAt(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    remindedAt: timestamp('reminded_at', { withTimezone: true }),
+    respondedAt: timestamp('responded_at', { withTimezone: true }),
+    dispatchedAt: timestamp('dispatched_at', { withTimezone: true }),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('pharmacy_orders_customer').on(t.customerUserId, t.createdAt),
+    index('pharmacy_orders_pharmacy').on(t.pharmacyId, t.createdAt),
+    index('pharmacy_orders_open')
+      .on(t.expiresAt)
+      .where(sql`status IN ('REQUESTED', 'AWAITING_CUSTOMER')`),
+    check('pharmacy_orders_status', inList('status', ORDER_STATUSES)),
+    check('pharmacy_orders_fulfilment', inList('fulfilment', FULFILMENTS)),
+    check('pharmacy_orders_money', sql`items_total_paisa >= 0 AND delivery_fee_paisa >= 0`),
+  ],
+);
+
+export const pharmacyOrderItems = pgTable(
+  'pharmacy_order_items',
+  {
+    orderId: text('order_id')
+      .notNull()
+      .references(() => pharmacyOrders.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    drugBrandId: text('drug_brand_id').notNull(),
+    nameEn: text('name_en').notNull(),
+    nameBn: text('name_bn').notNull(),
+    strength: text('strength').notNull(),
+    form: text('form').notNull(),
+    unitPricePaisa: integer('unit_price_paisa').notNull(),
+    qty: integer('qty').notNull(),
+    /** Null until the pharmacy answers. */
+    available: boolean('available'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.orderId, t.position] }),
+    check('pharmacy_order_items_qty', sql`qty > 0 AND unit_price_paisa >= 0`),
+  ],
+);
+
 // ---------------------------------------------------------------- traces and audit
 
 export const agentTraces = pgTable(

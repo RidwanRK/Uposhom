@@ -240,6 +240,8 @@ export interface SeedPharmacy {
   address: string;
   phone: string;
   isPartner: boolean;
+  /** Ranked above every other store, as the server ranks a Premium store's priority listing. */
+  priorityListing?: boolean;
   lat: number;
   lng: number;
   /** drugId -> minutes ago the owner last set the status, and the status. */
@@ -253,6 +255,7 @@ export const PHARMACIES: SeedPharmacy[] = [
     address: 'ধানমন্ডি ৩২, ঢাকা',
     phone: '01710000001',
     isPartner: true,
+    priorityListing: true,
     lat: 23.7465,
     lng: 90.376,
     stock: {

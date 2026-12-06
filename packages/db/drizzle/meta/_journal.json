@@ -43,6 +43,13 @@
       "when": 1796230382636,
       "tag": "0005_member_devices",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796538483312,
+      "tag": "0006_pharmacy_orders",
+      "breakpoints": true
     }
   ]
 }

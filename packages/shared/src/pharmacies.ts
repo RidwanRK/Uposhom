@@ -39,7 +39,7 @@ export const storeProfile = z.object({
 });
 export type StoreProfile = z.infer<typeof storeProfile>;
 
-/** Proposed: one call for the owner's store profile and stock list. */
+/** One call for the owner's store profile and stock list. */
 export const myPharmacyResponse = z.object({ profile: storeProfile, stock: z.array(stockRow) });
 export type MyPharmacyResponse = z.infer<typeof myPharmacyResponse>;
 export const setStockBody = z.object({ status: stockStatus });

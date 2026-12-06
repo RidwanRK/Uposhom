@@ -1,0 +1,435 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import * as Location from 'expo-location';
+import { router } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, View } from 'react-native';
+import type { Fulfilment, QuoteStore } from '@uposhom/shared';
+import { api } from '../../src/api/endpoints';
+import { Button } from '../../src/components/Button';
+import { Card } from '../../src/components/Card';
+import { Badge, Chip } from '../../src/components/Chip';
+import { Header } from '../../src/components/Header';
+import { Icon } from '../../src/components/Icon';
+import {
+  Banner,
+  EmptyState,
+  ErrorState,
+  IconTile,
+  Loading,
+  SectionTitle,
+} from '../../src/components/Misc';
+import { Screen } from '../../src/components/Screen';
+import { Segmented } from '../../src/components/Segmented';
+import { Text } from '../../src/components/Text';
+import { TextField } from '../../src/components/TextField';
+import { useNotify } from '../../src/components/Toast';
+import { qk } from '../../src/hooks/queries';
+import { useT } from '../../src/i18n';
+import { useCart } from '../../src/store/cart';
+import { useSession } from '../../src/store/session';
+import { colors } from '../../src/theme/colors';
+import { MIN_TOUCH, radius } from '../../src/theme/spacing';
+import { toBn, toLatinDigits } from '../../src/utils/bangla';
+import { formatShortDateBn } from '../../src/utils/dates';
+import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
+import { errorMessage } from '../../src/utils/errors';
+import { taka } from '../../src/utils/orders';
+
+const BD_MOBILE = /^(\+?88)?01[3-9]\d{8}$/;
+
+/**
+ * Ordering, on one screen: the medicines (quantities can change), delivery or pickup, contact
+ * details, an optional prescription, then the stores that can take it with their fixed totals.
+ * The best store is chosen already; placing the order sends it there for cash on delivery.
+ */
+export default function Checkout() {
+  const t = useT();
+  const qc = useQueryClient();
+  const notify = useNotify();
+  const user = useSession((s) => s.user);
+  const { items, contact, setQty, remove, clear, setContact } = useCart();
+
+  const [fulfilment, setFulfilment] = useState<Fulfilment>('DELIVERY');
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [name, setName] = useState(contact.name || user?.name || '');
+  const [phone, setPhone] = useState(
+    contact.phone || (user?.msisdn ? `0${user.msisdn.slice(3)}` : ''),
+  );
+  const [address, setAddress] = useState(contact.address);
+  const [note, setNote] = useState('');
+  const [prescriptionId, setPrescriptionId] = useState<string | null>(null);
+  const [storeId, setStoreId] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const delivery = fulfilment === 'DELIVERY';
+  const lines = useMemo(() => items.map((i) => ({ drugId: i.drugId, qty: i.qty })), [items]);
+
+  const locate = async () => {
+    setLocating(true);
+    setMessage(null);
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (!perm.granted) return setMessage(t('explore.locationDenied'));
+      const pos =
+        (await Location.getLastKnownPositionAsync()) ??
+        (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+      setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+    } catch {
+      setMessage(t('explore.locationDenied'));
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  // Use the location straight away if it was allowed before.
+  useEffect(() => {
+    void Location.getForegroundPermissionsAsync()
+      .then((p) => (p.granted ? locate() : undefined))
+      .catch(() => undefined);
+  }, []);
+
+  const quote = useQuery({
+    queryKey: ['orderQuote', fulfilment, coords?.lat, coords?.lng, lines],
+    enabled: lines.length > 0 && (!delivery || !!coords),
+    queryFn: () =>
+      api.orders.quote({
+        items: lines,
+        fulfilment,
+        ...(coords ? { lat: coords.lat, lng: coords.lng } : {}),
+      }),
+  });
+
+  const prescriptions = useQuery({
+    queryKey: ['orderPrescriptions'],
+    queryFn: () => api.orders.prescriptions(),
+  });
+
+  const stores = quote.data?.stores ?? [];
+  // The best store is chosen until the customer picks another.
+  const chosen: QuoteStore | undefined = stores.find((s) => s.pharmacyId === storeId) ?? stores[0];
+
+  const place = useMutation({
+    mutationFn: () => {
+      if (!chosen) throw new Error('no store');
+      return api.orders.create({
+        pharmacyId: chosen.pharmacyId,
+        items: lines,
+        fulfilment,
+        contactName: name.trim(),
+        contactPhone: toLatinDigits(phone).replace(/[\s-]/g, ''),
+        ...(delivery && coords
+          ? { address: address.trim(), lat: coords.lat, lng: coords.lng }
+          : {}),
+        ...(note.trim() ? { note: note.trim() } : {}),
+        ...(prescriptionId ? { prescriptionId } : {}),
+      });
+    },
+    onMutate: () => setMessage(null),
+    onSuccess: (order) => {
+      setContact({ name: name.trim(), phone: phone.trim(), address: address.trim() });
+      clear();
+      void qc.invalidateQueries({ queryKey: qk.orders });
+      notify(t('order.placed'));
+      router.replace(`/orders/${order.id}`);
+    },
+    onError: (e) => setMessage(errorMessage(e, t)),
+  });
+
+  const phoneOk = BD_MOBILE.test(toLatinDigits(phone).replace(/[\s-]/g, ''));
+  const ready =
+    !!chosen &&
+    chosen.total !== null &&
+    name.trim().length > 0 &&
+    phoneOk &&
+    (!delivery || (!!coords && address.trim().length > 0));
+
+  if (items.length === 0) {
+    return (
+      <>
+        <Header title={t('order.checkoutTitle')} />
+        <Screen edges={['bottom']}>
+          <EmptyState
+            icon="cart-outline"
+            title={t('order.empty')}
+            actionLabel={t('order.findMedicines')}
+            onAction={() => router.replace('/(tabs)/explore')}
+          />
+        </Screen>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Header title={t('order.checkoutTitle')} />
+      <Screen
+        edges={['bottom']}
+        footer={
+          <Button
+            label={
+              chosen?.total != null
+                ? t('order.place', { amount: taka(chosen.total) })
+                : t('order.findStores')
+            }
+            size="lg"
+            icon="send-outline"
+            disabled={!ready}
+            loading={place.isPending}
+            onPress={() => place.mutate()}
+          />
+        }
+      >
+        {message ? <Banner icon="alert-circle-outline" text={message} /> : null}
+
+        <SectionTitle>{`${toBn(1)}. ${t('order.stepMedicines')}`}</SectionTitle>
+        {items.map((i) => {
+          const names = medicineNames(i.nameEn, i.nameBn);
+          return (
+            <Card key={i.drugId} style={{ gap: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <IconTile icon="pill" tint="mint" />
+                <View style={{ flex: 1 }}>
+                  <Text variant="titleMedium">{names.primary}</Text>
+                  <Text variant="bodyMedium">
+                    {[names.secondary, formAndStrengthBn(i.form, i.strength)]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Text>
+                  <Text variant="caption">
+                    {t('order.estimate', {
+                      amount: taka(Math.round(i.indicativePrice * i.qty * 100) / 100),
+                    })}
+                  </Text>
+                </View>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Step
+                  icon="minus"
+                  label={t('order.less')}
+                  onPress={() => (i.qty <= 1 ? remove(i.drugId) : setQty(i.drugId, i.qty - 1))}
+                />
+                <Text variant="titleLarge" style={{ minWidth: 56, textAlign: 'center' }}>
+                  {toBn(i.qty)}
+                </Text>
+                <Step
+                  icon="plus"
+                  label={t('order.more')}
+                  onPress={() => setQty(i.drugId, i.qty + 1)}
+                />
+                <View style={{ flex: 1 }} />
+                <Button
+                  label={t('order.remove')}
+                  variant="ghost"
+                  fullWidth={false}
+                  onPress={() => remove(i.drugId)}
+                />
+              </View>
+            </Card>
+          );
+        })}
+
+        <SectionTitle>{`${toBn(2)}. ${t('order.stepHow')}`}</SectionTitle>
+        <Segmented
+          value={fulfilment}
+          onChange={(v) => {
+            setFulfilment(v);
+            setStoreId(null);
+          }}
+          options={[
+            { value: 'DELIVERY', label: t('order.delivery') },
+            { value: 'PICKUP', label: t('order.pickup') },
+          ]}
+        />
+        <Card style={{ gap: 12 }}>
+          {delivery && !coords ? (
+            <Text variant="bodyMedium">{t('order.locationNeeded')}</Text>
+          ) : null}
+          <Button
+            label={coords ? t('order.locationSet') : t('order.useLocation')}
+            icon={coords ? 'check-circle-outline' : 'crosshairs-gps'}
+            variant="secondary"
+            loading={locating}
+            onPress={() => void locate()}
+          />
+          {delivery ? (
+            <TextField
+              label={t('order.address')}
+              value={address}
+              onChangeText={setAddress}
+              multiline
+            />
+          ) : null}
+          <TextField label={t('order.name')} value={name} onChangeText={setName} />
+          <TextField
+            label={t('order.phone')}
+            value={phone}
+            onChangeText={setPhone}
+            keyboardType="phone-pad"
+            hint={t('order.phoneHint')}
+          />
+          <TextField label={t('order.note')} value={note} onChangeText={setNote} />
+        </Card>
+
+        {prescriptions.data && prescriptions.data.prescriptions.length > 0 ? (
+          <Card style={{ gap: 10 }}>
+            <Text variant="titleMedium">{t('order.prescription')}</Text>
+            <Text variant="caption">{t('order.prescriptionHint')}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Chip
+                label={t('order.noPrescription')}
+                selected={prescriptionId === null}
+                onPress={() => setPrescriptionId(null)}
+              />
+              {prescriptions.data.prescriptions.map((p) => (
+                <Chip
+                  key={p.id}
+                  icon="file-document-outline"
+                  label={`${p.profileName} · ${formatShortDateBn(p.confirmedAt)}`}
+                  selected={prescriptionId === p.id}
+                  onPress={() => setPrescriptionId(p.id)}
+                />
+              ))}
+            </View>
+          </Card>
+        ) : null}
+
+        <SectionTitle>{`${toBn(3)}. ${t('order.stepStore')}`}</SectionTitle>
+        {delivery && !coords ? <Text variant="bodyMedium">{t('order.locationNeeded')}</Text> : null}
+        {quote.isFetching && !quote.data ? <Loading label={t('common.loading')} /> : null}
+        {quote.isError ? (
+          <ErrorState error={quote.error} onRetry={() => void quote.refetch()} />
+        ) : null}
+        {quote.data && stores.length === 0 ? (
+          <EmptyState icon="store-off-outline" title={t('order.noStores')} />
+        ) : null}
+        {stores.map((s) => (
+          <StoreChoice
+            key={s.pharmacyId}
+            store={s}
+            selected={chosen?.pharmacyId === s.pharmacyId}
+            onPress={() => setStoreId(s.pharmacyId)}
+          />
+        ))}
+
+        {chosen && chosen.total !== null ? (
+          <Card style={{ gap: 8 }}>
+            <Row label={t('order.medicinesTotal')} value={taka(chosen.itemsTotal)} />
+            {delivery && chosen.deliveryFee !== null ? (
+              <Row label={t('order.deliveryFee')} value={taka(chosen.deliveryFee)} />
+            ) : null}
+            <View style={{ height: 1, backgroundColor: colors.outline }} />
+            <Row label={t('order.total')} value={taka(chosen.total)} strong />
+            <Banner icon="cash" tone="mint" text={t('order.cash')} />
+            <Text variant="caption">{t('order.fixedPrice')}</Text>
+            <Text variant="caption">{t('order.share', { store: chosen.name })}</Text>
+          </Card>
+        ) : null}
+      </Screen>
+    </>
+  );
+}
+
+function StoreChoice({
+  store,
+  selected,
+  onPress,
+}: {
+  store: QuoteStore;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const t = useT();
+  const all = store.inStockCount === store.itemCount;
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+      accessibilityLabel={`${store.name}, ${store.total !== null ? taka(store.total) : ''}`}
+      onPress={onPress}
+    >
+      <Card style={{ gap: 8 }} borderColor={selected ? colors.primary : undefined}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Icon
+            name={selected ? 'radiobox-marked' : 'radiobox-blank'}
+            size={26}
+            color={selected ? colors.primary : colors.onSurfaceVariant}
+          />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="titleMedium">{store.name}</Text>
+            <Text variant="bodyMedium">
+              {[
+                store.address,
+                store.distanceKm !== null ? t('order.km', { n: toBn(store.distanceKm) }) : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </Text>
+          </View>
+          {store.total !== null ? <Text variant="titleLarge">{taka(store.total)}</Text> : null}
+        </View>
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+          <Badge
+            tone={all ? 'green' : store.inStockCount > 0 ? 'amber' : 'gray'}
+            icon={all ? 'check-circle-outline' : 'package-variant'}
+            label={
+              all
+                ? t('order.hasAll')
+                : store.inStockCount > 0
+                  ? t('order.hasSome', {
+                      n: toBn(store.inStockCount),
+                      total: toBn(store.itemCount),
+                    })
+                  : t('order.stockUnknown')
+            }
+          />
+          {store.isPartner ? (
+            <Badge tone="primary" icon="check-decagram" label={t('order.partner')} />
+          ) : null}
+          {store.deliveryFee !== null ? (
+            <Badge tone="gray" icon="moped-outline" label={taka(store.deliveryFee)} />
+          ) : null}
+        </View>
+      </Card>
+    </Pressable>
+  );
+}
+
+function Step({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: 'minus' | 'plus';
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={{
+        width: MIN_TOUCH,
+        height: MIN_TOUCH,
+        borderRadius: radius.pill,
+        borderWidth: 1.5,
+        borderColor: colors.outline,
+        backgroundColor: colors.surface,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Icon name={icon} size={24} color={colors.primary} />
+    </Pressable>
+  );
+}
+
+function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
+      <Text variant={strong ? 'titleMedium' : 'bodyLarge'}>{label}</Text>
+      <Text variant={strong ? 'titleLarge' : 'bodyLarge'}>{value}</Text>
+    </View>
+  );
+}

@@ -9,6 +9,6 @@ export default function Index() {
   if (!accessToken || !user)
     return <Redirect href={savedAccount ? '/(auth)/sign-in' : '/(auth)/account-type'} />;
   if (!onboarded) return <Redirect href="/(auth)/permissions" />;
-  if (user.role === 'PHARMACY_OWNER') return <Redirect href="/(pharmacy)/stock" />;
+  if (user.role === 'PHARMACY_OWNER') return <Redirect href="/(pharmacy)/orders" />;
   return <Redirect href="/(tabs)" />;
 }

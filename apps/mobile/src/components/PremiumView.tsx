@@ -15,6 +15,7 @@ import { trList, useT } from '../i18n';
 import { useSession } from '../store/session';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH, radius } from '../theme/spacing';
+import { toBn } from '../utils/bangla';
 import { errorMessage } from '../utils/errors';
 
 /**
@@ -76,6 +77,11 @@ export function PremiumView() {
   if (isError && !data) return <ErrorState error={error} onRetry={() => void refetch()} />;
 
   const perks = trList(isPharmacy ? 'premium.pharmacyPerks' : 'premium.perks');
+  // The price the server bills ('30.00' -> 30), so the consent shown and stored always matches it.
+  const price = Number(data?.amount);
+  const consent = t('premium.consent', {
+    amount: toBn(Number.isFinite(price) && price > 0 ? price : 30),
+  });
 
   return (
     <View style={{ gap: 16 }}>
@@ -117,10 +123,10 @@ export function PremiumView() {
           ) : null}
           <Card style={{ gap: 12 }}>
             <Text variant="titleMedium" accessibilityRole="header">
-              {t('premium.title')}
+              {t(isPharmacy ? 'premium.pharmacyTitle' : 'premium.title')}
             </Text>
             <Text variant="bodyLarge" color="onSurface">
-              {t('premium.consent')}
+              {consent}
             </Text>
             <Pressable
               accessibilityRole="checkbox"
@@ -168,7 +174,7 @@ export function PremiumView() {
       {/* The consent wording shown on screen is what is stored as evidence when the code is sent. */}
       <SubscribeOtpSheet
         visible={askCode}
-        consentWording={t('premium.consent')}
+        consentWording={consent}
         onClose={() => setAskCode(false)}
         onDone={codeAccepted}
       />

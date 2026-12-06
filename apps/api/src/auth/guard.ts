@@ -48,6 +48,43 @@ export function memberMayCall(method: string, routeUrl: string | undefined): boo
   return MEMBER_ROUTES.has(`${method} ${routeUrl ?? ''}`);
 }
 
+/**
+ * Everything a Pharmacy account (role PHARMACY_OWNER) may call: its own store, the drug catalogue,
+ * its subscription and its account. It has no family, so the family routes (circles, profiles,
+ * doses, prescriptions, reports, alerts, pay-per-use) are refused here.
+ */
+const PHARMACY_ROUTES: ReadonlySet<string> = new Set([
+  'GET /api/v1/drugs/search',
+  'GET /api/v1/drugs/generics',
+  'GET /api/v1/pharmacies',
+  'GET /api/v1/pharmacies/me',
+  'PUT /api/v1/pharmacies/me/profile',
+  'PUT /api/v1/pharmacies/me/stock/:drugId',
+  'GET /api/v1/pharmacies/me/orders',
+  'GET /api/v1/pharmacies/me/orders/:id',
+  'POST /api/v1/pharmacies/me/orders/:id/respond',
+  'POST /api/v1/pharmacies/me/orders/:id/decline',
+  'POST /api/v1/pharmacies/me/orders/:id/dispatch',
+  'POST /api/v1/pharmacies/me/orders/:id/complete',
+  'POST /api/v1/pharmacies/me/orders/:id/fail',
+  'POST /api/v1/devices',
+  'GET /api/v1/billing/subscription/status',
+  'POST /api/v1/billing/subscription/otp/request',
+  'POST /api/v1/billing/subscription/otp/verify',
+  'POST /api/v1/billing/subscription/unsubscribe',
+  'GET /api/v1/billing/entitlements',
+  'POST /api/v1/account/opt-out',
+  'DELETE /api/v1/account',
+  'DELETE /api/v1/account/',
+  'POST /api/v1/auth/step-up/request',
+  'POST /api/v1/auth/step-up/verify',
+  'GET /api/v1/admin/traces',
+]);
+
+export function pharmacyMayCall(method: string, routeUrl: string | undefined): boolean {
+  return PHARMACY_ROUTES.has(`${method} ${routeUrl ?? ''}`);
+}
+
 /** Decorates the app with `authenticate` and `requireStepUp`. Call before registering routes. */
 export function registerAuthGuard(app: FastifyInstance, tokens: TokenService): void {
   app.decorateRequest('auth', null);
@@ -58,6 +95,9 @@ export function registerAuthGuard(app: FastifyInstance, tokens: TokenService): v
     const claims = match?.[1] ? await tokens.verifyAccess(match[1]) : null;
     if (!claims || !match?.[1]) return void deny(reply, 401, 'UNAUTHENTICATED');
     if (claims.role === 'FAMILY_MEMBER' && !memberMayCall(req.method, req.routeOptions.url)) {
+      return void deny(reply, 403, 'FORBIDDEN');
+    }
+    if (claims.role === 'PHARMACY_OWNER' && !pharmacyMayCall(req.method, req.routeOptions.url)) {
       return void deny(reply, 403, 'FORBIDDEN');
     }
     req.auth = { ...claims, token: match[1] };

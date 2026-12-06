@@ -8,6 +8,8 @@ import type {
   AuditRecord,
   DeviceRecord,
   NoticeRecord,
+  OrderItemRecord,
+  OrderRecord,
   PharmacyRecord,
   ReportRecord,
   ReportValueRecord,
@@ -48,10 +50,19 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
   const pharmacies = new Map<string, PharmacyRecord>();
   const stock = new Map<string, StockRecord>(); // pharmacyId|drugBrandId
   const settings = new Map<string, SettingsRecord>();
+  const orders = new Map<string, OrderRecord>();
+  const orderItems = new Map<string, OrderItemRecord[]>(); // by order id
   const phoneEncs = new Map<string, string>(); // profile id -> the dependent's encrypted number
   const summaries = new Map<string, DoctorSummaryRecord>();
 
   const copy = <T>(v: T): T => structuredClone(v);
+
+  const newestOrders = (match: (o: OrderRecord) => boolean, limit: number) =>
+    [...orders.values()]
+      .filter(match)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id))
+      .slice(0, limit)
+      .map((o) => ({ order: copy(o), items: copy(orderItems.get(o.id) ?? []) }));
 
   const view = (d: DoseRecord): DoseView => {
     const item = items.get(d.prescriptionItemId)!;
@@ -542,6 +553,10 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
         for (const p of pharmacies.values()) if (p.ownerUserId === userId) return copy(p);
         return null;
       },
+      async findById(id) {
+        const p = pharmacies.get(id);
+        return p ? copy(p) : null;
+      },
       async save(pharmacy) {
         for (const p of pharmacies.values()) {
           if (
@@ -587,6 +602,58 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
         return true;
       },
     },
+    orders: {
+      async create(order, rows) {
+        if (orders.has(order.id)) throw new Error('order exists');
+        if (!pharmacies.has(order.pharmacyId)) throw new Error('no such pharmacy');
+        orders.set(order.id, copy(order));
+        orderItems.set(order.id, copy([...rows].sort((a, b) => a.position - b.position)));
+      },
+      async findById(id) {
+        const order = orders.get(id);
+        return order ? { order: copy(order), items: copy(orderItems.get(id) ?? []) } : null;
+      },
+      async listForCustomer(userId, limit) {
+        return newestOrders((o) => o.customerUserId === userId, limit);
+      },
+      async listForPharmacy(pharmacyId, limit) {
+        return newestOrders((o) => o.pharmacyId === pharmacyId, limit);
+      },
+      async update(id, from, patch, availability) {
+        const order = orders.get(id);
+        if (!order || !from.includes(order.status)) return null;
+        Object.assign(order, copy(patch));
+        if (availability) {
+          for (const item of orderItems.get(id) ?? []) {
+            const a = availability.find((x) => x.drugBrandId === item.drugBrandId);
+            if (a) item.available = a.available;
+          }
+        }
+        return copy(order);
+      },
+      async listExpired(now) {
+        return [...orders.values()]
+          .filter(
+            (o) =>
+              (o.status === 'REQUESTED' || o.status === 'AWAITING_CUSTOMER') &&
+              o.expiresAt !== null &&
+              o.expiresAt.getTime() <= now.getTime(),
+          )
+          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+          .map(copy);
+      },
+      async listUnreminded(before) {
+        return [...orders.values()]
+          .filter(
+            (o) =>
+              o.status === 'REQUESTED' &&
+              o.remindedAt === null &&
+              o.createdAt.getTime() <= before.getTime(),
+          )
+          .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+          .map(copy);
+      },
+    },
     settings: {
       async get(userId) {
         const s = settings.get(userId);
@@ -607,6 +674,19 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
       for (const [k, n] of notices) if (n.userId === userId) notices.delete(k);
       settings.delete(userId);
       for (const p of pharmacies.values()) if (p.ownerUserId === userId) p.ownerUserId = null;
+      // The pharmacy keeps the order (what was sold), not who bought it or where they live.
+      for (const o of orders.values()) {
+        if (o.customerUserId !== userId) continue;
+        Object.assign(o, {
+          customerUserId: null,
+          contactName: null,
+          contactPhoneEnc: null,
+          address: null,
+          lat: null,
+          lng: null,
+          note: null,
+        });
+      }
       for (const e of escalations.values())
         if (e.notifiedUserId === userId) e.notifiedUserId = null;
       for (const p of profiles.values()) if (p.userId === userId) p.userId = null;

@@ -832,6 +832,139 @@ export function domainContract(label: string, make: () => Promise<DomainUnderTes
         ]);
       }));
 
+    it('keeps orders with their items, changes status only from the expected one, and sweeps', () =>
+      withStore(async (t) => {
+        const shopOwner = uid('usr');
+        const customer = uid('usr');
+        await t.addUser(shopOwner);
+        await t.addUser(customer);
+        const shop = {
+          id: uid('phm'),
+          ownerUserId: shopOwner,
+          name: 'Shanti',
+          address: 'Mirpur',
+          lat: 23.8,
+          lng: 90.36,
+          phone: '017',
+          openingHours: null,
+          isPartner: false,
+          priorityListing: false,
+          createdAt: at(0),
+        };
+        await t.store.pharmacies.save(shop);
+        expect(await t.store.pharmacies.findById(shop.id)).toEqual(shop);
+        expect(await t.store.pharmacies.findById('phm_none')).toBeNull();
+
+        const orderOf = (min: number) => ({
+          id: uid('ord'),
+          code: 'K7Q2M9',
+          pharmacyId: shop.id,
+          customerUserId: customer,
+          prescriptionId: null,
+          fulfilment: 'DELIVERY' as const,
+          status: 'REQUESTED' as const,
+          itemsTotalPaisa: 16200,
+          deliveryFeePaisa: 5000,
+          distanceKm: 1.5,
+          contactName: 'Rahim',
+          contactPhoneEnc: 'enc',
+          address: 'Mirpur 11',
+          lat: 23.82,
+          lng: 90.37,
+          note: null,
+          handoverCode: '0420',
+          codeAttempts: 0,
+          closeReason: null,
+          createdAt: at(min),
+          expiresAt: at(min + 30),
+          remindedAt: null,
+          respondedAt: null,
+          dispatchedAt: null,
+          closedAt: null,
+        });
+        const itemsOf = (orderId: string) => [
+          {
+            orderId,
+            position: 0,
+            drugBrandId: 'dgda-a',
+            nameEn: 'A',
+            nameBn: 'এ',
+            strength: '500mg',
+            form: 'Tablet',
+            unitPricePaisa: 120,
+            qty: 10,
+            available: null,
+          },
+          {
+            orderId,
+            position: 1,
+            drugBrandId: 'dgda-b',
+            nameEn: 'B',
+            nameBn: 'বি',
+            strength: '5mg',
+            form: 'Tablet',
+            unitPricePaisa: 500,
+            qty: 30,
+            available: null,
+          },
+        ];
+        const first = orderOf(0);
+        const second = orderOf(10);
+        await t.store.orders.create(first, itemsOf(first.id));
+        await t.store.orders.create(second, itemsOf(second.id));
+        expect(await t.store.orders.findById(first.id)).toEqual({
+          order: first,
+          items: itemsOf(first.id),
+        });
+        expect(await t.store.orders.findById('ord_none')).toBeNull();
+        expect((await t.store.orders.listForCustomer(customer, 10)).map((r) => r.order.id)).toEqual(
+          [second.id, first.id],
+        );
+        expect((await t.store.orders.listForPharmacy(shop.id, 1)).map((r) => r.order.id)).toEqual([
+          second.id,
+        ]);
+
+        // Sweeps: unreminded by creation time, expired by expiresAt.
+        expect((await t.store.orders.listUnreminded(at(5))).map((o) => o.id)).toEqual([first.id]);
+        expect((await t.store.orders.listExpired(at(30))).map((o) => o.id)).toEqual([first.id]);
+        expect(await t.store.orders.listExpired(at(29))).toEqual([]);
+
+        // Compare-and-set, with item availability in the same step.
+        expect(
+          await t.store.orders.update(first.id, ['ACCEPTED'], { status: 'OUT_FOR_DELIVERY' }),
+        ).toBeNull();
+        const updated = await t.store.orders.update(
+          first.id,
+          ['REQUESTED'],
+          { status: 'AWAITING_CUSTOMER', respondedAt: at(3), itemsTotalPaisa: 1200 },
+          [
+            { drugBrandId: 'dgda-a', available: true },
+            { drugBrandId: 'dgda-b', available: false },
+          ],
+        );
+        expect(updated).toMatchObject({
+          status: 'AWAITING_CUSTOMER',
+          respondedAt: at(3),
+          itemsTotalPaisa: 1200,
+        });
+        const again = await t.store.orders.findById(first.id);
+        expect(again?.items.map((i) => i.available)).toEqual([true, false]);
+        expect((await t.store.orders.listUnreminded(at(60))).map((o) => o.id)).toEqual([second.id]);
+
+        // Erasing the customer keeps the order but not who or where.
+        await t.store.eraseUser(customer);
+        const kept = await t.store.orders.findById(first.id);
+        expect(kept?.order).toMatchObject({
+          customerUserId: null,
+          contactName: null,
+          contactPhoneEnc: null,
+          address: null,
+          lat: null,
+          lng: null,
+        });
+        expect(kept?.items).toHaveLength(2);
+      }));
+
     it('remembers paid doctor summaries once, and forgets them with the profile', () =>
       withStore(async (t) => {
         const { self } = await owner(t);

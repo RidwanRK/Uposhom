@@ -121,6 +121,7 @@ export default function StoreProfile() {
               variant="secondary"
               onPress={setLocation}
             />
+            {pin ? null : <Text variant="caption">{t('pharmacy.pinMissing')}</Text>}
           </>
         ) : null}
         <Button

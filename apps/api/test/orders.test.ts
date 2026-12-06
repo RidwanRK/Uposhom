@@ -1,0 +1,515 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  attachablePrescriptionsResponse,
+  customerOrder,
+  customerOrdersResponse,
+  myPharmacyResponse,
+  orderQuoteResponse,
+  pharmacyOrder,
+  pharmacyOrdersResponse,
+  type ConfirmItem,
+} from '@uposhom/shared';
+import { createMemoryDomainStore } from '../src/domain/memory.js';
+import { DEFAULT_DELIVERY, deliveryFeePaisa, deliveryRates } from '../src/domain/orders.js';
+import type { PushMessage, PushSender } from '../src/domain/push.js';
+import { settle, SUB } from './platform.js';
+import { domainHarness } from './domain-harness.js';
+
+const MIN = 60_000;
+const SHOP = { lat: 23.8069, lng: 90.3687 }; // Mirpur 10
+const HOME = { lat: 23.8204, lng: 90.3687 }; // about 1.5 km north: ৳30 + 2 × ৳10
+const FAR = { lat: 23.8759, lng: 90.3795 }; // Uttara, about 7.7 km
+
+// From data/dgda-drugs.json: Napa 500 mg is ৳1.20 a tablet, Seclo 20 mg ৳6 a capsule.
+const NAPA = 'dgda-napa-500';
+const SECLO = 'dgda-seclo-20';
+/** Afatin: the catalogue has no price for it. */
+const UNPRICED = 'dgda-mx-31295';
+const ITEMS = [
+  { drugId: NAPA, qty: 10 },
+  { drugId: SECLO, qty: 30 },
+];
+
+const DELIVERY = {
+  pharmacyId: '',
+  items: ITEMS,
+  fulfilment: 'DELIVERY' as const,
+  contactName: 'Rahim',
+  contactPhone: '+8801712345678',
+  address: 'House 3, Road 7, Mirpur 11',
+  ...HOME,
+};
+
+async function setup() {
+  const store = createMemoryDomainStore();
+  const pushed: PushMessage[] = [];
+  const push: PushSender = {
+    async send(m) {
+      pushed.push(...m);
+      return m.map(() => ({ ok: true }) as const);
+    },
+  };
+  const h = await domainHarness({ store, push });
+  const customer = await h.addUser(SUB);
+  const owner = await h.addUser('tel:8801744444444', {
+    msisdn: '8801744444444',
+    accountType: 'PHARMACY',
+  });
+  await h.api(owner, 'PUT', '/pharmacies/me/profile', {
+    name: 'Shanti Pharmacy',
+    address: 'Road 2, Mirpur 10, Dhaka',
+    phone: '01744444444',
+    openingHours: '9am - 11pm',
+    ...SHOP,
+  });
+  await h.api(owner, 'PUT', `/pharmacies/me/stock/${NAPA}`, { status: 'IN_STOCK' });
+  await h.api(customer, 'POST', '/devices', { expoPushToken: 'ExpoPushToken[customer000001]' });
+  await h.api(owner, 'POST', '/devices', { expoPushToken: 'ExpoPushToken[pharmacy000001]' });
+  const pharmacyId = (await store.pharmacies.findByOwner(owner.id))!.id;
+
+  const place = async (over: Record<string, unknown> = {}, who = customer) =>
+    h.api(who, 'POST', '/orders', { ...DELIVERY, pharmacyId, ...over });
+  const asStore = async (path: string, body?: object) =>
+    h.api(owner, path.startsWith('GET ') ? 'GET' : 'POST', path.replace(/^(GET|POST) /, ''), body);
+  const pushesTo = (token: string) =>
+    pushed.filter((p) => p.to.includes(token)).map((p) => p.title);
+  return { h, store, customer, owner, pharmacyId, place, asStore, pushesTo };
+}
+
+describe('delivery charge', () => {
+  it('is base plus per km for each started km, from the rates in config', () => {
+    expect(deliveryFeePaisa(0.2, DEFAULT_DELIVERY)).toBe(4000);
+    expect(deliveryFeePaisa(1, DEFAULT_DELIVERY)).toBe(4000);
+    expect(deliveryFeePaisa(1.01, DEFAULT_DELIVERY)).toBe(5000);
+    expect(deliveryFeePaisa(4.6, DEFAULT_DELIVERY)).toBe(8000);
+    expect(deliveryRates({})).toEqual(DEFAULT_DELIVERY);
+    expect(
+      deliveryRates({ DELIVERY_BASE_FEE: '25.50', DELIVERY_PER_KM_FEE: '8', DELIVERY_MAX_KM: 3 }),
+    ).toEqual({ baseFeePaisa: 2550, perKmPaisa: 800, maxKm: 3 });
+  });
+});
+
+describe('quote', () => {
+  it('prices the medicines from the catalogue and lists the stores that can deliver', async () => {
+    const t = await setup();
+    const q = orderQuoteResponse.parse(
+      (
+        await t.h.api(t.customer, 'POST', '/orders/quote', {
+          items: ITEMS,
+          fulfilment: 'DELIVERY',
+          ...HOME,
+        })
+      ).json(),
+    );
+    expect(q.lines).toEqual([
+      expect.objectContaining({ drugId: NAPA, unitPrice: 1.2, qty: 10, lineTotal: 12 }),
+      expect.objectContaining({ drugId: SECLO, unitPrice: 6, qty: 30, lineTotal: 180 }),
+    ]);
+    expect(q.itemsTotal).toBe(192);
+    // Only stores with an owner take orders: the seeded partner list is not among them.
+    expect(q.stores).toEqual([
+      expect.objectContaining({
+        pharmacyId: t.pharmacyId,
+        inStockCount: 1,
+        itemCount: 2,
+        deliveryFee: 50,
+        total: 242,
+        isPartner: false,
+      }),
+    ]);
+
+    const far = orderQuoteResponse.parse(
+      (
+        await t.h.api(t.customer, 'POST', '/orders/quote', {
+          items: ITEMS,
+          fulfilment: 'DELIVERY',
+          ...FAR,
+        })
+      ).json(),
+    );
+    expect(far.stores).toEqual([]);
+    const pickup = orderQuoteResponse.parse(
+      (
+        await t.h.api(t.customer, 'POST', '/orders/quote', {
+          items: ITEMS,
+          fulfilment: 'PICKUP',
+          ...FAR,
+        })
+      ).json(),
+    );
+    expect(pickup.stores[0]).toMatchObject({ deliveryFee: null, total: 192 });
+    await t.h.app.close();
+  });
+
+  it('refuses unknown, unpriced and repeated medicines, and delivery without a location', async () => {
+    const t = await setup();
+    const quote = (body: object) =>
+      t.h.api(t.customer, 'POST', '/orders/quote', { fulfilment: 'PICKUP', ...body });
+    expect((await quote({ items: [{ drugId: 'nope', qty: 1 }] })).statusCode).toBe(404);
+    expect((await quote({ items: [{ drugId: UNPRICED, qty: 1 }] })).json()).toMatchObject({
+      error: { code: 'INVALID_INPUT', message: 'NO_PRICE' },
+    });
+    expect(
+      (
+        await quote({
+          items: [
+            { drugId: NAPA, qty: 1 },
+            { drugId: NAPA, qty: 2 },
+          ],
+        })
+      ).json(),
+    ).toMatchObject({ error: { message: 'DUPLICATE_ITEM' } });
+    expect((await quote({ items: ITEMS, fulfilment: 'DELIVERY' })).json().error.message).toBe(
+      'LOCATION',
+    );
+    await t.h.app.close();
+  });
+});
+
+describe('an order, start to finish', () => {
+  it('delivery: the store lacks one medicine, the customer takes the rest, the code closes it', async () => {
+    const t = await setup();
+    vi.spyOn(t.h.app.services.subscriptions, 'isPremium').mockImplementation(
+      async (u) => u.id === t.owner.id,
+    );
+    const placed = await t.place();
+    expect(placed.statusCode).toBe(201);
+    const order = customerOrder.parse(placed.json());
+    expect(order).toMatchObject({
+      status: 'REQUESTED',
+      itemsTotal: 192,
+      deliveryFee: 50,
+      total: 242,
+      distanceKm: 1.5,
+      pharmacy: { id: t.pharmacyId, name: 'Shanti Pharmacy', phone: '01744444444' },
+    });
+    expect(order.handoverCode).toMatch(/^\d{4}$/);
+    expect(order.code).toMatch(/^[A-Z2-9]{6}$/);
+    await settle(t.h);
+    expect(t.pushesTo('pharmacy000001')).toEqual(['নতুন অর্ডার']);
+    // A partner store also gets an SMS.
+    expect(t.h.applink.sendSms.mock.calls.map((c) => (c as unknown as [string])[0])).toContain(
+      'tel:8801744444444',
+    );
+
+    // The pharmacy sees the customer's contact, decrypted, and never the code.
+    const seen = pharmacyOrdersResponse.parse(
+      (await t.asStore('GET /pharmacies/me/orders')).json(),
+    );
+    expect(seen.orders[0]).toMatchObject({
+      id: order.id,
+      contactName: 'Rahim',
+      contactPhone: '01712345678',
+      address: 'House 3, Road 7, Mirpur 11',
+      prescription: null,
+    });
+    expect(seen.orders[0]).not.toHaveProperty('handoverCode');
+
+    // Missing items or extra ones are refused; then it lacks Seclo.
+    expect(
+      (
+        await t.asStore(`POST /pharmacies/me/orders/${order.id}/respond`, {
+          items: [{ drugId: NAPA, available: true }],
+        })
+      ).statusCode,
+    ).toBe(400);
+    const answered = pharmacyOrder.parse(
+      (
+        await t.asStore(`POST /pharmacies/me/orders/${order.id}/respond`, {
+          items: [
+            { drugId: NAPA, available: true },
+            { drugId: SECLO, available: false },
+          ],
+        })
+      ).json(),
+    );
+    expect(answered).toMatchObject({ status: 'AWAITING_CUSTOMER', itemsTotal: 12, total: 62 });
+    expect(answered.items.map((i) => i.available)).toEqual([true, false]);
+    // A second answer is too late.
+    expect(
+      (
+        await t.asStore(`POST /pharmacies/me/orders/${order.id}/respond`, {
+          items: [
+            { drugId: NAPA, available: true },
+            { drugId: SECLO, available: true },
+          ],
+        })
+      ).json().error.code,
+    ).toBe('ORDER_STATE');
+    // The answer updated the store's stock in search.
+    const stock = myPharmacyResponse.parse(
+      (await t.h.api(t.owner, 'GET', '/pharmacies/me')).json(),
+    );
+    expect(stock.stock.find((s) => s.drugId === SECLO)?.status).toBe('OUT_OF_STOCK');
+
+    const approved = customerOrder.parse(
+      (await t.h.api(t.customer, 'POST', `/orders/${order.id}/approve`)).json(),
+    );
+    expect(approved).toMatchObject({ status: 'ACCEPTED', total: 62 });
+    expect((await t.asStore(`POST /pharmacies/me/orders/${order.id}/dispatch`)).json().status).toBe(
+      'OUT_FOR_DELIVERY',
+    );
+    // Too late to cancel once it has left.
+    expect((await t.h.api(t.customer, 'POST', `/orders/${order.id}/cancel`)).statusCode).toBe(409);
+
+    const wrong = order.handoverCode === '0000' ? '1111' : '0000';
+    const bad = await t.asStore(`POST /pharmacies/me/orders/${order.id}/complete`, { code: wrong });
+    expect(bad.json()).toMatchObject({
+      error: { code: 'INVALID_CODE', details: { attemptsLeft: 4 } },
+    });
+    const done = await t.asStore(`POST /pharmacies/me/orders/${order.id}/complete`, {
+      code: order.handoverCode,
+    });
+    expect(done.json().status).toBe('DELIVERED');
+
+    const after = customerOrder.parse(
+      (await t.h.api(t.customer, 'GET', `/orders/${order.id}`)).json(),
+    );
+    expect(after).toMatchObject({ status: 'DELIVERED', handoverCode: null });
+    expect(after.closedAt).not.toBeNull();
+    await settle(t.h);
+    expect(t.pushesTo('customer000001')).toEqual(['কিছু ওষুধ নেই', 'অর্ডার পথে আছে', 'অর্ডার সম্পন্ন']);
+    await t.h.app.close();
+  });
+
+  it('pickup: free, ready at the counter, collected with the code', async () => {
+    const t = await setup();
+    const order = customerOrder.parse(
+      (
+        await t.place({
+          fulfilment: 'PICKUP',
+          address: undefined,
+          lat: undefined,
+          lng: undefined,
+          note: 'Will come after Asr',
+        })
+      ).json(),
+    );
+    expect(order).toMatchObject({ deliveryFee: 0, total: 192, distanceKm: null, address: null });
+    await t.asStore(`POST /pharmacies/me/orders/${order.id}/respond`, {
+      items: ITEMS.map((i) => ({ drugId: i.drugId, available: true })),
+    });
+    expect((await t.asStore(`POST /pharmacies/me/orders/${order.id}/dispatch`)).json().status).toBe(
+      'READY_FOR_PICKUP',
+    );
+    const done = await t.asStore(`POST /pharmacies/me/orders/${order.id}/complete`, {
+      code: order.handoverCode,
+    });
+    expect(done.json()).toMatchObject({ status: 'COLLECTED', note: 'Will come after Asr' });
+    await t.h.app.close();
+  });
+
+  it('nothing in stock is a decline, and the customer may cancel before dispatch', async () => {
+    const t = await setup();
+    const a = customerOrder.parse((await t.place()).json());
+    const declined = await t.asStore(`POST /pharmacies/me/orders/${a.id}/respond`, {
+      items: ITEMS.map((i) => ({ drugId: i.drugId, available: false })),
+    });
+    expect(declined.json()).toMatchObject({ status: 'DECLINED', closeReason: 'OUT_OF_STOCK' });
+
+    t.h.clock.now = new Date(t.h.clock.now.getTime() + MIN);
+    const b = customerOrder.parse((await t.place()).json());
+    const cancelled = customerOrder.parse(
+      (await t.h.api(t.customer, 'POST', `/orders/${b.id}/cancel`)).json(),
+    );
+    expect(cancelled).toMatchObject({
+      status: 'CANCELLED',
+      closeReason: 'CUSTOMER',
+      handoverCode: null,
+    });
+    expect(
+      customerOrdersResponse
+        .parse((await t.h.api(t.customer, 'GET', '/orders')).json())
+        .orders.map((o) => o.id),
+    ).toEqual([b.id, a.id]);
+    await t.h.app.close();
+  });
+});
+
+describe('who may do what', () => {
+  it('only the customer and that store see an order; a pharmacy cannot order', async () => {
+    const t = await setup();
+    const order = customerOrder.parse((await t.place()).json());
+    const stranger = await t.h.addUser('tel:8801788888888', { msisdn: '8801788888888' });
+    const otherShop = await t.h.addUser('tel:8801799999999', {
+      msisdn: '8801799999999',
+      accountType: 'PHARMACY',
+    });
+    await t.h.api(otherShop, 'GET', '/pharmacies/me');
+
+    expect((await t.h.api(stranger, 'GET', `/orders/${order.id}`)).statusCode).toBe(404);
+    expect((await t.h.api(otherShop, 'GET', `/pharmacies/me/orders/${order.id}`)).statusCode).toBe(
+      404,
+    );
+    expect(
+      (await t.h.api(otherShop, 'POST', `/pharmacies/me/orders/${order.id}/dispatch`)).statusCode,
+    ).toBe(404);
+    // A pharmacy account has no /orders (the guard), a customer has no store.
+    expect((await t.place({}, t.owner)).statusCode).toBe(403);
+    expect((await t.h.api(t.customer, 'GET', '/pharmacies/me/orders')).statusCode).toBe(403);
+    await t.h.app.close();
+  });
+
+  it('a store with no pin can only be collected from, and a store far away cannot deliver', async () => {
+    const t = await setup();
+    expect((await t.place({ ...FAR })).json()).toMatchObject({ error: { message: 'TOO_FAR' } });
+    expect((await t.place({ address: '' })).json()).toMatchObject({
+      error: { message: 'ADDRESS' },
+    });
+    expect((await t.place({ pharmacyId: 'phm_nope' })).statusCode).toBe(404);
+    expect((await t.place({ contactPhone: '12345' })).statusCode).toBe(400);
+    await t.h.app.close();
+  });
+
+  it('two open orders at most, and two failed deliveries pause ordering', async () => {
+    const t = await setup();
+    const first = customerOrder.parse((await t.place()).json());
+    const second = customerOrder.parse((await t.place()).json());
+    expect((await t.place()).json()).toMatchObject({
+      error: { code: 'LIMIT_REACHED', message: 'OPEN_ORDERS' },
+    });
+    for (const o of [first, second]) {
+      await t.asStore(`POST /pharmacies/me/orders/${o.id}/respond`, {
+        items: ITEMS.map((i) => ({ drugId: i.drugId, available: true })),
+      });
+      await t.asStore(`POST /pharmacies/me/orders/${o.id}/dispatch`);
+      const failed = await t.asStore(`POST /pharmacies/me/orders/${o.id}/fail`, {
+        reason: 'CUSTOMER_UNREACHABLE',
+      });
+      expect(failed.json()).toMatchObject({
+        status: 'FAILED',
+        closeReason: 'CUSTOMER_UNREACHABLE',
+      });
+    }
+    expect((await t.place()).json()).toMatchObject({
+      error: { code: 'FORBIDDEN', message: 'ORDERING_PAUSED' },
+    });
+    await t.h.app.close();
+  });
+
+  it('five wrong codes lock the order', async () => {
+    const t = await setup();
+    const o = customerOrder.parse((await t.place()).json());
+    await t.asStore(`POST /pharmacies/me/orders/${o.id}/respond`, {
+      items: ITEMS.map((i) => ({ drugId: i.drugId, available: true })),
+    });
+    await t.asStore(`POST /pharmacies/me/orders/${o.id}/dispatch`);
+    const wrong = o.handoverCode === '0000' ? '1111' : '0000';
+    for (let i = 0; i < 5; i++) {
+      await t.asStore(`POST /pharmacies/me/orders/${o.id}/complete`, { code: wrong });
+    }
+    const locked = await t.asStore(`POST /pharmacies/me/orders/${o.id}/complete`, {
+      code: o.handoverCode,
+    });
+    expect(locked.statusCode).toBe(429);
+    await t.h.app.close();
+  });
+});
+
+describe('the sweep', () => {
+  it('reminds a slow store once at 15 minutes and expires the order at 30', async () => {
+    const t = await setup();
+    const o = customerOrder.parse((await t.place()).json());
+    const start = t.h.clock.now.getTime();
+
+    t.h.clock.now = new Date(start + 10 * MIN);
+    expect(await t.h.app.orders.sweep()).toEqual({ reminded: 0, expired: 0 });
+    t.h.clock.now = new Date(start + 16 * MIN);
+    expect(await t.h.app.orders.sweep()).toEqual({ reminded: 1, expired: 0 });
+    expect(await t.h.app.orders.sweep()).toEqual({ reminded: 0, expired: 0 });
+    t.h.clock.now = new Date(start + 31 * MIN);
+    expect(await t.h.app.orders.sweep()).toEqual({ reminded: 0, expired: 1 });
+
+    const after = customerOrder.parse((await t.h.api(t.customer, 'GET', `/orders/${o.id}`)).json());
+    expect(after).toMatchObject({ status: 'EXPIRED', closeReason: 'NO_RESPONSE' });
+    await settle(t.h);
+    expect(t.pushesTo('pharmacy000001')).toEqual(['নতুন অর্ডার', 'অর্ডারের উত্তর দিন']);
+    expect(t.pushesTo('customer000001')).toEqual(['ফার্মেসি উত্তর দেয়নি']);
+    await t.h.app.close();
+  });
+
+  it('a smaller order the customer never approves expires after two hours', async () => {
+    const t = await setup();
+    const o = customerOrder.parse((await t.place()).json());
+    await t.asStore(`POST /pharmacies/me/orders/${o.id}/respond`, {
+      items: [
+        { drugId: NAPA, available: true },
+        { drugId: SECLO, available: false },
+      ],
+    });
+    t.h.clock.now = new Date(t.h.clock.now.getTime() + 121 * MIN);
+    expect(await t.h.app.orders.sweep()).toEqual({ reminded: 0, expired: 1 });
+    const after = customerOrder.parse((await t.h.api(t.customer, 'GET', `/orders/${o.id}`)).json());
+    expect(after).toMatchObject({ status: 'EXPIRED', closeReason: 'NO_APPROVAL' });
+    await t.h.app.close();
+  });
+});
+
+describe('privacy', () => {
+  const RX: ConfirmItem = {
+    brandName: 'Amlocard',
+    dosageStrength: '5mg',
+    form: 'Tablet',
+    parsedPattern: '1+0+0',
+    mealRelation: 'PC',
+    durationDays: 30,
+    isCritical: false,
+  };
+
+  it('an attached prescription is shown to the store; only the customer’s own may be attached', async () => {
+    const t = await setup();
+    const self = (await t.h.api(t.customer, 'GET', '/circles')).json().profiles[0];
+    const confirmed = await t.h.api(t.customer, 'POST', '/prescriptions/new/confirm', {
+      profileId: self.id,
+      items: [RX],
+    });
+    const prescriptionId = confirmed.json().prescriptionId as string;
+    expect(prescriptionId).toBeTruthy();
+
+    const stranger = await t.h.addUser('tel:8801788888888', { msisdn: '8801788888888' });
+    expect((await t.place({ prescriptionId }, stranger)).statusCode).toBe(404);
+
+    // The customer can pick it from their own list; a stranger's list is empty.
+    const mine = attachablePrescriptionsResponse.parse(
+      (await t.h.api(t.customer, 'GET', '/orders/prescriptions')).json(),
+    );
+    expect(mine.prescriptions).toEqual([
+      expect.objectContaining({
+        id: prescriptionId,
+        items: [{ brandName: 'Amlocard', strength: '5mg' }],
+      }),
+    ]);
+    expect((await t.h.api(stranger, 'GET', '/orders/prescriptions')).json()).toEqual({
+      prescriptions: [],
+    });
+
+    const o = customerOrder.parse((await t.place({ prescriptionId })).json());
+    const seen = pharmacyOrder.parse((await t.asStore(`GET /pharmacies/me/orders/${o.id}`)).json());
+    expect(seen.prescription).toEqual([
+      { brandName: 'Amlocard', strength: '5mg', pattern: '1+0+0', durationDays: 30 },
+    ]);
+    await t.h.app.close();
+  });
+
+  it('the contact is hidden a week after the order ends, and erased with the customer', async () => {
+    const t = await setup();
+    const o = customerOrder.parse((await t.place()).json());
+    await t.h.api(t.customer, 'POST', `/orders/${o.id}/cancel`);
+    const view = async () =>
+      pharmacyOrder.parse((await t.asStore(`GET /pharmacies/me/orders/${o.id}`)).json());
+    expect((await view()).contactPhone).toBe('01712345678');
+
+    t.h.clock.now = new Date(t.h.clock.now.getTime() + 8 * 24 * 60 * MIN);
+    expect(await view()).toMatchObject({ contactName: null, contactPhone: null, address: null });
+
+    const p = customerOrder.parse((await t.place()).json());
+    await t.store.eraseUser(t.customer.id);
+    const erased = pharmacyOrder.parse(
+      (await t.asStore(`GET /pharmacies/me/orders/${p.id}`)).json(),
+    );
+    expect(erased).toMatchObject({ contactName: null, contactPhone: null, address: null });
+    // The store still knows what was ordered.
+    expect(erased.items).toHaveLength(2);
+    await t.h.app.close();
+  });
+});
