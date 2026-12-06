@@ -42,6 +42,14 @@ pnpm --filter @uposhom/mobile export:check   # full Android Metro bundle
 Caregiver push needs FCM credentials: set `GOOGLE_SERVICES_JSON` to the path of `google-services.json` at
 build time. Without it the app still works and SMS carries the alert.
 
+## Google Maps
+
+The delivery-spot and store-pin pickers use a Google map. Set `GOOGLE_MAPS_API_KEY` (a Maps SDK for
+Android key, restricted to `bd.uposhom.app` and the signing SHA-1) before `expo prebuild`: in
+`apps/mobile/.env` for local builds, and as the `GOOGLE_MAPS_API_KEY` repository secret for CI. Without
+it the app builds but the map is blank. The browser preview shows a "use my current location" button
+instead of a map.
+
 ## What is not verified yet
 
 Nothing here has run on a real phone: Notifee exact alarms with the app closed and after a reboot, the

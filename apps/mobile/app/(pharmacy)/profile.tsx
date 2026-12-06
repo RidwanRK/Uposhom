@@ -1,10 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { api } from '../../src/api/endpoints';
 import { Button } from '../../src/components/Button';
 import { Header } from '../../src/components/Header';
+import { MapPicker } from '../../src/components/MapPicker';
 import { Banner, ErrorState, Loading } from '../../src/components/Misc';
 import { Screen } from '../../src/components/Screen';
 import { Text } from '../../src/components/Text';
@@ -27,6 +27,7 @@ export default function StoreProfile() {
   const [phone, setPhone] = useState('');
   const [hours, setHours] = useState('');
   const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
+  const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const notify = useNotify();
@@ -41,20 +42,6 @@ export default function StoreProfile() {
     if (p.lat != null && p.lng != null) setPin({ lat: p.lat, lng: p.lng });
   }, [data]);
 
-  const setLocation = async () => {
-    try {
-      // Coarse location only, and only now that the owner asked for it.
-      const perm = await Location.requestForegroundPermissionsAsync();
-      if (!perm.granted) return setMessage(t('explore.locationDenied'));
-      const pos =
-        (await Location.getLastKnownPositionAsync()) ??
-        (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }));
-      setPin({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-      setMessage(t('pharmacy.pinDone'));
-    } catch {
-      setMessage(t('explore.locationDenied'));
-    }
-  };
 
   const save = async () => {
     setBusy(true);
@@ -115,11 +102,23 @@ export default function StoreProfile() {
             />
             <TextField label={t('pharmacy.hours')} value={hours} onChangeText={setHours} />
             <Text variant="titleMedium">{t('pharmacy.pin')}</Text>
+            {/* Placed by hand on the map: the owner may not be standing in the shop. */}
             <Button
-              label={pin ? t('pharmacy.pinDone') : t('pharmacy.pinSet')}
-              icon="map-marker-outline"
+              label={pin ? t('pharmacy.pinChange') : t('pharmacy.pinSet')}
+              icon={pin ? 'check-circle-outline' : 'map-marker-outline'}
               variant="secondary"
-              onPress={setLocation}
+              onPress={() => setPicking(true)}
+            />
+            <MapPicker
+              visible={picking}
+              initial={pin}
+              title={t('pharmacy.pinMapTitle')}
+              onClose={() => setPicking(false)}
+              onConfirm={(p) => {
+                setPin(p);
+                setPicking(false);
+                setMessage(t('pharmacy.pinDone'));
+              }}
             />
             {pin ? null : <Text variant="caption">{t('pharmacy.pinMissing')}</Text>}
           </>

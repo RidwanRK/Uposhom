@@ -110,6 +110,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     'expo-notifications',
+    // Google map for choosing the delivery spot and the store pin (src/components/MapPicker). The key
+    // is restricted in Google Cloud to bd.uposhom.app + the signing SHA-1. Without it the app still
+    // builds; the map just shows blank tiles.
+    ['react-native-maps', { androidGoogleMapsApiKey: process.env.GOOGLE_MAPS_API_KEY }],
   ],
   extra: {
     // Our own backend only. Mock mode serves seeded synthetic data until the live endpoints land.

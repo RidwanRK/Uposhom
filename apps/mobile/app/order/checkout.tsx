@@ -10,6 +10,8 @@ import { Card } from '../../src/components/Card';
 import { Badge, Chip } from '../../src/components/Chip';
 import { Header } from '../../src/components/Header';
 import { Icon } from '../../src/components/Icon';
+import { MapPicker } from '../../src/components/MapPicker';
+import type { LatLng } from '../../src/components/MapPicker.types';
 import {
   Banner,
   EmptyState,
@@ -52,6 +54,7 @@ export default function Checkout() {
   const [fulfilment, setFulfilment] = useState<Fulfilment>('DELIVERY');
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [name, setName] = useState(contact.name || user?.name || '');
   const [phone, setPhone] = useState(
     contact.phone || (user?.msisdn ? `0${user.msisdn.slice(3)}` : ''),
@@ -83,6 +86,23 @@ export default function Checkout() {
       setMessage(t('explore.locationDenied'));
     } finally {
       setLocating(false);
+    }
+  };
+
+  // The point chosen on the map. An empty address box is filled from it as a starting point (the
+  // phone's own geocoder, no extra API); whatever the customer typed is never overwritten.
+  const pickOnMap = async (point: LatLng) => {
+    setPicking(false);
+    setCoords(point);
+    if (address.trim()) return;
+    try {
+      const [a] = await Location.reverseGeocodeAsync({ latitude: point.lat, longitude: point.lng });
+      const line = a
+        ? [a.name, a.street, a.district, a.city].filter((x, i, all) => x && all.indexOf(x) === i)
+        : [];
+      if (line.length) setAddress(line.join(', '));
+    } catch {
+      // No address suggestion: the customer types it.
     }
   };
 
@@ -250,11 +270,18 @@ export default function Checkout() {
             <Text variant="bodyMedium">{t('order.locationNeeded')}</Text>
           ) : null}
           <Button
-            label={coords ? t('order.locationSet') : t('order.useLocation')}
-            icon={coords ? 'check-circle-outline' : 'crosshairs-gps'}
+            label={coords ? t('order.changeOnMap') : t('order.pickOnMap')}
+            icon={coords ? 'check-circle-outline' : 'map-marker-radius-outline'}
             variant="secondary"
             loading={locating}
-            onPress={() => void locate()}
+            onPress={() => setPicking(true)}
+          />
+          <MapPicker
+            visible={picking}
+            initial={coords}
+            title={t('order.mapTitle')}
+            onClose={() => setPicking(false)}
+            onConfirm={(p) => void pickOnMap(p)}
           />
           {delivery ? (
             <TextField
