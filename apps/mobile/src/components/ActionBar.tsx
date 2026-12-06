@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme/colors';
-import { elevation } from '../theme/spacing';
+import { elevation, radius } from '../theme/spacing';
 
 /**
  * The bar that holds a screen's main action, pinned to the bottom edge in reach of the thumb. It sits
@@ -25,15 +25,15 @@ export function ActionBar({
     <View
       style={[
         {
-          backgroundColor: colors.surface,
+          backgroundColor: colors.surfaceContainerLowest,
           paddingHorizontal: 20,
-          paddingTop: 14,
-          paddingBottom: inset ? Math.max(insets.bottom, 8) + 8 : 12,
+          paddingTop: 16,
+          paddingBottom: inset ? Math.max(insets.bottom, 8) + 8 : 16,
           gap: 8,
           borderTopWidth: 1,
-          borderTopColor: colors.outlineSoft,
-          borderTopLeftRadius: 28,
-          borderTopRightRadius: 28,
+          borderTopColor: colors.outlineVariant,
+          borderTopLeftRadius: radius.xl,
+          borderTopRightRadius: radius.xl,
         },
         elevation.bar,
       ]}

@@ -181,7 +181,7 @@ export default function Signup() {
           style={{
             flexDirection: 'row',
             gap: 10,
-            backgroundColor: colors.mintTint,
+            backgroundColor: colors.tintMint,
             padding: 14,
             borderRadius: 14,
             alignItems: 'flex-start',

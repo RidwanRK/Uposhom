@@ -1,23 +1,26 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useT } from '../i18n';
 import { useActiveProfile, useAlerts, useMemberPhone } from '../hooks/queries';
 import { colors } from '../theme/colors';
-import { MIN_TOUCH, radius } from '../theme/spacing';
+import { BORDER_WIDTH, MIN_TOUCH, elevation, radius } from '../theme/spacing';
 import { BottomSheet } from './BottomSheet';
 import { ContourLines, Wave } from './Decor';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { Avatar } from './Misc';
 import { MemberSheet } from './MemberSheet';
+import { PressableScale } from './Motion';
 import { Text } from './Text';
 
 /**
- * UPOSHOM top app bar (design.md section 5): dependent switcher, mic, bell with count, scan camera.
- * A green panel with sand contour lines and a curved lower edge.
+ * The shared TopBar of the family tabs (design.md, redesign/home_dashboard): an emerald panel with
+ * faint contour lines and the drifting wave edge. On the left a white profile pill (whose routine
+ * this is, and that it can be switched); on the right frosted mic and bell tiles and a solid white
+ * scan tile.
  */
 export function TopBar() {
   const t = useT();
@@ -33,26 +36,34 @@ export function TopBar() {
     <View style={styles.wrap}>
       <StatusBar style="light" />
       <View style={styles.green}>
-        <ContourLines opacity={0.22} />
+        <ContourLines />
         <SafeAreaView edges={['top']}>
           <View style={styles.row}>
-            <Pressable
+            <PressableScale
               accessibilityRole="button"
               accessibilityLabel={t('topBar.switcher')}
               accessibilityState={{ disabled: !canSwitch }}
               onPress={() => canSwitch && setOpen(true)}
               style={styles.switcher}
             >
-              <Avatar emoji={profile?.avatar} size={44} ring />
-              <Text
-                variant="titleMedium"
-                style={{ color: colors.onPrimary, flexShrink: 1 }}
-                numberOfLines={1}
-              >
-                {profile?.name ?? '…'}
-              </Text>
-              {canSwitch ? <Icon name="chevron-down" size={22} color="onPrimary" /> : null}
-            </Pressable>
+              <Avatar
+                emoji={profile?.avatar}
+                size={40}
+                bg={colors.tintSky}
+                border={colors.outlineVariant}
+              />
+              <View style={{ flexShrink: 1 }}>
+                <Text variant="labelLarge" style={{ color: colors.onSurface }} numberOfLines={1}>
+                  {profile?.name ?? '…'}
+                </Text>
+                {canSwitch ? (
+                  <Text variant="labelSmall" numberOfLines={1}>
+                    {t('topBar.switcher')}
+                  </Text>
+                ) : null}
+              </View>
+              {canSwitch ? <Icon name="chevron-down" size={20} color="onSurfaceVariant" /> : null}
+            </PressableScale>
             <View style={{ flex: 1 }} />
             {member ? (
               // A member's own phone: no family alerts, scanning or AI, just this phone's menu.
@@ -78,8 +89,8 @@ export function TopBar() {
                   onPress={() => router.push('/alerts')}
                 />
                 <IconButton
-                  tone="glass"
-                  icon="camera-outline"
+                  tone="solid"
+                  icon="line-scan"
                   label={t('topBar.scan')}
                   onPress={() => router.push('/scan')}
                 />
@@ -101,7 +112,7 @@ export function TopBar() {
         {profiles.map((p) => {
           const current = p.id === profile?.id;
           return (
-            <Pressable
+            <PressableScale
               key={p.id}
               accessibilityRole="button"
               accessibilityState={{ selected: current }}
@@ -116,7 +127,7 @@ export function TopBar() {
                 {p.name}
               </Text>
               {current ? <Icon name="check-circle" size={26} color="primary" /> : null}
-            </Pressable>
+            </PressableScale>
           );
         })}
       </BottomSheet>
@@ -130,18 +141,25 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: 14,
-    paddingRight: 8,
-    paddingTop: 6,
+    gap: 4,
+    paddingLeft: 20,
+    paddingRight: 14,
+    paddingTop: 12,
+    paddingBottom: 4,
     minHeight: MIN_TOUCH + 8,
   },
   switcher: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
     minHeight: MIN_TOUCH,
+    paddingLeft: 6,
+    paddingRight: 14,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceContainerLowest,
     flexShrink: 1,
-    maxWidth: '55%',
+    maxWidth: '58%',
+    ...elevation.card,
   },
   option: {
     flexDirection: 'row',
@@ -150,8 +168,8 @@ const styles = StyleSheet.create({
     minHeight: MIN_TOUCH + 8,
     padding: 10,
     borderRadius: radius.lg,
-    borderWidth: 1.5,
-    borderColor: colors.outlineSoft,
+    borderWidth: BORDER_WIDTH,
+    borderColor: colors.outlineVariant,
   },
-  optionOn: { backgroundColor: colors.mintTint, borderColor: colors.primary },
+  optionOn: { backgroundColor: colors.tintMint, borderColor: colors.primary },
 });

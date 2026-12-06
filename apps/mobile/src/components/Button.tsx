@@ -1,7 +1,9 @@
 import type { StyleProp, ViewStyle } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useSettings, TEXT_SCALE_LARGE } from '../store/settings';
 import { colors } from '../theme/colors';
 import { Icon, type IconName } from './Icon';
+import { flexOf, usePressScale } from './Motion';
 import { Button as GButton, ButtonSpinner, ButtonText } from './ui/button';
 
 type Variant = 'primary' | 'secondary' | 'tonal' | 'danger' | 'success' | 'ghost' | 'light';
@@ -22,21 +24,22 @@ const TO_GLUESTACK: Record<Variant, GVariant> = {
 const FG: Record<GVariant | 'disabled', string> = {
   primary: colors.onPrimary,
   outline: colors.primary,
-  tonal: colors.onPrimaryContainer,
-  danger: colors.onError,
-  success: colors.onPrimary,
+  tonal: colors.onTintMint,
+  danger: colors.onEmergency,
+  success: colors.onTaken,
   ghost: colors.primary,
   light: colors.primary,
   disabled: colors.onSurfaceVariant,
 };
 
-const LABEL = { md: [16, 23], lg: [17, 24], xl: [18, 26] } as const;
+/** label-lg (15/20) for every button; the screen's main action and emergencies step up. */
+const LABEL = { md: [15, 20], lg: [16, 22], xl: [18, 26] } as const;
 
 interface Props {
   label: string;
   onPress?: () => void;
   variant?: Variant;
-  /** md is 56dp (every button), lg 64dp for a screen's main action, xl 72dp for emergencies. */
+  /** md is 56dp (every button), lg 60dp for a screen's main action, xl 72dp for emergencies. */
   size?: 'md' | 'lg' | 'xl';
   icon?: IconName;
   loading?: boolean;
@@ -48,9 +51,9 @@ interface Props {
 }
 
 /**
- * The app's button: a gluestack-ui Button styled for Uposhom (src/components/ui/button). Pill shaped,
- * at least 56dp tall (design.md section 4); the label grows with the larger-text setting and wraps
- * instead of being cut off.
+ * The app's button: a gluestack-ui Button styled for Uposhom (src/components/ui/button). A full
+ * capsule at least 56dp tall with the design.md spring press (scale 0.96); the label grows with the
+ * larger-text setting and wraps instead of being cut off.
  */
 export function Button({
   label,
@@ -70,11 +73,17 @@ export function Button({
   const fg = FG[g];
   const [fontSize, lineHeight] = LABEL[size];
   const scale = large ? TEXT_SCALE_LARGE : 1;
+  const press = usePressScale(!inactive);
   return (
+    <Animated.View
+      style={[press.style, fullWidth ? { alignSelf: 'stretch' } : { alignSelf: 'flex-start' }, flexOf(style)]}
+    >
     <GButton
       variant={g}
       size={size}
       onPress={onPress}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
       isDisabled={inactive}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -82,10 +91,10 @@ export function Button({
       accessibilityState={{ disabled: inactive, busy: !!loading }}
       android_ripple={
         variant === 'ghost' || variant === 'secondary' || variant === 'light'
-          ? { color: 'rgba(19,107,88,0.12)' }
+          ? { color: 'rgba(0,97,79,0.12)' }
           : { color: 'rgba(255,255,255,0.25)' }
       }
-      style={[fullWidth ? { alignSelf: 'stretch' } : { alignSelf: 'flex-start' }, style]}
+      style={[{ alignSelf: 'stretch' }, style, { flex: undefined }]}
     >
       {loading ? (
         <ButtonSpinner color={fg} />
@@ -104,5 +113,6 @@ export function Button({
         </>
       )}
     </GButton>
+    </Animated.View>
   );
 }

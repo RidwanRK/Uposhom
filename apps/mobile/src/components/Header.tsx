@@ -29,11 +29,11 @@ export function Header({ title, right, onBack, noBack }: Props) {
       <View style={styles.safe}>
         <StatusBar style="light" />
         <View style={styles.green}>
-          <ContourLines opacity={0.22} />
+          <ContourLines />
           <SafeAreaView edges={['top']}>
             <View style={styles.rootRow}>
               <Text
-                variant="headlineMedium"
+                variant="headlineLarge"
                 style={{ flex: 1, color: colors.onPrimary }}
                 numberOfLines={1}
                 accessibilityRole="header"
@@ -58,7 +58,7 @@ export function Header({ title, right, onBack, noBack }: Props) {
           onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))}
         />
         <Text
-          variant="titleLarge"
+          variant="headlineMedium"
           style={styles.title}
           numberOfLines={1}
           accessibilityRole="header"
@@ -79,7 +79,9 @@ const styles = StyleSheet.create({
     minHeight: MIN_TOUCH + 12,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    paddingBottom: 4,
   },
   title: { flex: 1, textAlign: 'center', paddingHorizontal: 4 },
   side: { minWidth: MIN_TOUCH, alignItems: 'flex-end' },
@@ -88,6 +90,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 6,
+    paddingTop: 12,
   },
 });

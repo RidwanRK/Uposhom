@@ -1,10 +1,10 @@
-import { useState } from 'react';
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Button } from '../../src/components/Button';
-import { HeroArt } from '../../src/components/Decor';
+import { LogoBadge } from '../../src/components/Decor';
 import { HeroLayout } from '../../src/components/HeroLayout';
 import { Icon, type IconName } from '../../src/components/Icon';
+import { PressableScale } from '../../src/components/Motion';
 import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
 import { useT } from '../../src/i18n';
@@ -42,8 +42,8 @@ export default function AccountType() {
               onChange={setLanguage}
             />
           </View>
-          <HeroArt width={210} />
-          <Text variant="headlineLarge" style={styles.appName}>
+          <LogoBadge />
+          <Text variant="displayLarge" style={styles.appName}>
             {t('common.appName')}
           </Text>
           <Text variant="bodyLarge" style={styles.tagline}>
@@ -52,7 +52,7 @@ export default function AccountType() {
         </>
       }
     >
-      <Text variant="headlineSmall" style={{ textAlign: 'center' }} accessibilityRole="header">
+      <Text variant="headlineMedium" accessibilityRole="header">
         {t('auth.accountType.title')}
       </Text>
       <TypeCard
@@ -99,48 +99,47 @@ function TypeCard({
   sub: string;
   onPress: () => void;
 }) {
-  const [pressed, setPressed] = useState(false);
   const c = tints[tint];
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityLabel={title}
       onPress={onPress}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
-      // A plain style array: NativeWind's Pressable wrapper can drop a style function.
-      style={[styles.card, { backgroundColor: c.bg }, pressed && styles.pressed]}
+      style={[styles.card, { backgroundColor: c.bg }]}
     >
       <View style={styles.iconWrap}>
-        <Icon name={icon} size={32} color={c.fg} />
+        <Icon name={icon} size={30} color={c.fg} />
       </View>
-      <View style={{ flex: 1, gap: 4 }}>
-        <Text variant="titleMedium">{title}</Text>
-        <Text variant="bodyMedium">{sub}</Text>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text variant="titleLarge">{title}</Text>
+        <Text variant="bodyMedium" style={{ color: c.fg }}>
+          {sub}
+        </Text>
       </View>
       <View style={styles.go}>
         <Icon name="arrow-right" size={22} color={colors.onPrimary} />
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }
 
 const styles = StyleSheet.create({
-  appName: { color: colors.onPrimary, fontSize: 34, lineHeight: 46, textAlign: 'center' },
-  tagline: { color: colors.onPrimary, textAlign: 'center', marginTop: -6, marginBottom: 4 },
+  appName: { color: colors.onPrimary, textAlign: 'center', marginTop: 4 },
+  tagline: { color: colors.onPrimaryContainer, textAlign: 'center', marginTop: -10, marginBottom: 8 },
   card: {
-    minHeight: MIN_TOUCH * 1.8,
+    minHeight: MIN_TOUCH * 1.6,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: 12,
     padding: 16,
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
   },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
   iconWrap: {
-    width: 60,
-    height: 60,
-    borderRadius: 20,
+    width: 56,
+    height: 56,
+    borderRadius: radius.md,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',

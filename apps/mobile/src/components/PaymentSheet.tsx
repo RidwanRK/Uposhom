@@ -177,8 +177,10 @@ export function PaymentSheet({
 
       {step === 'price' ? (
         <>
-          <View style={{ backgroundColor: colors.mintTint, padding: 16, borderRadius: 12 }}>
-            <Text variant="headlineSmall">{purpose ? t(`pay.prices.${purpose}`) : null}</Text>
+          <View style={{ backgroundColor: colors.tintMint, padding: 16, borderRadius: 12 }}>
+            <Text variant="numberLarge" style={{ fontSize: 22, lineHeight: 30 }}>
+            {purpose ? t(`pay.prices.${purpose}`) : null}
+          </Text>
           </View>
           {askPhone ? (
             <TextField
@@ -246,19 +248,19 @@ export function PaymentSheet({
       ) : null}
       {step === 'noBalance' ? (
         <>
-          <Result icon="wallet-outline" tone="tertiary" text={t('pay.noBalance')} />
+          <Result icon="wallet-outline" tone="snooze" text={t('pay.noBalance')} />
           <Button label={t('common.close')} variant="secondary" onPress={close} />
         </>
       ) : null}
       {step === 'slow' ? (
         <>
-          <Result icon="timer-sand" tone="tertiary" text={t('pay.slow')} />
+          <Result icon="timer-sand" tone="snooze" text={t('pay.slow')} />
           <Button label={t('common.close')} variant="secondary" onPress={close} />
         </>
       ) : null}
       {step === 'failed' ? (
         <>
-          <Result icon="alert-circle-outline" tone="tertiary" text={t('pay.failed')} />
+          <Result icon="alert-circle-outline" tone="snooze" text={t('pay.failed')} />
           <Button label={t('common.retry')} onPress={reset} />
         </>
       ) : null}
@@ -272,7 +274,7 @@ function Result({
   text,
 }: {
   icon: React.ComponentProps<typeof Icon>['name'];
-  tone: 'primary' | 'taken' | 'tertiary';
+  tone: 'primary' | 'taken' | 'snooze';
   text: string;
 }) {
   return (
