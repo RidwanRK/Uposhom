@@ -60,6 +60,7 @@ const PHARMACY_ROUTES: ReadonlySet<string> = new Set([
   'GET /api/v1/pharmacies/me',
   'PUT /api/v1/pharmacies/me/profile',
   'PUT /api/v1/pharmacies/me/stock/:drugId',
+  'GET /api/v1/pharmacies/me/dashboard',
   'GET /api/v1/pharmacies/me/orders',
   'GET /api/v1/pharmacies/me/orders/:id',
   'POST /api/v1/pharmacies/me/orders/:id/respond',

@@ -15,6 +15,7 @@ import {
   memberDevices,
   notices,
   pharmacies,
+  pharmacyDailyStats,
   pharmacyOrderItems,
   pharmacyOrders,
   pharmacyStock,
@@ -1077,6 +1078,17 @@ export function createPostgresDomainStore(db: Db): DomainStore {
           .orderBy(asc(pharmacyOrders.createdAt), asc(pharmacyOrders.id));
         return rows.map(toOrder);
       },
+      async listForPharmacySince(pharmacyId, since) {
+        return withItems(
+          await db
+            .select()
+            .from(pharmacyOrders)
+            .where(
+              and(eq(pharmacyOrders.pharmacyId, pharmacyId), gte(pharmacyOrders.createdAt, since)),
+            )
+            .orderBy(asc(pharmacyOrders.createdAt), asc(pharmacyOrders.id)),
+        );
+      },
       async listUnreminded(before) {
         const rows = await db
           .select()
@@ -1090,6 +1102,45 @@ export function createPostgresDomainStore(db: Db): DomainStore {
           )
           .orderBy(asc(pharmacyOrders.createdAt), asc(pharmacyOrders.id));
         return rows.map(toOrder);
+      },
+    },
+    pharmacyStats: {
+      async bump(rows) {
+        // One row per key: Postgres refuses to update the same row twice in one statement.
+        const merged = new Map<string, (typeof rows)[number]>();
+        for (const r of rows) {
+          const key = `${r.pharmacyId}|${r.day}|${r.drugBrandId}`;
+          const m = merged.get(key);
+          if (m) merged.set(key, { ...m, shown: m.shown + r.shown, missed: m.missed + r.missed });
+          else merged.set(key, { ...r });
+        }
+        if (!merged.size) return;
+        await db
+          .insert(pharmacyDailyStats)
+          .values([...merged.values()])
+          .onConflictDoUpdate({
+            target: [
+              pharmacyDailyStats.pharmacyId,
+              pharmacyDailyStats.day,
+              pharmacyDailyStats.drugBrandId,
+            ],
+            set: {
+              shown: sql`${pharmacyDailyStats.shown} + excluded.shown`,
+              missed: sql`${pharmacyDailyStats.missed} + excluded.missed`,
+            },
+          });
+      },
+      async since(pharmacyId, fromDay) {
+        return db
+          .select()
+          .from(pharmacyDailyStats)
+          .where(
+            and(
+              eq(pharmacyDailyStats.pharmacyId, pharmacyId),
+              gte(pharmacyDailyStats.day, fromDay),
+            ),
+          )
+          .orderBy(asc(pharmacyDailyStats.day), asc(pharmacyDailyStats.drugBrandId));
       },
     },
     summaries: {

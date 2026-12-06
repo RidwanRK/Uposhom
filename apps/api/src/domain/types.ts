@@ -238,6 +238,16 @@ export interface OrderItemRecord {
   available: boolean | null;
 }
 
+/** One day's count of how often a store was shown ('' drug) or shown for a medicine. */
+export interface PharmacyStatRow {
+  pharmacyId: string;
+  /** Dhaka date, YYYY-MM-DD. */
+  day: string;
+  drugBrandId: string;
+  shown: number;
+  missed: number;
+}
+
 /** What a status change may set besides the status. */
 export type OrderPatch = Partial<
   Pick<
@@ -616,6 +626,17 @@ export interface DomainStore {
     listExpired(now: Date): Promise<OrderRecord[]>;
     /** REQUESTED orders placed at or before `before` that have not been reminded about. */
     listUnreminded(before: Date): Promise<OrderRecord[]>;
+    /** The store's orders placed at or after `since`, oldest first, with their items. */
+    listForPharmacySince(
+      pharmacyId: string,
+      since: Date,
+    ): Promise<Array<{ order: OrderRecord; items: OrderItemRecord[] }>>;
+  };
+  pharmacyStats: {
+    /** Adds the counts to each row's day (creating it when needed). */
+    bump(rows: PharmacyStatRow[]): Promise<void>;
+    /** The store's rows from `fromDay` (YYYY-MM-DD) on. */
+    since(pharmacyId: string, fromDay: string): Promise<PharmacyStatRow[]>;
   };
   settings: {
     get(userId: string): Promise<SettingsRecord | null>;

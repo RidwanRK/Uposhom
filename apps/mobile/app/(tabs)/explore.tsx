@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import type { DrugBrand, NearbyPharmacy } from '@uposhom/shared';
 import { api } from '../../src/api/endpoints';
 import { Button } from '../../src/components/Button';
@@ -110,7 +110,7 @@ export default function Explore() {
 
       {selected ? <Comparison drug={selected} /> : null}
 
-      <Pharmacies drugId={selected?.id} />
+      <Pharmacies drug={selected} />
     </ScrollView>
   );
 }
@@ -233,8 +233,9 @@ function DrugCard({ drug, saving }: { drug: DrugBrand; saving?: number | null })
   );
 }
 
-function Pharmacies({ drugId }: { drugId?: string }) {
+function Pharmacies({ drug }: { drug: DrugBrand | null }) {
   const t = useT();
+  const drugId = drug?.id;
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [area, setArea] = useState('');
   const [denied, setDenied] = useState(false);
@@ -315,15 +316,35 @@ function Pharmacies({ drugId }: { drugId?: string }) {
       ) : (q.data?.pharmacies.length ?? 0) === 0 ? (
         <EmptyState icon="store-off-outline" title={t('explore.noPharmacy')} />
       ) : (
-        q.data?.pharmacies.map((p) => <PharmacyCard key={p.id} p={p} />)
+        q.data?.pharmacies.map((p) => <PharmacyCard key={p.id} p={p} drug={drug} />)
       )}
       {drugId ? <Text variant="caption">{t('explore.stockNote')}</Text> : null}
     </View>
   );
 }
 
-function PharmacyCard({ p }: { p: NearbyPharmacy }) {
+/** A store near you. Ordering is online: the chosen medicine goes into the order, this store first. */
+function PharmacyCard({ p, drug }: { p: NearbyPharmacy; drug: DrugBrand | null }) {
   const t = useT();
+  const canOrder = useSession((s) => s.user?.role === 'FAMILY_ADMIN');
+  const add = useCart((s) => s.add);
+  const inOrder = useCart((s) => (drug ? s.items.some((i) => i.drugId === drug.id) : false));
+  const orderHere = () => {
+    if (drug && drug.indicativePrice > 0 && !inOrder) {
+      add(
+        {
+          drugId: drug.id,
+          nameEn: drug.nameEn,
+          nameBn: drug.nameBn,
+          strength: drug.strength,
+          form: drug.form,
+          indicativePrice: drug.indicativePrice,
+        },
+        defaultQty(drug.form),
+      );
+    }
+    router.push({ pathname: '/order/checkout', params: { store: p.id } });
+  };
   return (
     <Card style={{ gap: 10 }} borderColor={p.isPartner ? colors.primary : undefined}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -360,12 +381,9 @@ function PharmacyCard({ p }: { p: NearbyPharmacy }) {
           ) : null}
         </View>
       ) : null}
-      <Button
-        label={`${t('explore.call')} · ${toBn(p.phone)}`}
-        icon="phone"
-        variant="tonal"
-        onPress={() => void Linking.openURL(`tel:${p.phone}`)}
-      />
+      {canOrder ? (
+        <Button label={t('order.orderOnline')} icon="cart-arrow-right" onPress={orderHere} />
+      ) : null}
     </Card>
   );
 }

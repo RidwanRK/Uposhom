@@ -6,10 +6,12 @@ import {
   attachablePrescriptionsResponse,
   customerOrder,
   customerOrdersResponse,
+  dashboardQuery,
   declineOrderBody,
   failOrderBody,
   orderQuoteBody,
   orderQuoteResponse,
+  pharmacyDashboard,
   pharmacyOrder,
   pharmacyOrdersResponse,
   respondOrderBody,
@@ -65,6 +67,11 @@ export function orderRoutes(orders: OrderService) {
     );
 
     // The pharmacy
+    app.get('/pharmacies/me/dashboard', async (req) =>
+      pharmacyDashboard.parse(
+        await orders.dashboard(userOf(req), parse(dashboardQuery, req.query).days as 7 | 30),
+      ),
+    );
     app.get('/pharmacies/me/orders', async (req) =>
       pharmacyOrdersResponse.parse(await orders.listForStore(userOf(req))),
     );

@@ -965,6 +965,83 @@ export function domainContract(label: string, make: () => Promise<DomainUnderTes
         expect(kept?.items).toHaveLength(2);
       }));
 
+    it('adds up a store’s daily counts and lists its orders since a time', () =>
+      withStore(async (t) => {
+        const ownerId = uid('usr');
+        await t.addUser(ownerId);
+        const shop = {
+          id: uid('phm'),
+          ownerUserId: ownerId,
+          name: 'Shanti',
+          address: null,
+          lat: null,
+          lng: null,
+          phone: null,
+          openingHours: null,
+          isPartner: false,
+          priorityListing: false,
+          createdAt: at(0),
+        };
+        await t.store.pharmacies.save(shop);
+        const row = (day: string, drugBrandId: string, shown: number, missed: number) => ({
+          pharmacyId: shop.id,
+          day,
+          drugBrandId,
+          shown,
+          missed,
+        });
+        // The same key twice in one call, and again later: all added up.
+        await t.store.pharmacyStats.bump([
+          row('2026-11-21', '', 1, 0),
+          row('2026-11-22', '', 1, 0),
+          row('2026-11-22', '', 1, 0),
+          row('2026-11-22', 'dgda-a', 1, 1),
+        ]);
+        await t.store.pharmacyStats.bump([row('2026-11-22', 'dgda-a', 2, 1)]);
+        await t.store.pharmacyStats.bump([]);
+        expect(await t.store.pharmacyStats.since(shop.id, '2026-11-22')).toEqual([
+          row('2026-11-22', '', 2, 0),
+          row('2026-11-22', 'dgda-a', 3, 2),
+        ]);
+        expect(await t.store.pharmacyStats.since('phm_none', '2026-01-01')).toEqual([]);
+
+        const base = {
+          code: 'K7Q2M9',
+          pharmacyId: shop.id,
+          customerUserId: null,
+          prescriptionId: null,
+          fulfilment: 'PICKUP' as const,
+          status: 'REQUESTED' as const,
+          itemsTotalPaisa: 120,
+          deliveryFeePaisa: 0,
+          distanceKm: null,
+          contactName: null,
+          contactPhoneEnc: null,
+          address: null,
+          lat: null,
+          lng: null,
+          note: null,
+          handoverCode: '0420',
+          codeAttempts: 0,
+          closeReason: null,
+          expiresAt: null,
+          remindedAt: null,
+          respondedAt: null,
+          dispatchedAt: null,
+          closedAt: null,
+        };
+        const early = { ...base, id: uid('ord'), createdAt: at(0) };
+        const late = { ...base, id: uid('ord'), createdAt: at(60) };
+        await t.store.orders.create(late, []);
+        await t.store.orders.create(early, []);
+        expect(
+          (await t.store.orders.listForPharmacySince(shop.id, at(0))).map((r) => r.order.id),
+        ).toEqual([early.id, late.id]);
+        expect(
+          (await t.store.orders.listForPharmacySince(shop.id, at(30))).map((r) => r.order.id),
+        ).toEqual([late.id]);
+      }));
+
     it('remembers paid doctor summaries once, and forgets them with the profile', () =>
       withStore(async (t) => {
         const { self } = await owner(t);

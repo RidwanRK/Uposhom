@@ -212,7 +212,6 @@ uposhom/
 │   ├── dgda-drugs.json              # Generated drug catalogue (~21.4k allopathic brands: generic, strength, form, maker, indicative price); built by `pnpm drugs:import`, do not edit by hand
 │   ├── drug-overrides.json          # 152 hand-verified entries (Bangla names, spelling aliases, therapeutic class) merged over the generated catalogue; ids stay stable
 │   ├── raw/medicine.csv             # Source dataset for the import (MedEx-derived; check its licence before public release)
-│   ├── pharmacies.json              # 10 partner pharmacies with mock coordinates
 │   ├── glossary.json                # 40 common lab tests with lay-Bangla explanations
 │   ├── health-tips.json             # Rotating health advice for facts carousel
 │   ├── synthetic-history.json       # Labelled synthetic symptom logs and past prescriptions for the Insights demo

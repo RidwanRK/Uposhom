@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { router } from 'expo-router';
 import { View } from 'react-native';
 import { api } from '../../src/api/endpoints';
 import { Badge } from '../../src/components/Chip';
@@ -11,7 +12,7 @@ import { qk } from '../../src/hooks/queries';
 import { useT } from '../../src/i18n';
 
 /**
- * Pharmacy tab 2: monthly carrier-billed plan with the same consent disclosure as Family Circle
+ * The pharmacy plan (opened from the dashboard and Settings, not a tab): monthly carrier-billed plan with the same consent disclosure as Family Circle
  * (amount, currency, monthly renewal) and an opt-out button. Shows Partner status and priority listing.
  */
 export default function PharmacySubscription() {
@@ -22,7 +23,10 @@ export default function PharmacySubscription() {
 
   return (
     <>
-      <Header title={t('pharmacy.subTitle')} noBack />
+      <Header
+        title={t('pharmacy.subTitle')}
+        onBack={() => router.navigate('/(pharmacy)/dashboard')}
+      />
       <Screen edges={[]}>
         <Card style={{ gap: 10 }}>
           <Text variant="titleMedium">{t('pharmacy.partnerStatus')}</Text>

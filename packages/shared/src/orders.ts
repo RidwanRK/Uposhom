@@ -188,3 +188,63 @@ export const respondOrderBody = z.object({
 export const declineOrderBody = z.object({ reason: declineReason });
 export const completeOrderBody = z.object({ code: z.string().regex(/^\d{4}$/) });
 export const failOrderBody = z.object({ reason: failReason });
+
+/**
+ * The pharmacy's dashboard: what Uposhom brought the store in the last 7 or 30 days. Money in taka.
+ * `missedDemand` (medicines customers wanted that the store did not have) is a Partner feature:
+ * null when the store has no active plan.
+ */
+export const pharmacyDashboard = z.object({
+  days: z.number().int(),
+  partner: z.boolean(),
+  /** Orders waiting for an answer now, and orders in progress now. */
+  waiting: z.number().int(),
+  inProgress: z.number().int(),
+  /** Times customers were shown the store, in drug search and the order store picker. */
+  shown: z.number().int(),
+  received: z.number().int(),
+  completed: z.number().int(),
+  /** Expired without an answer. */
+  missed: z.number().int(),
+  declined: z.number().int(),
+  /** Accepted ÷ received, 0–100; null with no orders. */
+  acceptanceRate: z.number().nullable(),
+  avgResponseMinutes: z.number().nullable(),
+  /** Completed orders: everything the customers paid, and the delivery charges in it. */
+  sales: z.number(),
+  deliveryEarned: z.number(),
+  customers: z.number().int(),
+  repeatCustomers: z.number().int(),
+  daily: z.array(
+    z.object({ date: z.string(), received: z.number().int(), completed: z.number().int() }),
+  ),
+  topMedicines: z.array(
+    z.object({
+      drugId: z.string(),
+      nameEn: z.string(),
+      nameBn: z.string(),
+      strength: z.string(),
+      qty: z.number().int(),
+      orders: z.number().int(),
+    }),
+  ),
+  missedDemand: z
+    .array(
+      z.object({
+        drugId: z.string(),
+        nameEn: z.string(),
+        nameBn: z.string(),
+        strength: z.string(),
+        times: z.number().int(),
+      }),
+    )
+    .nullable(),
+});
+export type PharmacyDashboard = z.infer<typeof pharmacyDashboard>;
+export const dashboardQuery = z.object({
+  days: z.coerce
+    .number()
+    .int()
+    .pipe(z.union([z.literal(7), z.literal(30)]))
+    .default(7),
+});

@@ -616,6 +616,26 @@ export const pharmacyOrderItems = pgTable(
   ],
 );
 
+/**
+ * How often customers were shown each store, per Dhaka day: in drug search and in the order store
+ * picker. `drug_brand_id` is '' for the store itself, or the medicine searched or ordered;
+ * `missed` counts the times the store was shown without that medicine in stock (demand it lost).
+ * Counts only: nothing about who searched.
+ */
+export const pharmacyDailyStats = pgTable(
+  'pharmacy_daily_stats',
+  {
+    pharmacyId: text('pharmacy_id')
+      .notNull()
+      .references(() => pharmacies.id, { onDelete: 'cascade' }),
+    day: date('day').notNull(),
+    drugBrandId: text('drug_brand_id').notNull().default(''),
+    shown: integer('shown').notNull().default(0),
+    missed: integer('missed').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.pharmacyId, t.day, t.drugBrandId] })],
+);
+
 // ---------------------------------------------------------------- traces and audit
 
 export const agentTraces = pgTable(
