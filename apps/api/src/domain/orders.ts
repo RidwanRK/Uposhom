@@ -1,0 +1,834 @@
+/**
+ * Medicine orders: a customer picks medicines, then a store. The store's own staff deliver (or the
+ * customer collects) and the customer pays cash. Prices are fixed: each medicine's catalogue price,
+ * copied into the order when it is placed, plus a delivery charge by distance that the pharmacy
+ * keeps. A pharmacy can say which medicines it has, never change a price.
+ *
+ * Every listed store receives orders. Partners (an active pharmacy plan) also get an SMS for a new
+ * order, as they are Applink subscribers; everyone gets a push.
+ */
+import { randomInt, randomUUID } from 'node:crypto';
+import { getDrugById } from '@uposhom/ai';
+import { toDhakaIso } from '@uposhom/schedule-engine';
+import type {
+  AttachablePrescription,
+  CreateOrderBody,
+  CustomerOrder,
+  OrderItemInput,
+  OrderLine,
+  OrderQuoteBody,
+  OrderQuoteResponse,
+  PharmacyOrder,
+  QuoteStore,
+} from '@uposhom/shared';
+import { DomainError } from './errors.js';
+import { km } from './features.js';
+import type {
+  DomainStore,
+  OrderItemRecord,
+  OrderRecord,
+  OrderStatus,
+  PharmacyRecord,
+} from './types.js';
+
+const MIN = 60_000;
+const DAY = 86_400_000;
+
+export const ORDER_JOB = { queue: 'job.orders.sweep', cron: '*/5 * * * *' } as const;
+
+export const ORDER_RULES = {
+  /** A new order waits this long for the pharmacy. */
+  respondMinutes: 30,
+  /** The pharmacy is reminded once after this long. */
+  remindAfterMinutes: 15,
+  /** A smaller order waits this long for the customer's approval. */
+  approveHours: 2,
+  /** Pickup stores are offered within this distance of the customer. */
+  pickupMaxKm: 10,
+  maxOpenPerCustomer: 2,
+  /** This many failed deliveries in the window pause a customer's ordering. */
+  failedToPause: 2,
+  failedWindowDays: 30,
+  /** The pharmacy stops seeing the customer's contact this long after the order ends. */
+  contactHiddenAfterDays: 7,
+  maxCodeAttempts: 5,
+  quoteStores: 20,
+  listLimit: 50,
+} as const;
+
+/** Delivery charge: base + per km × whole km (rounded up), up to `maxKm`. Set by Uposhom. */
+export interface DeliveryRates {
+  baseFeePaisa: number;
+  perKmPaisa: number;
+  maxKm: number;
+}
+
+export const DEFAULT_DELIVERY: DeliveryRates = { baseFeePaisa: 3000, perKmPaisa: 1000, maxKm: 5 };
+
+/** The rates from DELIVERY_BASE_FEE, DELIVERY_PER_KM_FEE (decimal BDT) and DELIVERY_MAX_KM. */
+export function deliveryRates(env: {
+  DELIVERY_BASE_FEE?: string | undefined;
+  DELIVERY_PER_KM_FEE?: string | undefined;
+  DELIVERY_MAX_KM?: number | undefined;
+}): DeliveryRates {
+  const paisa = (v: string | undefined, d: number) => (v ? Math.round(Number(v) * 100) : d);
+  return {
+    baseFeePaisa: paisa(env.DELIVERY_BASE_FEE, DEFAULT_DELIVERY.baseFeePaisa),
+    perKmPaisa: paisa(env.DELIVERY_PER_KM_FEE, DEFAULT_DELIVERY.perKmPaisa),
+    maxKm: env.DELIVERY_MAX_KM || DEFAULT_DELIVERY.maxKm,
+  };
+}
+
+export function deliveryFeePaisa(distanceKm: number, rates: DeliveryRates): number {
+  return rates.baseFeePaisa + rates.perKmPaisa * Math.max(1, Math.ceil(distanceKm - 1e-9));
+}
+
+const OPEN: OrderStatus[] = [
+  'REQUESTED',
+  'AWAITING_CUSTOMER',
+  'ACCEPTED',
+  'OUT_FOR_DELIVERY',
+  'READY_FOR_PICKUP',
+];
+const isOpen = (s: OrderStatus) => OPEN.includes(s);
+
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const newCode = () =>
+  Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
+const newId = () => `ord_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+const taka = (paisa: number) => Math.round(paisa) / 100;
+const iso = (d: Date | null) => (d ? toDhakaIso(d.getTime()) : null);
+const toBnDigits = (v: string | number) =>
+  String(v).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'.charAt(Number(d)));
+
+/** 01XXXXXXXXX, whatever prefix was typed. */
+const localNumber = (phone: string) => phone.replace(/^\+?88/, '');
+
+export interface OrderDeps {
+  store: DomainStore;
+  now: () => Date;
+  isPremium: (userId: string) => Promise<boolean>;
+  accountType: (userId: string) => Promise<'INDIVIDUAL' | 'PHARMACY' | null>;
+  /** The account's Applink subscriber id, when it has one. */
+  subscriberOf: (userId: string) => Promise<string | null>;
+  useSms: (userId: string) => Promise<{ allowed: boolean }>;
+  sendSms: (msg: {
+    subscriberId: string;
+    message: string;
+    purpose: string;
+    idempotencyKey: string;
+  }) => Promise<void>;
+  push: (msg: {
+    userId: string;
+    title: string;
+    body: string;
+    data: Record<string, string>;
+    idempotencyKey: string;
+  }) => Promise<void>;
+  encryptPhone: (phone: string) => string;
+  decryptPhone: (enc: string) => string | null;
+  delivery: DeliveryRates;
+  log: { info: (obj: object, msg: string) => void };
+}
+
+export function createOrderService(deps: OrderDeps) {
+  const { store } = deps;
+
+  // ---------------------------------------------------------------- pricing
+
+  type Priced = OrderLine & { unitPricePaisa: number };
+
+  /** The chosen medicines at their catalogue prices. */
+  function price(items: OrderItemInput[]): Priced[] {
+    const seen = new Set<string>();
+    return items.map((i) => {
+      if (seen.has(i.drugId)) {
+        throw new DomainError('INVALID_INPUT', 400, { message: 'DUPLICATE_ITEM' });
+      }
+      seen.add(i.drugId);
+      const d = getDrugById(i.drugId);
+      if (!d) throw new DomainError('NOT_FOUND', 404, { details: { drugId: i.drugId } });
+      const unitPricePaisa = Math.round(d.indicativePrice * 100);
+      if (!(unitPricePaisa > 0)) {
+        throw new DomainError('INVALID_INPUT', 400, {
+          message: 'NO_PRICE',
+          details: { drugId: i.drugId },
+        });
+      }
+      return {
+        drugId: d.id,
+        nameEn: d.nameEn,
+        nameBn: d.nameBn,
+        strength: d.strength,
+        form: d.form,
+        unitPrice: taka(unitPricePaisa),
+        unitPricePaisa,
+        qty: i.qty,
+        lineTotal: taka(unitPricePaisa * i.qty),
+      };
+    });
+  }
+
+  const sumPaisa = (lines: Array<{ unitPricePaisa: number; qty: number }>) =>
+    lines.reduce((s, l) => s + l.unitPricePaisa * l.qty, 0);
+
+  /** Stores that can take orders: filled in, and their owner still has an account. */
+  const orderable = (p: PharmacyRecord) => !!p.name && !!p.ownerUserId;
+
+  const distanceTo = (p: PharmacyRecord, at: { lat: number; lng: number } | null) =>
+    at && p.lat !== null && p.lng !== null ? km(at, { lat: p.lat, lng: p.lng }) : null;
+
+  const pointOf = (b: { lat?: number | undefined; lng?: number | undefined }) =>
+    b.lat !== undefined && b.lng !== undefined ? { lat: b.lat, lng: b.lng } : null;
+
+  // ---------------------------------------------------------------- customer
+
+  async function requireCustomer(userId: string): Promise<void> {
+    if ((await deps.accountType(userId)) === 'PHARMACY') throw new DomainError('FORBIDDEN', 403);
+  }
+
+  /** POST /orders/quote: the store picker. */
+  async function quote(userId: string, body: OrderQuoteBody): Promise<OrderQuoteResponse> {
+    await requireCustomer(userId);
+    const lines = price(body.items);
+    const at = pointOf(body);
+    if (body.fulfilment === 'DELIVERY' && !at) {
+      throw new DomainError('INVALID_INPUT', 400, { message: 'LOCATION' });
+    }
+    const itemsTotalPaisa = sumPaisa(lines);
+
+    const inStock = new Map<string, number>(); // pharmacy id -> medicines in stock
+    for (const l of lines) {
+      for (const s of await store.pharmacies.stockForDrug(l.drugId)) {
+        if (s.inStock) inStock.set(s.pharmacyId, (inStock.get(s.pharmacyId) ?? 0) + 1);
+      }
+    }
+
+    const rows: QuoteStore[] = [];
+    for (const p of await store.pharmacies.list()) {
+      if (!orderable(p)) continue;
+      const d = distanceTo(p, at);
+      let fee: number | null = null;
+      if (body.fulfilment === 'DELIVERY') {
+        if (d === null || d > deps.delivery.maxKm) continue;
+        fee = deliveryFeePaisa(d, deps.delivery);
+      } else if (at && (d === null || d > ORDER_RULES.pickupMaxKm)) {
+        continue;
+      }
+      rows.push({
+        pharmacyId: p.id,
+        name: p.name,
+        address: p.address ?? '',
+        phone: p.phone ?? '',
+        distanceKm: d === null ? null : Math.round(d * 10) / 10,
+        isPartner: await deps.isPremium(p.ownerUserId!),
+        inStockCount: inStock.get(p.id) ?? 0,
+        itemCount: lines.length,
+        itemsTotal: taka(itemsTotalPaisa),
+        deliveryFee: fee === null ? null : taka(fee),
+        total: taka(itemsTotalPaisa + (fee ?? 0)),
+      });
+    }
+    rows.sort(
+      (a, b) =>
+        b.inStockCount - a.inStockCount ||
+        Number(b.isPartner) - Number(a.isPartner) ||
+        (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity),
+    );
+    return {
+      lines: lines.map(({ unitPricePaisa: _, ...l }) => l),
+      itemsTotal: taka(itemsTotalPaisa),
+      stores: rows.slice(0, ORDER_RULES.quoteStores),
+    };
+  }
+
+  /** POST /orders */
+  async function create(userId: string, body: CreateOrderBody): Promise<CustomerOrder> {
+    await requireCustomer(userId);
+    const pharmacy = await store.pharmacies.findById(body.pharmacyId);
+    if (!pharmacy || !orderable(pharmacy)) throw new DomainError('NOT_FOUND', 404);
+
+    const now = deps.now();
+    const recent = await store.orders.listForCustomer(userId, ORDER_RULES.listLimit);
+    if (recent.filter((r) => isOpen(r.order.status)).length >= ORDER_RULES.maxOpenPerCustomer) {
+      throw new DomainError('LIMIT_REACHED', 409, { message: 'OPEN_ORDERS' });
+    }
+    const since = now.getTime() - ORDER_RULES.failedWindowDays * DAY;
+    const failed = recent.filter(
+      (r) => r.order.status === 'FAILED' && (r.order.closedAt?.getTime() ?? 0) >= since,
+    ).length;
+    if (failed >= ORDER_RULES.failedToPause) {
+      throw new DomainError('FORBIDDEN', 403, { message: 'ORDERING_PAUSED' });
+    }
+
+    const lines = price(body.items);
+    const at = pointOf(body);
+    const address = body.address?.trim() ?? '';
+    let feePaisa = 0;
+    const d = distanceTo(pharmacy, at);
+    if (body.fulfilment === 'DELIVERY') {
+      if (!at || !address) throw new DomainError('INVALID_INPUT', 400, { message: 'ADDRESS' });
+      if (d === null || d > deps.delivery.maxKm) {
+        throw new DomainError('INVALID_INPUT', 400, { message: 'TOO_FAR' });
+      }
+      feePaisa = deliveryFeePaisa(d, deps.delivery);
+    }
+
+    let prescriptionId: string | null = null;
+    if (body.prescriptionId) {
+      const rx = await store.prescriptions.findById(body.prescriptionId);
+      const role = rx ? await store.profiles.roleOf(userId, rx.profileId) : null;
+      if (!rx || rx.status !== 'CONFIRMED' || !role) throw new DomainError('NOT_FOUND', 404);
+      prescriptionId = rx.id;
+    }
+
+    const order: OrderRecord = {
+      id: newId(),
+      code: newCode(),
+      pharmacyId: pharmacy.id,
+      customerUserId: userId,
+      prescriptionId,
+      fulfilment: body.fulfilment,
+      status: 'REQUESTED',
+      itemsTotalPaisa: sumPaisa(lines),
+      deliveryFeePaisa: feePaisa,
+      distanceKm: d === null ? null : Math.round(d * 10) / 10,
+      contactName: body.contactName.trim(),
+      contactPhoneEnc: deps.encryptPhone(localNumber(body.contactPhone)),
+      address: address || null,
+      lat: at?.lat ?? null,
+      lng: at?.lng ?? null,
+      note: body.note?.trim() || null,
+      handoverCode: String(randomInt(10_000)).padStart(4, '0'),
+      codeAttempts: 0,
+      closeReason: null,
+      createdAt: now,
+      expiresAt: new Date(now.getTime() + ORDER_RULES.respondMinutes * MIN),
+      remindedAt: null,
+      respondedAt: null,
+      dispatchedAt: null,
+      closedAt: null,
+    };
+    const items: OrderItemRecord[] = lines.map((l, position) => ({
+      orderId: order.id,
+      position,
+      drugBrandId: l.drugId,
+      nameEn: l.nameEn,
+      nameBn: l.nameBn,
+      strength: l.strength,
+      form: l.form,
+      unitPricePaisa: l.unitPricePaisa,
+      qty: l.qty,
+      available: null,
+    }));
+    await store.orders.create(order, items);
+    await tellPharmacy(pharmacy, order, 'new', {
+      title: 'নতুন অর্ডার',
+      body: `${order.code}: ${toBnDigits(items.length)}টি ওষুধ, ${fulfilmentBn(order)}, ৳${toBnDigits(taka(order.itemsTotalPaisa + order.deliveryFeePaisa))}`,
+      sms: `উপশম: নতুন অর্ডার ${order.code}, ${toBnDigits(items.length)}টি ওষুধ (${fulfilmentBn(order)})। ${toBnDigits(ORDER_RULES.respondMinutes)} মিনিটের মধ্যে অ্যাপে উত্তর দিন।`,
+    });
+    deps.log.info({ orderId: order.id, pharmacyId: pharmacy.id }, 'order placed');
+    return customerView(order, items, pharmacy);
+  }
+
+  /** GET /orders/prescriptions: confirmed prescriptions of the last year, newest first. */
+  async function attachable(userId: string): Promise<{ prescriptions: AttachablePrescription[] }> {
+    await requireCustomer(userId);
+    const since = new Date(deps.now().getTime() - 365 * DAY);
+    type Found = {
+      profileName: string;
+      confirmedAt: Date;
+      items: Array<{ brandName: string; strength: string | null; position: number }>;
+    };
+    const byId = new Map<string, Found>();
+    for (const { profile } of await store.profiles.listForUser(userId)) {
+      for (const { item, confirmedAt } of await store.items.confirmedForProfile(
+        profile.id,
+        since,
+      )) {
+        const rx = byId.get(item.prescriptionId) ?? {
+          profileName: profile.name,
+          confirmedAt,
+          items: [],
+        };
+        rx.items.push({
+          brandName: item.brandName,
+          strength: item.strength,
+          position: item.position,
+        });
+        byId.set(item.prescriptionId, rx);
+      }
+    }
+    const prescriptions = [...byId.entries()]
+      .sort(([, a], [, b]) => b.confirmedAt.getTime() - a.confirmedAt.getTime())
+      .slice(0, 20)
+      .map(([id, rx]) => ({
+        id,
+        profileName: rx.profileName,
+        confirmedAt: iso(rx.confirmedAt)!,
+        items: rx.items
+          .sort((a, b) => a.position - b.position)
+          .map(({ brandName, strength }) => ({ brandName, strength })),
+      }));
+    return { prescriptions };
+  }
+
+  async function customerOrder(userId: string, id: string) {
+    const found = await store.orders.findById(id);
+    if (!found || found.order.customerUserId !== userId) throw new DomainError('NOT_FOUND', 404);
+    return found;
+  }
+
+  async function listMine(userId: string): Promise<{ orders: CustomerOrder[] }> {
+    const rows = await store.orders.listForCustomer(userId, ORDER_RULES.listLimit);
+    const shops = new Map<string, PharmacyRecord | null>();
+    const out: CustomerOrder[] = [];
+    for (const { order, items } of rows) {
+      if (!shops.has(order.pharmacyId)) {
+        shops.set(order.pharmacyId, await store.pharmacies.findById(order.pharmacyId));
+      }
+      out.push(customerView(order, items, shops.get(order.pharmacyId) ?? null));
+    }
+    return { orders: out };
+  }
+
+  async function getMine(userId: string, id: string): Promise<CustomerOrder> {
+    const { order, items } = await customerOrder(userId, id);
+    return customerView(order, items, await store.pharmacies.findById(order.pharmacyId));
+  }
+
+  /** POST /orders/:id/approve: the customer takes the smaller order. */
+  async function approve(userId: string, id: string): Promise<CustomerOrder> {
+    const { order } = await customerOrder(userId, id);
+    const next = await transition(order.id, ['AWAITING_CUSTOMER'], {
+      status: 'ACCEPTED',
+      expiresAt: null,
+    });
+    const pharmacy = await store.pharmacies.findById(order.pharmacyId);
+    if (pharmacy) {
+      await tellPharmacy(pharmacy, next, 'approved', {
+        title: 'গ্রাহক রাজি হয়েছেন',
+        body: `${next.code}: যা আছে তা দিয়েই অর্ডারটি তৈরি করুন।`,
+      });
+    }
+    return getMine(userId, id);
+  }
+
+  /** POST /orders/:id/cancel: before it leaves the store. */
+  async function cancel(userId: string, id: string): Promise<CustomerOrder> {
+    const { order } = await customerOrder(userId, id);
+    const next = await transition(order.id, ['REQUESTED', 'AWAITING_CUSTOMER', 'ACCEPTED'], {
+      status: 'CANCELLED',
+      closeReason: 'CUSTOMER',
+      closedAt: deps.now(),
+      expiresAt: null,
+    });
+    const pharmacy = await store.pharmacies.findById(order.pharmacyId);
+    if (pharmacy) {
+      await tellPharmacy(pharmacy, next, 'cancelled', {
+        title: 'অর্ডার বাতিল',
+        body: `${next.code}: গ্রাহক অর্ডারটি বাতিল করেছেন।`,
+      });
+    }
+    return getMine(userId, id);
+  }
+
+  // ---------------------------------------------------------------- pharmacy
+
+  async function ownStore(userId: string): Promise<PharmacyRecord> {
+    if ((await deps.accountType(userId)) !== 'PHARMACY') throw new DomainError('FORBIDDEN', 403);
+    const p = await store.pharmacies.findByOwner(userId);
+    if (!p) throw new DomainError('NOT_FOUND', 404);
+    return p;
+  }
+
+  async function storeOrder(userId: string, id: string) {
+    const pharmacy = await ownStore(userId);
+    const found = await store.orders.findById(id);
+    if (!found || found.order.pharmacyId !== pharmacy.id) throw new DomainError('NOT_FOUND', 404);
+    return { pharmacy, ...found };
+  }
+
+  async function listForStore(userId: string): Promise<{ orders: PharmacyOrder[] }> {
+    const pharmacy = await ownStore(userId);
+    const rows = await store.orders.listForPharmacy(pharmacy.id, ORDER_RULES.listLimit);
+    const out: PharmacyOrder[] = [];
+    for (const { order, items } of rows) out.push(await pharmacyView(order, items));
+    return { orders: out };
+  }
+
+  async function getForStore(userId: string, id: string): Promise<PharmacyOrder> {
+    const { order, items } = await storeOrder(userId, id);
+    return pharmacyView(order, items);
+  }
+
+  /**
+   * POST /pharmacies/me/orders/:id/respond: which medicines the store has. All of them: accepted.
+   * Some: the customer approves the smaller order. None: declined. The answer also updates the
+   * store's stock in search.
+   */
+  async function respond(
+    userId: string,
+    id: string,
+    answer: Array<{ drugId: string; available: boolean }>,
+  ): Promise<PharmacyOrder> {
+    const { pharmacy, order, items } = await storeOrder(userId, id);
+    const byDrug = new Map(answer.map((a) => [a.drugId, a.available]));
+    if (byDrug.size !== answer.length || byDrug.size !== items.length) {
+      throw new DomainError('INVALID_INPUT', 400, { message: 'ITEMS' });
+    }
+    for (const i of items) {
+      if (!byDrug.has(i.drugBrandId)) {
+        throw new DomainError('INVALID_INPUT', 400, { message: 'ITEMS' });
+      }
+    }
+    const now = deps.now();
+    const have = items.filter((i) => byDrug.get(i.drugBrandId));
+    const availability = items.map((i) => ({
+      drugBrandId: i.drugBrandId,
+      available: byDrug.get(i.drugBrandId)!,
+    }));
+    const patch =
+      have.length === 0
+        ? {
+            status: 'DECLINED' as const,
+            closeReason: 'OUT_OF_STOCK',
+            closedAt: now,
+            expiresAt: null,
+          }
+        : have.length === items.length
+          ? { status: 'ACCEPTED' as const, expiresAt: null }
+          : {
+              status: 'AWAITING_CUSTOMER' as const,
+              expiresAt: new Date(now.getTime() + ORDER_RULES.approveHours * 60 * MIN),
+            };
+    const next = await transition(
+      order.id,
+      ['REQUESTED'],
+      { ...patch, respondedAt: now, itemsTotalPaisa: sumPaisa(have) },
+      availability,
+    );
+
+    for (const a of availability) {
+      await store.pharmacies.setStock({
+        pharmacyId: pharmacy.id,
+        drugBrandId: a.drugBrandId,
+        inStock: a.available,
+        updatedAt: now,
+      });
+    }
+
+    const message =
+      next.status === 'ACCEPTED'
+        ? { title: 'অর্ডার গ্রহণ করা হয়েছে', body: `${pharmacy.name} আপনার অর্ডার তৈরি করছে।` }
+        : next.status === 'AWAITING_CUSTOMER'
+          ? {
+              title: 'কিছু ওষুধ নেই',
+              body: `${pharmacy.name}-এ ${toBnDigits(items.length - have.length)}টি ওষুধ নেই। বাকিগুলো নেবেন কি না জানান।`,
+            }
+          : { title: 'অর্ডার নেওয়া যায়নি', body: `${pharmacy.name}-এ এই ওষুধগুলো নেই।` };
+    await tellCustomer(next, 'responded', message);
+    return getForStore(userId, id);
+  }
+
+  /** POST /pharmacies/me/orders/:id/decline */
+  async function decline(userId: string, id: string, reason: string): Promise<PharmacyOrder> {
+    const { pharmacy, order } = await storeOrder(userId, id);
+    const next = await transition(order.id, ['REQUESTED', 'AWAITING_CUSTOMER', 'ACCEPTED'], {
+      status: 'DECLINED',
+      closeReason: reason,
+      closedAt: deps.now(),
+      respondedAt: order.respondedAt ?? deps.now(),
+      expiresAt: null,
+    });
+    await tellCustomer(next, 'declined', {
+      title: 'অর্ডার নেওয়া যায়নি',
+      body: `${pharmacy.name} অর্ডারটি নিতে পারেনি। অন্য দোকানে চেষ্টা করুন।`,
+    });
+    return getForStore(userId, id);
+  }
+
+  /** POST /pharmacies/me/orders/:id/dispatch: on its way, or ready at the counter. */
+  async function dispatch(userId: string, id: string): Promise<PharmacyOrder> {
+    const { pharmacy, order } = await storeOrder(userId, id);
+    const delivery = order.fulfilment === 'DELIVERY';
+    const next = await transition(order.id, ['ACCEPTED'], {
+      status: delivery ? 'OUT_FOR_DELIVERY' : 'READY_FOR_PICKUP',
+      dispatchedAt: deps.now(),
+    });
+    await tellCustomer(
+      next,
+      'dispatched',
+      delivery
+        ? { title: 'অর্ডার পথে আছে', body: `${pharmacy.name} থেকে ওষুধ আসছে। কোডটি হাতে রাখুন।` }
+        : {
+            title: 'অর্ডার তৈরি',
+            body: `${pharmacy.name}-এ আপনার ওষুধ তৈরি। দোকানে কোডটি দেখান।`,
+          },
+      delivery
+        ? `উপশম: আপনার অর্ডার ${next.code} পথে আছে। মূল্য নগদে দিন, কোড অ্যাপে আছে।`
+        : `উপশম: আপনার অর্ডার ${next.code} দোকানে তৈরি। কোড অ্যাপে আছে।`,
+    );
+    return getForStore(userId, id);
+  }
+
+  /** POST /pharmacies/me/orders/:id/complete: the customer's code, at the door or the counter. */
+  async function complete(userId: string, id: string, code: string): Promise<PharmacyOrder> {
+    const { order } = await storeOrder(userId, id);
+    const from: OrderStatus[] = ['OUT_FOR_DELIVERY', 'READY_FOR_PICKUP'];
+    if (!from.includes(order.status)) throw new DomainError('ORDER_STATE', 409);
+    if (order.codeAttempts >= ORDER_RULES.maxCodeAttempts) {
+      throw new DomainError('RATE_LIMITED', 429);
+    }
+    if (code !== order.handoverCode) {
+      await store.orders.update(order.id, from, { codeAttempts: order.codeAttempts + 1 });
+      throw new DomainError('INVALID_CODE', 400, {
+        details: { attemptsLeft: ORDER_RULES.maxCodeAttempts - order.codeAttempts - 1 },
+      });
+    }
+    const next = await transition(order.id, from, {
+      status: order.fulfilment === 'DELIVERY' ? 'DELIVERED' : 'COLLECTED',
+      closedAt: deps.now(),
+    });
+    await tellCustomer(next, 'completed', {
+      title: 'অর্ডার সম্পন্ন',
+      body: 'ওষুধ বুঝে পেয়েছেন। উপশম ব্যবহারের জন্য ধন্যবাদ।',
+    });
+    return getForStore(userId, id);
+  }
+
+  /** POST /pharmacies/me/orders/:id/fail: nobody at the door, refused, or never came. */
+  async function fail(userId: string, id: string, reason: string): Promise<PharmacyOrder> {
+    const { order } = await storeOrder(userId, id);
+    const next = await transition(order.id, ['OUT_FOR_DELIVERY', 'READY_FOR_PICKUP'], {
+      status: 'FAILED',
+      closeReason: reason,
+      closedAt: deps.now(),
+    });
+    await tellCustomer(next, 'failed', {
+      title: 'অর্ডার সম্পন্ন হয়নি',
+      body: 'ফার্মেসি আপনাকে পায়নি। প্রয়োজনে আবার অর্ডার করুন।',
+    });
+    return getForStore(userId, id);
+  }
+
+  // ---------------------------------------------------------------- the sweep
+
+  /** Every 5 minutes: remind slow pharmacies once, then expire what nobody answered. */
+  async function sweep(): Promise<{ reminded: number; expired: number }> {
+    const now = deps.now();
+    let reminded = 0;
+    let expired = 0;
+    for (const o of await store.orders.listUnreminded(
+      new Date(now.getTime() - ORDER_RULES.remindAfterMinutes * MIN),
+    )) {
+      const next = await store.orders.update(o.id, ['REQUESTED'], { remindedAt: now });
+      const pharmacy = next ? await store.pharmacies.findById(o.pharmacyId) : null;
+      if (!next || !pharmacy) continue;
+      reminded++;
+      await tellPharmacy(pharmacy, next, 'reminder', {
+        title: 'অর্ডারের উত্তর দিন',
+        body: `${next.code}: গ্রাহক অপেক্ষা করছেন।`,
+        sms: `উপশম: অর্ডার ${next.code}-এর উত্তর এখনও দেননি। অ্যাপে দেখুন।`,
+      });
+    }
+    for (const o of await store.orders.listExpired(now)) {
+      const waitingForStore = o.status === 'REQUESTED';
+      const next = await store.orders.update(o.id, [o.status], {
+        status: 'EXPIRED',
+        closeReason: waitingForStore ? 'NO_RESPONSE' : 'NO_APPROVAL',
+        closedAt: now,
+        expiresAt: null,
+      });
+      if (!next) continue;
+      expired++;
+      if (waitingForStore) {
+        await tellCustomer(next, 'expired', {
+          title: 'ফার্মেসি উত্তর দেয়নি',
+          body: `অর্ডার ${next.code} বাতিল হয়েছে। অন্য দোকানে পাঠিয়ে দেখুন।`,
+        });
+      } else {
+        const pharmacy = await store.pharmacies.findById(o.pharmacyId);
+        if (pharmacy) {
+          await tellPharmacy(pharmacy, next, 'expired', {
+            title: 'অর্ডার বাতিল',
+            body: `${next.code}: গ্রাহক সময়মতো রাজি হননি।`,
+          });
+        }
+      }
+    }
+    if (reminded || expired) deps.log.info({ reminded, expired }, 'order sweep');
+    return { reminded, expired };
+  }
+
+  // ---------------------------------------------------------------- helpers
+
+  async function transition(
+    id: string,
+    from: OrderStatus[],
+    patch: Parameters<DomainStore['orders']['update']>[2],
+    availability?: Array<{ drugBrandId: string; available: boolean }>,
+  ): Promise<OrderRecord> {
+    const next = await store.orders.update(id, from, patch, availability);
+    if (!next) throw new DomainError('ORDER_STATE', 409);
+    return next;
+  }
+
+  const fulfilmentBn = (o: OrderRecord) =>
+    o.fulfilment === 'DELIVERY' ? 'ডেলিভারি' : 'দোকান থেকে নেবেন';
+
+  /** Push to the owner; an SMS too when the store is a partner (an Applink subscriber). */
+  async function tellPharmacy(
+    pharmacy: PharmacyRecord,
+    order: OrderRecord,
+    event: string,
+    msg: { title: string; body: string; sms?: string },
+  ): Promise<void> {
+    const owner = pharmacy.ownerUserId;
+    if (!owner) return;
+    const key = `order:${order.id}:${event}`;
+    await deps.push({
+      userId: owner,
+      title: msg.title,
+      body: msg.body,
+      data: { type: 'ORDER', orderId: order.id },
+      idempotencyKey: key,
+    });
+    if (!msg.sms || !(await deps.isPremium(owner))) return;
+    const sub = await deps.subscriberOf(owner);
+    if (!sub || !(await deps.useSms(owner)).allowed) return;
+    await deps.sendSms({
+      subscriberId: sub,
+      message: msg.sms,
+      purpose: 'ORDER',
+      idempotencyKey: key,
+    });
+  }
+
+  /** Push to the customer; an SMS too for some steps, when they have an Applink number. */
+  async function tellCustomer(
+    order: OrderRecord,
+    event: string,
+    msg: { title: string; body: string },
+    sms?: string,
+  ): Promise<void> {
+    const user = order.customerUserId;
+    if (!user) return;
+    const key = `order:${order.id}:${event}`;
+    await deps.push({
+      userId: user,
+      title: msg.title,
+      body: msg.body,
+      data: { type: 'ORDER', orderId: order.id },
+      idempotencyKey: key,
+    });
+    if (!sms) return;
+    const sub = await deps.subscriberOf(user);
+    if (!sub || !(await deps.useSms(user)).allowed) return;
+    await deps.sendSms({ subscriberId: sub, message: sms, purpose: 'ORDER', idempotencyKey: key });
+  }
+
+  function base(order: OrderRecord, items: OrderItemRecord[]) {
+    return {
+      id: order.id,
+      code: order.code,
+      status: order.status,
+      fulfilment: order.fulfilment,
+      items: items.map((i) => ({
+        drugId: i.drugBrandId,
+        nameEn: i.nameEn,
+        nameBn: i.nameBn,
+        strength: i.strength,
+        form: i.form,
+        unitPrice: taka(i.unitPricePaisa),
+        qty: i.qty,
+        lineTotal: taka(i.unitPricePaisa * i.qty),
+        available: i.available,
+      })),
+      itemsTotal: taka(order.itemsTotalPaisa),
+      deliveryFee: taka(order.deliveryFeePaisa),
+      total: taka(order.itemsTotalPaisa + order.deliveryFeePaisa),
+      distanceKm: order.distanceKm,
+      address: order.address,
+      note: order.note,
+      closeReason: order.closeReason,
+      createdAt: iso(order.createdAt)!,
+      expiresAt: iso(order.expiresAt),
+      respondedAt: iso(order.respondedAt),
+      dispatchedAt: iso(order.dispatchedAt),
+      closedAt: iso(order.closedAt),
+    };
+  }
+
+  function customerView(
+    order: OrderRecord,
+    items: OrderItemRecord[],
+    pharmacy: PharmacyRecord | null,
+  ): CustomerOrder {
+    return {
+      ...base(order, items),
+      pharmacy: {
+        id: order.pharmacyId,
+        name: pharmacy?.name ?? '',
+        address: pharmacy?.address ?? '',
+        phone: pharmacy?.phone ?? '',
+      },
+      handoverCode: isOpen(order.status) ? order.handoverCode : null,
+    };
+  }
+
+  async function pharmacyView(
+    order: OrderRecord,
+    items: OrderItemRecord[],
+  ): Promise<PharmacyOrder> {
+    const hidden =
+      order.closedAt !== null &&
+      deps.now().getTime() - order.closedAt.getTime() > ORDER_RULES.contactHiddenAfterDays * DAY;
+    let prescription: PharmacyOrder['prescription'] = null;
+    if (order.prescriptionId && !hidden) {
+      const rx = await store.prescriptions.findById(order.prescriptionId);
+      if (rx) {
+        prescription = (await store.items.confirmedForProfile(rx.profileId, new Date(0)))
+          .filter((r) => r.item.prescriptionId === rx.id)
+          .sort((a, b) => a.item.position - b.item.position)
+          .map(({ item }) => ({
+            brandName: item.brandName,
+            strength: item.strength,
+            pattern: item.parsedPattern,
+            durationDays: item.durationDays,
+          }));
+      }
+    }
+    return {
+      ...base(order, items),
+      address: hidden ? null : order.address,
+      note: hidden ? null : order.note,
+      contactName: hidden ? null : order.contactName,
+      contactPhone:
+        hidden || !order.contactPhoneEnc ? null : deps.decryptPhone(order.contactPhoneEnc),
+      lat: hidden ? null : order.lat,
+      lng: hidden ? null : order.lng,
+      prescription,
+    };
+  }
+
+  return {
+    quote,
+    attachable,
+    create,
+    listMine,
+    getMine,
+    approve,
+    cancel,
+    listForStore,
+    getForStore,
+    respond,
+    decline,
+    dispatch,
+    complete,
+    fail,
+    sweep,
+  };
+}
+
+export type OrderService = ReturnType<typeof createOrderService>;

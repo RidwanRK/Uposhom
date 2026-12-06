@@ -23,6 +23,12 @@ import {
   okResponse,
   otpRequestResponse,
   pharmaciesResponse,
+  attachablePrescriptionsResponse,
+  customerOrder,
+  customerOrdersResponse,
+  orderQuoteResponse,
+  pharmacyOrder,
+  pharmacyOrdersResponse,
   profile,
   reportDetail,
   reportListResponse,
@@ -38,6 +44,10 @@ import {
   type AppointmentBody,
   type CaasPurpose,
   type ConfirmItem,
+  type CreateOrderBody,
+  type OrderQuoteBody,
+  type DeclineReason,
+  type FailReason,
   type DoseActionBody,
   type LinkRole,
   type MealTimes,
@@ -392,6 +402,62 @@ export const api = {
       }),
     updateProfile: (b: StoreProfile) =>
       request({ method: 'PUT', path: '/pharmacies/me/profile', body: b, schema: okResponse }),
+  },
+
+  /** A family account's medicine orders: pick medicines, then a store; cash on delivery. */
+  orders: {
+    quote: (b: OrderQuoteBody) =>
+      request({ method: 'POST', path: '/orders/quote', body: b, schema: orderQuoteResponse }),
+    create: (b: CreateOrderBody) =>
+      request({ method: 'POST', path: '/orders', body: b, schema: customerOrder }),
+    list: () => request({ path: '/orders', schema: customerOrdersResponse }),
+    get: (id: string) => request({ path: `/orders/${id}`, schema: customerOrder }),
+    approve: (id: string) =>
+      request({ method: 'POST', path: `/orders/${id}/approve`, schema: customerOrder }),
+    cancel: (id: string) =>
+      request({ method: 'POST', path: `/orders/${id}/cancel`, schema: customerOrder }),
+    prescriptions: () =>
+      request({ path: '/orders/prescriptions', schema: attachablePrescriptionsResponse }),
+  },
+
+  /** The store's incoming medicine orders (a Pharmacy account). */
+  pharmacyOrders: {
+    list: () => request({ path: '/pharmacies/me/orders', schema: pharmacyOrdersResponse }),
+    get: (id: string) => request({ path: `/pharmacies/me/orders/${id}`, schema: pharmacyOrder }),
+    respond: (id: string, items: { drugId: string; available: boolean }[]) =>
+      request({
+        method: 'POST',
+        path: `/pharmacies/me/orders/${id}/respond`,
+        body: { items },
+        schema: pharmacyOrder,
+      }),
+    decline: (id: string, reason: DeclineReason) =>
+      request({
+        method: 'POST',
+        path: `/pharmacies/me/orders/${id}/decline`,
+        body: { reason },
+        schema: pharmacyOrder,
+      }),
+    dispatch: (id: string) =>
+      request({
+        method: 'POST',
+        path: `/pharmacies/me/orders/${id}/dispatch`,
+        schema: pharmacyOrder,
+      }),
+    complete: (id: string, code: string) =>
+      request({
+        method: 'POST',
+        path: `/pharmacies/me/orders/${id}/complete`,
+        body: { code },
+        schema: pharmacyOrder,
+      }),
+    fail: (id: string, reason: FailReason) =>
+      request({
+        method: 'POST',
+        path: `/pharmacies/me/orders/${id}/fail`,
+        body: { reason },
+        schema: pharmacyOrder,
+      }),
   },
 
   insights: {

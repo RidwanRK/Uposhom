@@ -75,6 +75,11 @@ const envSchema = z
     CAAS_AMOUNT_SCAN: optionalAmount,
     CAAS_AMOUNT_DOCTOR_SUMMARY: optionalAmount,
     CAAS_AMOUNT_REPORT_EXPLAIN: optionalAmount,
+    // Medicine-order delivery charge: base + per km × whole km, up to DELIVERY_MAX_KM. Set by
+    // Uposhom, kept by the pharmacy. Unset: ৳30 + ৳10 per km, up to 5 km (domain/orders.ts).
+    DELIVERY_BASE_FEE: optionalAmount,
+    DELIVERY_PER_KM_FEE: optionalAmount,
+    DELIVERY_MAX_KM: optionalCount,
     FREE_SCANS_PER_MONTH: optionalCount,
     FREE_SMS_PER_MONTH: optionalCount,
     PREMIUM_SCANS_PER_MONTH: optionalCount,

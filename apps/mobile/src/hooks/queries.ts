@@ -25,6 +25,10 @@ export const qk = {
   settings: ['settings'] as const,
   traces: ['traces'] as const,
   pharmacyMe: ['pharmacyMe'] as const,
+  orders: ['orders'] as const,
+  order: (id: string) => ['orders', id] as const,
+  pharmacyOrders: ['pharmacyOrders'] as const,
+  pharmacyOrder: (id: string) => ['pharmacyOrders', id] as const,
 };
 
 /** Re-render on a timer, e.g. to flip a dose to "overdue" without a refetch. */

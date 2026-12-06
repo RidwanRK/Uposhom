@@ -45,7 +45,13 @@ export default function Settings() {
 
   const entitlements = useEntitlements();
   const subscription = useSubscription();
-  const settings = useQuery({ queryKey: qk.settings, queryFn: () => api.account.getSettings() });
+  // A Pharmacy account has no doses or reminders: the reminder settings and usage are not its own.
+  const isPharmacy = user?.role === 'PHARMACY_OWNER';
+  const settings = useQuery({
+    queryKey: qk.settings,
+    queryFn: () => api.account.getSettings(),
+    enabled: !isPharmacy,
+  });
   const update = useMutation({
     mutationFn: (b: Partial<{ discreetSms: boolean; smsReminders: boolean }>) =>
       api.account.putSettings(b),
@@ -109,35 +115,41 @@ export default function Settings() {
       <Screen edges={['bottom']}>
         {message ? <Banner icon="information-outline" tone="mint" text={message} /> : null}
 
-        <SectionTitle>{t('settings.reminders')}</SectionTitle>
-        <Card style={{ gap: 6 }}>
-          <Row
-            icon="bell-outline"
-            tint="sun"
-            label={t('settings.notifications')}
-            value={notifOk == null ? '—' : notifOk ? t('settings.granted') : t('settings.denied')}
-            ok={notifOk}
-          />
-          <Button
-            label={t('settings.fixBattery')}
-            variant="secondary"
-            icon="battery-heart-outline"
-            onPress={() => router.push('/battery-setup')}
-          />
-          <Switch56
-            value={settings.data?.smsReminders ?? true}
-            onValueChange={(v) => update.mutate({ smsReminders: v })}
-            label={t('settings.sms')}
-            disabled={!settings.data}
-          />
-          <Switch56
-            value={settings.data?.discreetSms ?? false}
-            onValueChange={(v) => update.mutate({ discreetSms: v })}
-            label={t('settings.discreet')}
-            hint={t('settings.discreetHint')}
-            disabled={!settings.data}
-          />
-        </Card>
+        {isPharmacy ? null : (
+          <>
+            <SectionTitle>{t('settings.reminders')}</SectionTitle>
+            <Card style={{ gap: 6 }}>
+              <Row
+                icon="bell-outline"
+                tint="sun"
+                label={t('settings.notifications')}
+                value={
+                  notifOk == null ? '—' : notifOk ? t('settings.granted') : t('settings.denied')
+                }
+                ok={notifOk}
+              />
+              <Button
+                label={t('settings.fixBattery')}
+                variant="secondary"
+                icon="battery-heart-outline"
+                onPress={() => router.push('/battery-setup')}
+              />
+              <Switch56
+                value={settings.data?.smsReminders ?? true}
+                onValueChange={(v) => update.mutate({ smsReminders: v })}
+                label={t('settings.sms')}
+                disabled={!settings.data}
+              />
+              <Switch56
+                value={settings.data?.discreetSms ?? false}
+                onValueChange={(v) => update.mutate({ discreetSms: v })}
+                label={t('settings.discreet')}
+                hint={t('settings.discreetHint')}
+                disabled={!settings.data}
+              />
+            </Card>
+          </>
+        )}
 
         <SectionTitle>{t('settings.language')}</SectionTitle>
         <Card style={{ gap: 6 }}>
@@ -187,7 +199,7 @@ export default function Settings() {
               router.push(user?.role === 'PHARMACY_OWNER' ? '/(pharmacy)/subscription' : '/premium')
             }
           />
-          {entitlements.data ? (
+          {entitlements.data && !isPharmacy ? (
             <View style={{ gap: 2 }}>
               <Text variant="titleMedium">{t('settings.usage')}</Text>
               <Text variant="bodyMedium">
@@ -204,6 +216,17 @@ export default function Settings() {
 
         <SectionTitle>{t('settings.help')}</SectionTitle>
         <Card style={{ paddingVertical: 6 }}>
+          {isPharmacy ? null : (
+            <>
+              <LinkRow
+                icon="clipboard-text-outline"
+                tint="peach"
+                label={t('order.myOrders')}
+                onPress={() => router.push('/orders')}
+              />
+              <Divider style={ROW_INDENT} />
+            </>
+          )}
           <LinkRow
             icon="lifebuoy"
             tint="mint"

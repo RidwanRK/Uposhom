@@ -127,10 +127,10 @@ const toDrugBrand = (d: DgdaDrugRecord): DrugBrand => ({
 
 // ---------------------------------------------------------------- helpers
 
-const DHAKA_CENTER = { lat: 23.8103, lng: 90.4125 };
+export const DHAKA_CENTER = { lat: 23.8103, lng: 90.4125 };
 
 /** Great-circle distance in km. */
-function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+export function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const rad = (x: number) => (x * Math.PI) / 180;
   const dLat = rad(b.lat - a.lat);
   const dLng = rad(b.lng - a.lng);
@@ -661,26 +661,29 @@ export function createFeatureService(deps: FeatureDeps) {
       }
     }
 
+    type Place = {
+      id: string;
+      name: string;
+      address: string;
+      phone: string;
+      lat: number | null;
+      lng: number | null;
+    };
     type Row = { p: NearbyPharmacy; d: number | null; rank: number };
     const rows: Row[] = [];
-    const add = (
-      p: {
-        id: string;
-        name: string;
-        address: string;
-        phone: string;
-        lat: number | null;
-        lng: number | null;
-      },
-      partner: boolean,
-      priority: boolean,
-    ) => {
+    /** Distance from the origin, or undefined when the place is not in this search. */
+    const match = (p: Place): number | null | undefined => {
       const d = p.lat !== null && p.lng !== null ? km(origin, { lat: p.lat, lng: p.lng }) : null;
       if (area) {
-        if (!p.name.toLowerCase().includes(area) && !p.address.toLowerCase().includes(area)) return;
+        if (!p.name.toLowerCase().includes(area) && !p.address.toLowerCase().includes(area)) {
+          return undefined;
+        }
       } else if (d === null || d > radius) {
-        return;
+        return undefined;
       }
+      return d;
+    };
+    const add = (p: Place, d: number | null, partner: boolean, priority: boolean) => {
       const s = stock.get(p.id);
       rows.push({
         p: {
@@ -699,21 +702,26 @@ export function createFeatureService(deps: FeatureDeps) {
 
     for (const p of await store.pharmacies.list()) {
       if (!p.name) continue; // an owner who has not filled in the store yet
-      add(
-        {
-          id: p.id,
-          name: p.name,
-          address: p.address ?? '',
-          phone: p.phone ?? '',
-          lat: p.lat,
-          lng: p.lng,
-        },
-        p.isPartner,
-        p.priorityListing,
-      );
+      // The owner deleted their account: the store and its phone number leave the search with them.
+      if (!p.ownerUserId) continue;
+      const place = {
+        id: p.id,
+        name: p.name,
+        address: p.address ?? '',
+        phone: p.phone ?? '',
+        lat: p.lat,
+        lng: p.lng,
+      };
+      const d = match(place);
+      if (d === undefined) continue;
+      // Partner and priority follow the owner's Subscription now, not the flag saved when the owner
+      // last opened the app: a plan that lapsed or was cancelled loses its badge at once.
+      const premium = await deps.isPremium(p.ownerUserId);
+      add(place, d, premium, premium);
     }
     for (const p of partnerPharmacies()) {
-      add(p, p.isPartner ?? true, p.priorityListing ?? false);
+      const d = match(p);
+      if (d !== undefined) add(p, d, p.isPartner ?? true, p.priorityListing ?? false);
     }
     rows.sort((a, b) => a.rank - b.rank || (a.d ?? Infinity) - (b.d ?? Infinity));
     return { pharmacies: rows.map((r) => r.p) };

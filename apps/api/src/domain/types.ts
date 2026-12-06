@@ -182,6 +182,77 @@ export interface StockRecord {
   updatedAt: Date;
 }
 
+export type OrderStatus =
+  | 'REQUESTED'
+  | 'AWAITING_CUSTOMER'
+  | 'ACCEPTED'
+  | 'OUT_FOR_DELIVERY'
+  | 'READY_FOR_PICKUP'
+  | 'DELIVERED'
+  | 'COLLECTED'
+  | 'DECLINED'
+  | 'EXPIRED'
+  | 'CANCELLED'
+  | 'FAILED';
+
+/** A medicine order to one pharmacy. Money is whole paisa. */
+export interface OrderRecord {
+  id: string;
+  code: string;
+  pharmacyId: string;
+  customerUserId: string | null;
+  prescriptionId: string | null;
+  fulfilment: 'DELIVERY' | 'PICKUP';
+  status: OrderStatus;
+  itemsTotalPaisa: number;
+  deliveryFeePaisa: number;
+  distanceKm: number | null;
+  contactName: string | null;
+  /** A's AES-GCM encryption of the customer's number. */
+  contactPhoneEnc: string | null;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
+  note: string | null;
+  handoverCode: string;
+  codeAttempts: number;
+  closeReason: string | null;
+  createdAt: Date;
+  expiresAt: Date | null;
+  remindedAt: Date | null;
+  respondedAt: Date | null;
+  dispatchedAt: Date | null;
+  closedAt: Date | null;
+}
+
+export interface OrderItemRecord {
+  orderId: string;
+  position: number;
+  drugBrandId: string;
+  nameEn: string;
+  nameBn: string;
+  strength: string;
+  form: string;
+  unitPricePaisa: number;
+  qty: number;
+  available: boolean | null;
+}
+
+/** What a status change may set besides the status. */
+export type OrderPatch = Partial<
+  Pick<
+    OrderRecord,
+    | 'itemsTotalPaisa'
+    | 'codeAttempts'
+    | 'closeReason'
+    | 'expiresAt'
+    | 'remindedAt'
+    | 'respondedAt'
+    | 'dispatchedAt'
+    | 'closedAt'
+  >
+> & { status?: OrderStatus };
+
 export interface SettingsRecord {
   userId: string;
   discreetSms: boolean;
@@ -376,9 +447,21 @@ export interface DomainStore {
      * Uses the code: clears it and sets the first refresh token, atomically. False when the code
      * was used already (two phones typing the same code at once).
      */
-    pair(id: string, pairHash: string, refreshHash: string, refreshExpiresAt: Date, at: Date): Promise<boolean>;
+    pair(
+      id: string,
+      pairHash: string,
+      refreshHash: string,
+      refreshExpiresAt: Date,
+      at: Date,
+    ): Promise<boolean>;
     /** Replaces the refresh hash if it is still `oldHash`. False otherwise (a reused token). */
-    rotate(id: string, oldHash: string, newHash: string, expiresAt: Date, at: Date): Promise<boolean>;
+    rotate(
+      id: string,
+      oldHash: string,
+      newHash: string,
+      expiresAt: Date,
+      at: Date,
+    ): Promise<boolean>;
     setAlsoSees(id: string, alsoSees: string[]): Promise<void>;
     remove(id: string): Promise<void>;
     /** Unused codes of this profile, so a new code replaces the old one. */
@@ -498,12 +581,41 @@ export interface DomainStore {
   };
   pharmacies: {
     findByOwner(userId: string): Promise<PharmacyRecord | null>;
+    findById(id: string): Promise<PharmacyRecord | null>;
     /** Insert, or replace the row with the same id. */
     save(pharmacy: PharmacyRecord): Promise<void>;
     list(): Promise<PharmacyRecord[]>;
     setStock(row: StockRecord): Promise<void>;
     stockOf(pharmacyId: string): Promise<StockRecord[]>;
     stockForDrug(drugBrandId: string): Promise<StockRecord[]>;
+  };
+  orders: {
+    create(order: OrderRecord, items: OrderItemRecord[]): Promise<void>;
+    findById(id: string): Promise<{ order: OrderRecord; items: OrderItemRecord[] } | null>;
+    /** Newest first, at most `limit`, with their items. */
+    listForCustomer(
+      userId: string,
+      limit: number,
+    ): Promise<Array<{ order: OrderRecord; items: OrderItemRecord[] }>>;
+    listForPharmacy(
+      pharmacyId: string,
+      limit: number,
+    ): Promise<Array<{ order: OrderRecord; items: OrderItemRecord[] }>>;
+    /**
+     * Compare-and-set: applies the patch only while the order is in one of `from`. Returns the
+     * updated order, or null when it is not (another request or the sweep got there first).
+     * `availability`, when given, sets each item's `available` by drug in the same transaction.
+     */
+    update(
+      id: string,
+      from: OrderStatus[],
+      patch: OrderPatch,
+      availability?: Array<{ drugBrandId: string; available: boolean }>,
+    ): Promise<OrderRecord | null>;
+    /** REQUESTED or AWAITING_CUSTOMER orders whose `expiresAt` is at or before `now`. */
+    listExpired(now: Date): Promise<OrderRecord[]>;
+    /** REQUESTED orders placed at or before `before` that have not been reminded about. */
+    listUnreminded(before: Date): Promise<OrderRecord[]>;
   };
   settings: {
     get(userId: string): Promise<SettingsRecord | null>;

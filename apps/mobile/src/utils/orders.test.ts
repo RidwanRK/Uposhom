@@ -1,0 +1,45 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { setCurrentLang } from '../i18n/lang';
+import { minutesLeft, segmentOf, statusTone, taka } from './orders';
+
+describe('order helpers', () => {
+  beforeEach(() => setCurrentLang('bn'));
+
+  it('puts each status in the right list', () => {
+    expect(segmentOf('REQUESTED')).toBe('NEW');
+    expect(segmentOf('AWAITING_CUSTOMER')).toBe('ACTIVE');
+    expect(segmentOf('ACCEPTED')).toBe('ACTIVE');
+    expect(segmentOf('OUT_FOR_DELIVERY')).toBe('ACTIVE');
+    expect(segmentOf('READY_FOR_PICKUP')).toBe('ACTIVE');
+    for (const s of [
+      'DELIVERED',
+      'COLLECTED',
+      'DECLINED',
+      'EXPIRED',
+      'CANCELLED',
+      'FAILED',
+    ] as const)
+      expect(segmentOf(s)).toBe('DONE');
+  });
+
+  it('colours a finished order by how it ended', () => {
+    expect(statusTone('DELIVERED')).toBe('green');
+    expect(statusTone('FAILED')).toBe('red');
+    expect(statusTone('EXPIRED')).toBe('gray');
+    expect(statusTone('REQUESTED')).toBe('amber');
+  });
+
+  it('shows whole taka without decimals, in the app language', () => {
+    expect(taka(212)).toBe('৳২১২');
+    expect(taka(62.5)).toBe('৳৬২.৫০');
+    setCurrentLang('en');
+    expect(taka(62.5)).toBe('৳62.50');
+  });
+
+  it('counts the minutes left, never below zero', () => {
+    const now = Date.parse('2026-12-06T10:00:00Z');
+    expect(minutesLeft('2026-12-06T10:12:30Z', now)).toBe(13);
+    expect(minutesLeft('2026-12-06T09:50:00Z', now)).toBe(0);
+    expect(minutesLeft(null, now)).toBeNull();
+  });
+});

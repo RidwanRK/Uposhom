@@ -13,6 +13,13 @@
  *   0000 "not on the test list" (E1343), 5555 "service trouble" (E1603)
  * "I'm a family member": a code the admin made on this page works as on the server; any other six
  * digits sign in as the demo family's first member (the live server accepts only real codes).
+ * A new Pharmacy account starts with four sample orders (new, new with a prescription, being
+ * prepared, delivered). The customer's code for every sample order is 1234.
+ * Ordering medicines (family account): the mock always places you in Dhanmondi, so the demo
+ * stores are in reach. A Pharmacy account signed up in this session (same browser tab) is listed
+ * too and receives the order for real; the built-in demo stores answer by themselves: accepted
+ * after ~6 s (or asking you to approve, if a medicine is out of stock there), on its way ~8 s after
+ * that, delivered ~20 s later. Each family account has one sample prescription to attach.
  *
  * IMPORTANT: the dose generation below stands in for packages/schedule-engine, which runs on the
  * server only. The real app never computes doses.
@@ -22,6 +29,8 @@ import type {
   ConfirmItem,
   Dose,
   DoctorSummary,
+  OrderStatus,
+  PharmacyOrder,
   Profile,
   StockStatus,
   StoreProfile,
@@ -94,7 +103,28 @@ interface World {
   stepUp: boolean;
   /** The number a Premium subscription code was sent to and not yet used. */
   subOtpTo: string | null;
+  /** A Pharmacy account's incoming orders, with the customer's code the server keeps. */
+  orders: MockOrder[];
+  /** A family account's own orders. The same object as in the store's list, for a mock store. */
+  myOrders: {
+    order: MockOrder;
+    pharmacy: { id: string; name: string; address: string; phone: string };
+  }[];
+  /** Confirmed prescriptions, for attaching to an order. */
+  prescriptions: {
+    id: string;
+    profileName: string;
+    confirmedAt: string;
+    items: {
+      brandName: string;
+      strength: string | null;
+      pattern: string;
+      durationDays: number | null;
+    }[];
+  }[];
 }
+
+type MockOrder = PharmacyOrder & { handoverCode: string; codeAttempts: number };
 
 const worlds = new Map<string, World>(); // by email
 const worldsById = new Map<string, World>(); // by user id: tokens carry it
@@ -199,6 +229,167 @@ function adherence(w: World, profileId: string, now: number): number | null {
   return Math.round((taken / due.length) * 1000) / 10;
 }
 
+// ---- medicine orders (domain/orders.ts on the server): fixed catalogue prices, a delivery charge
+// of ৳30 + ৳10 per started km that the pharmacy keeps, cash on delivery.
+const SAMPLE_CODE = '1234';
+const OPEN_ORDER: OrderStatus[] = [
+  'REQUESTED',
+  'AWAITING_CUSTOMER',
+  'ACCEPTED',
+  'OUT_FOR_DELIVERY',
+  'READY_FOR_PICKUP',
+];
+const money = (n: number) => Math.round(n * 100) / 100;
+
+function orderLines(items: { drugId: string; qty: number }[]) {
+  return items.flatMap(({ drugId, qty }) => {
+    const d = DRUGS.find((x) => x.id === drugId);
+    return d
+      ? [
+          {
+            drugId: d.id,
+            nameEn: d.nameEn,
+            nameBn: d.nameBn,
+            strength: d.strength,
+            form: d.form,
+            unitPrice: d.indicativePrice,
+            qty,
+            lineTotal: money(d.indicativePrice * qty),
+            available: null as boolean | null,
+          },
+        ]
+      : [];
+  });
+}
+
+function sampleOrder(
+  now: number,
+  o: {
+    code: string;
+    status: OrderStatus;
+    fulfilment: 'DELIVERY' | 'PICKUP';
+    minutesAgo: number;
+    items: { drugId: string; qty: number }[];
+    contactName: string;
+    distanceKm: number | null;
+    address: string | null;
+    note?: string;
+    prescription?: PharmacyOrder['prescription'];
+  },
+): MockOrder {
+  const items = orderLines(o.items);
+  const created = now - o.minutesAgo * MIN;
+  const done = !OPEN_ORDER.includes(o.status);
+  if (o.status !== 'REQUESTED') for (const i of items) i.available = true;
+  const itemsTotal = money(items.reduce((sum, i) => sum + i.lineTotal, 0));
+  const deliveryFee =
+    o.fulfilment === 'DELIVERY' && o.distanceKm !== null
+      ? 30 + 10 * Math.max(1, Math.ceil(o.distanceKm))
+      : 0;
+  const at = (min: number) => new Date(created + min * MIN).toISOString();
+  return {
+    id: nid('ord'),
+    code: o.code,
+    status: o.status,
+    fulfilment: o.fulfilment,
+    items,
+    itemsTotal,
+    deliveryFee,
+    total: money(itemsTotal + deliveryFee),
+    distanceKm: o.distanceKm,
+    address: o.address,
+    note: o.note ?? null,
+    closeReason: null,
+    createdAt: at(0),
+    expiresAt: o.status === 'REQUESTED' ? at(30) : null,
+    respondedAt: o.status === 'REQUESTED' ? null : at(5),
+    dispatchedAt: o.status === 'DELIVERED' ? at(20) : null,
+    closedAt: done ? at(45) : null,
+    contactName: o.contactName,
+    contactPhone: '01712345678',
+    lat: o.fulfilment === 'DELIVERY' ? 23.7509 : null,
+    lng: o.fulfilment === 'DELIVERY' ? 90.3755 : null,
+    prescription: o.prescription ?? null,
+    handoverCode: SAMPLE_CODE,
+    codeAttempts: 0,
+  };
+}
+
+function sampleOrders(now: number): MockOrder[] {
+  return [
+    sampleOrder(now, {
+      code: 'K7Q2M9',
+      status: 'REQUESTED',
+      fulfilment: 'DELIVERY',
+      minutesAgo: 4,
+      items: [
+        { drugId: 'd_napa500', qty: 20 },
+        { drugId: 'd_seclo20', qty: 14 },
+      ],
+      contactName: 'রহিম উদ্দিন',
+      distanceKm: 1.4,
+      address: 'বাড়ি ৩, রোড ৭, ধানমন্ডি, ঢাকা',
+    }),
+    sampleOrder(now, {
+      code: 'H3W8PA',
+      status: 'REQUESTED',
+      fulfilment: 'PICKUP',
+      minutesAgo: 22,
+      items: [
+        { drugId: 'd_metformin500', qty: 60 },
+        { drugId: 'd_amlodipine5', qty: 30 },
+      ],
+      contactName: 'সালেহা বেগম',
+      distanceKm: null,
+      address: null,
+      note: 'আসরের পরে আসব',
+      prescription: [
+        { brandName: 'Metformin', strength: '500mg', pattern: '1+0+1', durationDays: 30 },
+        { brandName: 'Amlodipine', strength: '5mg', pattern: '1+0+0', durationDays: 30 },
+      ],
+    }),
+    sampleOrder(now, {
+      code: 'B9TR4X',
+      status: 'ACCEPTED',
+      fulfilment: 'DELIVERY',
+      minutesAgo: 40,
+      items: [{ drugId: 'd_omep20', qty: 28 }],
+      contactName: 'করিম মিয়া',
+      distanceKm: 2.6,
+      address: 'ফ্ল্যাট ৫বি, সাতমসজিদ রোড, ধানমন্ডি',
+    }),
+    sampleOrder(now, {
+      code: 'M2NC7E',
+      status: 'DELIVERED',
+      fulfilment: 'DELIVERY',
+      minutesAgo: 26 * 60,
+      items: [{ drugId: 'd_ace500', qty: 10 }],
+      contactName: 'নাসরিন আক্তার',
+      distanceKm: 0.8,
+      address: 'রোড ২, ধানমন্ডি',
+    }),
+  ];
+}
+
+/** Ends what nobody answered in time, as the server's sweep does. */
+function sweepOrders(w: World) {
+  const now = Date.now();
+  for (const o of w.orders) {
+    if (
+      (o.status === 'REQUESTED' || o.status === 'AWAITING_CUSTOMER') &&
+      o.expiresAt &&
+      new Date(o.expiresAt).getTime() <= now
+    ) {
+      o.closeReason = o.status === 'REQUESTED' ? 'NO_RESPONSE' : 'NO_APPROVAL';
+      o.status = 'EXPIRED';
+      o.closedAt = new Date(now).toISOString();
+      o.expiresAt = null;
+    }
+  }
+}
+
+const orderView = ({ handoverCode: _c, codeAttempts: _a, ...o }: MockOrder): PharmacyOrder => o;
+
 function ensureWorld(email: string, accountType?: 'INDIVIDUAL' | 'PHARMACY'): World {
   const existing = worlds.get(email);
   if (existing) return existing;
@@ -246,6 +437,9 @@ function ensureWorld(email: string, accountType?: 'INDIVIDUAL' | 'PHARMACY'): Wo
     ),
     stepUp: false,
     subOtpTo: null,
+    orders: accountType === 'PHARMACY' ? sampleOrders(now) : [],
+    myOrders: [],
+    prescriptions: [],
   };
 
   w.profiles.push({
@@ -263,7 +457,19 @@ function ensureWorld(email: string, accountType?: 'INDIVIDUAL' | 'PHARMACY'): Wo
     myRole: 'ADMIN',
     links: [{ id: nid('lnk'), userId, name: 'আমি', role: 'ADMIN' }],
   });
-  if (w.role === 'FAMILY_ADMIN') w.doses.push(...seedDoses(selfId, 'self', now));
+  if (w.role === 'FAMILY_ADMIN') {
+    w.doses.push(...seedDoses(selfId, 'self', now));
+    // One confirmed prescription to attach to an order without scanning first.
+    w.prescriptions.push({
+      id: nid('pre_confirmed'),
+      profileName: w.profiles[0]?.name ?? 'আমি',
+      confirmedAt: new Date(now - 3 * 24 * 60 * MIN).toISOString(),
+      items: [
+        { brandName: 'Seclo', strength: '20mg', pattern: '1+0+0', durationDays: 14 },
+        { brandName: 'Napa', strength: '500mg', pattern: '1+0+1', durationDays: 5 },
+      ],
+    });
+  }
 
   if (isDemo) {
     const fatherId = nid('prf');
@@ -951,9 +1157,21 @@ route('POST', '/prescriptions/:id/confirm', true, async (req, _p, w) => {
     const name = drug?.nameBn ?? item.brandName;
     phrases.push(`${name} ${toBn(item.parsedPattern)} ${relationText(item.mealRelation)}`.trim());
   }
+  const prescriptionId = nid('pre_confirmed');
+  w.prescriptions.unshift({
+    id: prescriptionId,
+    profileName: profile.name,
+    confirmedAt: new Date(now).toISOString(),
+    items: b.items.map((i) => ({
+      brandName: i.brandName,
+      strength: i.dosageStrength || null,
+      pattern: i.parsedPattern,
+      durationDays: i.durationDays ?? null,
+    })),
+  });
   return ok(
     {
-      prescriptionId: nid('pre_confirmed'),
+      prescriptionId,
       status: 'CONFIRMED',
       scheduledEventsCount: events,
       firstDoseAt: first,
@@ -1352,7 +1570,9 @@ route('GET', '/pharmacies', true, (req) => {
   let list = PHARMACIES.map((p) => ({ p, d: km(origin, p) }));
   if (area) list = list.filter(({ p }) => p.address.includes(area) || p.name.includes(area));
   else list = list.filter(({ d }) => d <= radius);
-  list.sort((a, b) => Number(b.p.isPartner) - Number(a.p.isPartner) || a.d - b.d);
+  // Same order as the server: priority listing, then partner, then nearest.
+  const rank = (p: (typeof PHARMACIES)[number]) => (p.priorityListing ? 0 : p.isPartner ? 1 : 2);
+  list.sort((a, b) => rank(a.p) - rank(b.p) || a.d - b.d);
   return ok({
     pharmacies: list.map(({ p, d }) => {
       const s = drugId ? p.stock[drugId] : undefined;
@@ -1397,6 +1617,427 @@ route('PUT', '/pharmacies/me/stock/:id', true, (req, [id], w) => {
 route('PUT', '/pharmacies/me/profile', true, (req, _p, w) => {
   w.pharmacyProfile = { ...w.pharmacyProfile, ...bodyOf<StoreProfile>(req) };
   return ok({ success: true });
+});
+
+// ---- the store's medicine orders (Pharmacy account)
+const storeOrder = (w: World, id: string | undefined) => {
+  sweepOrders(w);
+  return w.orders.find((o) => o.id === id) ?? null;
+};
+const moved = (o: MockOrder, from: OrderStatus[]) => !from.includes(o.status);
+
+route('GET', '/pharmacies/me/orders', true, (_r, _p, w) => {
+  if (w.role !== 'PHARMACY_OWNER') return fail(403, 'FORBIDDEN');
+  sweepOrders(w);
+  return ok({
+    orders: [...w.orders].sort((a, b) => newest(a.createdAt, b.createdAt)).map(orderView),
+  });
+});
+route('GET', '/pharmacies/me/orders/:id', true, (_r, [id], w) => {
+  const o = storeOrder(w, id);
+  return o ? ok(orderView(o)) : fail(404, 'NOT_FOUND');
+});
+route('POST', '/pharmacies/me/orders/:id/respond', true, (req, [id], w) => {
+  const o = storeOrder(w, id);
+  if (!o) return fail(404, 'NOT_FOUND');
+  if (moved(o, ['REQUESTED'])) return fail(409, 'ORDER_STATE');
+  const answer = bodyOf<{ items: { drugId: string; available: boolean }[] }>(req).items ?? [];
+  if (answer.length !== o.items.length) return fail(400, 'INVALID_INPUT', 'ITEMS');
+  const now = new Date().toISOString();
+  for (const i of o.items) {
+    const a = answer.find((x) => x.drugId === i.drugId);
+    if (!a) return fail(400, 'INVALID_INPUT', 'ITEMS');
+    i.available = a.available;
+    // The answer is also the store's stock.
+    w.stock.set(i.drugId, { status: a.available ? 'IN_STOCK' : 'OUT_OF_STOCK', updatedAt: now });
+  }
+  const have = o.items.filter((i) => i.available);
+  o.itemsTotal = money(have.reduce((sum, i) => sum + i.lineTotal, 0));
+  o.total = money(o.itemsTotal + o.deliveryFee);
+  o.respondedAt = now;
+  if (have.length === 0) {
+    Object.assign(o, {
+      status: 'DECLINED',
+      closeReason: 'OUT_OF_STOCK',
+      closedAt: now,
+      expiresAt: null,
+    });
+  } else if (have.length === o.items.length) {
+    Object.assign(o, { status: 'ACCEPTED', expiresAt: null });
+  } else {
+    // The demo customer agrees a moment later, as a real one would in the app.
+    Object.assign(o, {
+      status: 'AWAITING_CUSTOMER',
+      expiresAt: new Date(Date.now() + 2 * 60 * MIN).toISOString(),
+    });
+    setTimeout(() => {
+      if (o.status === 'AWAITING_CUSTOMER')
+        Object.assign(o, { status: 'ACCEPTED', expiresAt: null });
+    }, 8000);
+  }
+  return ok(orderView(o));
+});
+route('POST', '/pharmacies/me/orders/:id/decline', true, (req, [id], w) => {
+  const o = storeOrder(w, id);
+  if (!o) return fail(404, 'NOT_FOUND');
+  if (moved(o, ['REQUESTED', 'AWAITING_CUSTOMER', 'ACCEPTED'])) return fail(409, 'ORDER_STATE');
+  const now = new Date().toISOString();
+  Object.assign(o, {
+    status: 'DECLINED',
+    closeReason: bodyOf<{ reason: string }>(req).reason ?? 'OTHER',
+    closedAt: now,
+    respondedAt: o.respondedAt ?? now,
+    expiresAt: null,
+  });
+  return ok(orderView(o));
+});
+route('POST', '/pharmacies/me/orders/:id/dispatch', true, (_r, [id], w) => {
+  const o = storeOrder(w, id);
+  if (!o) return fail(404, 'NOT_FOUND');
+  if (moved(o, ['ACCEPTED'])) return fail(409, 'ORDER_STATE');
+  o.status = o.fulfilment === 'DELIVERY' ? 'OUT_FOR_DELIVERY' : 'READY_FOR_PICKUP';
+  o.dispatchedAt = new Date().toISOString();
+  return ok(orderView(o));
+});
+route('POST', '/pharmacies/me/orders/:id/complete', true, (req, [id], w) => {
+  const o = storeOrder(w, id);
+  if (!o) return fail(404, 'NOT_FOUND');
+  if (moved(o, ['OUT_FOR_DELIVERY', 'READY_FOR_PICKUP'])) return fail(409, 'ORDER_STATE');
+  if (o.codeAttempts >= 5) return fail(429, 'RATE_LIMITED');
+  if (bodyOf<{ code: string }>(req).code !== o.handoverCode) {
+    o.codeAttempts++;
+    return {
+      status: 400,
+      json: {
+        success: false,
+        error: { code: 'INVALID_CODE', details: { attemptsLeft: 5 - o.codeAttempts } },
+      },
+    };
+  }
+  o.status = o.fulfilment === 'DELIVERY' ? 'DELIVERED' : 'COLLECTED';
+  o.closedAt = new Date().toISOString();
+  return ok(orderView(o));
+});
+route('POST', '/pharmacies/me/orders/:id/fail', true, (req, [id], w) => {
+  const o = storeOrder(w, id);
+  if (!o) return fail(404, 'NOT_FOUND');
+  if (moved(o, ['OUT_FOR_DELIVERY', 'READY_FOR_PICKUP'])) return fail(409, 'ORDER_STATE');
+  Object.assign(o, {
+    status: 'FAILED',
+    closeReason: bodyOf<{ reason: string }>(req).reason ?? 'OTHER',
+    closedAt: new Date().toISOString(),
+  });
+  return ok(orderView(o));
+});
+
+// ---- the customer's medicine orders (family account)
+type StoreRef = {
+  id: string;
+  name: string;
+  address: string;
+  phone: string;
+  lat: number;
+  lng: number;
+  isPartner: boolean;
+  inStock: (drugId: string) => boolean | null;
+  /** A Pharmacy account in this session: it gets the order. Null: a demo store that answers itself. */
+  world: World | null;
+};
+
+/** Every store that can take orders: the demo stores and Pharmacy accounts made in this session. */
+function orderStores(): StoreRef[] {
+  const demo = PHARMACIES.map((p) => ({
+    id: p.id,
+    name: p.name,
+    address: p.address,
+    phone: p.phone,
+    lat: p.lat,
+    lng: p.lng,
+    isPartner: p.isPartner,
+    inStock: (drugId: string) => (p.stock[drugId] ? p.stock[drugId].status === 'IN_STOCK' : null),
+    world: null,
+  }));
+  const owners = [...worlds.values()]
+    .filter((w) => w.role === 'PHARMACY_OWNER' && w.pharmacyProfile.lat != null)
+    .map((w) => ({
+      id: `phm_${w.userId}`,
+      name: w.pharmacyProfile.name,
+      address: w.pharmacyProfile.address,
+      phone: w.pharmacyProfile.phone,
+      lat: w.pharmacyProfile.lat as number,
+      lng: w.pharmacyProfile.lng as number,
+      isPartner: w.sub.status === 'ACTIVE',
+      inStock: (drugId: string) => {
+        const s = w.stock.get(drugId);
+        return s ? s.status === 'IN_STOCK' : null;
+      },
+      world: w,
+    }));
+  return [...owners, ...demo];
+}
+
+/** The mock always puts the customer in Dhanmondi, so the demo stores are in reach. */
+const MOCK_HOME = DHAKA_CENTER;
+const feeFor = (d: number) => 30 + 10 * Math.max(1, Math.ceil(d - 1e-9));
+
+/** What the customer sees: no pharmacy-only fields, and the code only while the order is open. */
+function customerView({ order: o, pharmacy }: World['myOrders'][number]) {
+  return {
+    id: o.id,
+    code: o.code,
+    status: o.status,
+    fulfilment: o.fulfilment,
+    items: o.items,
+    itemsTotal: o.itemsTotal,
+    deliveryFee: o.deliveryFee,
+    total: o.total,
+    distanceKm: o.distanceKm,
+    address: o.address,
+    note: o.note,
+    closeReason: o.closeReason,
+    createdAt: o.createdAt,
+    expiresAt: o.expiresAt,
+    respondedAt: o.respondedAt,
+    dispatchedAt: o.dispatchedAt,
+    closedAt: o.closedAt,
+    pharmacy,
+    handoverCode: OPEN_ORDER.includes(o.status) ? o.handoverCode : null,
+  };
+}
+
+/** A demo store walks the order through its steps by itself. */
+function autoPharmacy(o: MockOrder, store: StoreRef) {
+  setTimeout(() => {
+    if (o.status !== 'REQUESTED') return;
+    const now = new Date().toISOString();
+    for (const i of o.items) i.available = store.inStock(i.drugId) !== false;
+    const have = o.items.filter((i) => i.available);
+    o.itemsTotal = money(have.reduce((sum, i) => sum + i.lineTotal, 0));
+    o.total = money(o.itemsTotal + o.deliveryFee);
+    o.respondedAt = now;
+    if (have.length === 0) {
+      Object.assign(o, {
+        status: 'DECLINED',
+        closeReason: 'OUT_OF_STOCK',
+        closedAt: now,
+        expiresAt: null,
+      });
+    } else if (have.length < o.items.length) {
+      Object.assign(o, {
+        status: 'AWAITING_CUSTOMER',
+        expiresAt: new Date(Date.now() + 2 * 60 * MIN).toISOString(),
+      });
+    } else {
+      Object.assign(o, { status: 'ACCEPTED', expiresAt: null });
+      autoDeliver(o);
+    }
+  }, 6000);
+}
+
+function autoDeliver(o: MockOrder) {
+  setTimeout(() => {
+    if (o.status !== 'ACCEPTED') return;
+    o.status = o.fulfilment === 'DELIVERY' ? 'OUT_FOR_DELIVERY' : 'READY_FOR_PICKUP';
+    o.dispatchedAt = new Date().toISOString();
+    setTimeout(() => {
+      if (o.status !== 'OUT_FOR_DELIVERY' && o.status !== 'READY_FOR_PICKUP') return;
+      o.status = o.fulfilment === 'DELIVERY' ? 'DELIVERED' : 'COLLECTED';
+      o.closedAt = new Date().toISOString();
+    }, 20000);
+  }, 8000);
+}
+
+const isAuto = (w: World, orderId: string) =>
+  !orderStores().some((s) => s.world?.orders.some((o) => o.id === orderId));
+
+route('GET', '/orders/prescriptions', true, (_r, _p, w) => {
+  if (w.role !== 'FAMILY_ADMIN') return fail(403, 'FORBIDDEN');
+  return ok({
+    prescriptions: w.prescriptions.map(({ items, ...rx }) => ({
+      ...rx,
+      items: items.map((i) => ({ brandName: i.brandName, strength: i.strength })),
+    })),
+  });
+});
+
+route('POST', '/orders/quote', true, (req, _p, w) => {
+  if (w.role !== 'FAMILY_ADMIN') return fail(403, 'FORBIDDEN');
+  const b = bodyOf<{
+    items: { drugId: string; qty: number }[];
+    fulfilment: 'DELIVERY' | 'PICKUP';
+    lat?: number;
+    lng?: number;
+  }>(req);
+  if (b.fulfilment === 'DELIVERY' && (b.lat === undefined || b.lng === undefined)) {
+    return fail(400, 'INVALID_INPUT', 'LOCATION');
+  }
+  const lines = orderLines(b.items ?? []);
+  if (lines.length !== (b.items ?? []).length) return fail(404, 'NOT_FOUND');
+  if (lines.some((l) => !(l.unitPrice > 0))) return fail(400, 'INVALID_INPUT', 'NO_PRICE');
+  const itemsTotal = money(lines.reduce((sum, l) => sum + l.lineTotal, 0));
+  const stores = orderStores()
+    .map((s) => {
+      const d = km(MOCK_HOME, s);
+      const fee = b.fulfilment === 'DELIVERY' ? (d <= 5 ? feeFor(d) : null) : null;
+      if (b.fulfilment === 'DELIVERY' ? fee === null : d > 10) return null;
+      return {
+        pharmacyId: s.id,
+        name: s.name,
+        address: s.address,
+        phone: s.phone,
+        distanceKm: Math.round(d * 10) / 10,
+        isPartner: s.isPartner,
+        inStockCount: lines.filter((l) => s.inStock(l.drugId) === true).length,
+        itemCount: lines.length,
+        itemsTotal,
+        deliveryFee: fee,
+        total: money(itemsTotal + (fee ?? 0)),
+      };
+    })
+    .filter((s): s is NonNullable<typeof s> => s !== null)
+    .sort(
+      (a, b2) =>
+        b2.inStockCount - a.inStockCount ||
+        Number(b2.isPartner) - Number(a.isPartner) ||
+        (a.distanceKm ?? 0) - (b2.distanceKm ?? 0),
+    )
+    .slice(0, 20);
+  return ok({
+    lines: lines.map(({ available: _a, ...l }) => l),
+    itemsTotal,
+    stores,
+  });
+});
+
+route('POST', '/orders', true, (req, _p, w) => {
+  if (w.role !== 'FAMILY_ADMIN') return fail(403, 'FORBIDDEN');
+  const b = bodyOf<{
+    pharmacyId: string;
+    items: { drugId: string; qty: number }[];
+    fulfilment: 'DELIVERY' | 'PICKUP';
+    contactName: string;
+    contactPhone: string;
+    address?: string;
+    lat?: number;
+    lng?: number;
+    note?: string;
+    prescriptionId?: string;
+  }>(req);
+  const store = orderStores().find((s) => s.id === b.pharmacyId);
+  if (!store) return fail(404, 'NOT_FOUND');
+  if (w.myOrders.filter((e) => OPEN_ORDER.includes(e.order.status)).length >= 2) {
+    return fail(409, 'LIMIT_REACHED', 'OPEN_ORDERS');
+  }
+  if (!/^(\+?88)?01[3-9]\d{8}$/.test(b.contactPhone ?? '') || !b.contactName?.trim()) {
+    return fail(400, 'INVALID_INPUT');
+  }
+  const delivery = b.fulfilment === 'DELIVERY';
+  if (delivery && (!b.address?.trim() || b.lat === undefined || b.lng === undefined)) {
+    return fail(400, 'INVALID_INPUT', 'ADDRESS');
+  }
+  const d = km(MOCK_HOME, store);
+  if (delivery && d > 5) return fail(400, 'INVALID_INPUT', 'TOO_FAR');
+  const items = orderLines(b.items ?? []);
+  if (items.length === 0) return fail(400, 'INVALID_INPUT');
+  const itemsTotal = money(items.reduce((sum, i) => sum + i.lineTotal, 0));
+  const deliveryFee = delivery ? feeFor(d) : 0;
+  const rx = b.prescriptionId ? w.prescriptions.find((p) => p.id === b.prescriptionId) : undefined;
+  if (b.prescriptionId && !rx) return fail(404, 'NOT_FOUND');
+  const now = Date.now();
+  const order: MockOrder = {
+    id: nid('ord'),
+    code: Array.from(
+      { length: 6 },
+      () => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 31)],
+    ).join(''),
+    status: 'REQUESTED',
+    fulfilment: b.fulfilment,
+    items,
+    itemsTotal,
+    deliveryFee,
+    total: money(itemsTotal + deliveryFee),
+    distanceKm: Math.round(d * 10) / 10,
+    address: delivery ? (b.address?.trim() ?? null) : null,
+    note: b.note?.trim() || null,
+    closeReason: null,
+    createdAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + 30 * MIN).toISOString(),
+    respondedAt: null,
+    dispatchedAt: null,
+    closedAt: null,
+    contactName: b.contactName.trim(),
+    contactPhone: b.contactPhone.replace(/^\+?88/, ''),
+    lat: delivery ? (b.lat ?? null) : null,
+    lng: delivery ? (b.lng ?? null) : null,
+    prescription: rx
+      ? rx.items.map((i) => ({
+          brandName: i.brandName,
+          strength: i.strength,
+          pattern: i.pattern,
+          durationDays: i.durationDays,
+        }))
+      : null,
+    handoverCode: String(Math.floor(Math.random() * 10000)).padStart(4, '0'),
+    codeAttempts: 0,
+  };
+  const entry = {
+    order,
+    pharmacy: { id: store.id, name: store.name, address: store.address, phone: store.phone },
+  };
+  w.myOrders.unshift(entry);
+  if (store.world) store.world.orders.unshift(order);
+  else autoPharmacy(order, store);
+  return ok(customerView(entry), 201);
+});
+
+const myOrder = (w: World, id: string | undefined) => {
+  // The same expiry as the server's sweep, for orders a Pharmacy account never answered.
+  const now = Date.now();
+  for (const { order: o } of w.myOrders) {
+    if (
+      (o.status === 'REQUESTED' || o.status === 'AWAITING_CUSTOMER') &&
+      o.expiresAt &&
+      new Date(o.expiresAt).getTime() <= now
+    ) {
+      o.closeReason = o.status === 'REQUESTED' ? 'NO_RESPONSE' : 'NO_APPROVAL';
+      o.status = 'EXPIRED';
+      o.closedAt = new Date(now).toISOString();
+      o.expiresAt = null;
+    }
+  }
+  return w.myOrders.find((e) => e.order.id === id) ?? null;
+};
+
+route('GET', '/orders', true, (_r, _p, w) => {
+  if (w.role !== 'FAMILY_ADMIN') return fail(403, 'FORBIDDEN');
+  myOrder(w, undefined);
+  return ok({ orders: w.myOrders.map(customerView) });
+});
+route('GET', '/orders/:id', true, (_r, [id], w) => {
+  const e = myOrder(w, id);
+  return e ? ok(customerView(e)) : fail(404, 'NOT_FOUND');
+});
+route('POST', '/orders/:id/approve', true, (_r, [id], w) => {
+  const e = myOrder(w, id);
+  if (!e) return fail(404, 'NOT_FOUND');
+  if (e.order.status !== 'AWAITING_CUSTOMER') return fail(409, 'ORDER_STATE');
+  Object.assign(e.order, { status: 'ACCEPTED', expiresAt: null });
+  if (isAuto(w, e.order.id)) autoDeliver(e.order);
+  return ok(customerView(e));
+});
+route('POST', '/orders/:id/cancel', true, (_r, [id], w) => {
+  const e = myOrder(w, id);
+  if (!e) return fail(404, 'NOT_FOUND');
+  if (!['REQUESTED', 'AWAITING_CUSTOMER', 'ACCEPTED'].includes(e.order.status)) {
+    return fail(409, 'ORDER_STATE');
+  }
+  Object.assign(e.order, {
+    status: 'CANCELLED',
+    closeReason: 'CUSTOMER',
+    closedAt: new Date().toISOString(),
+    expiresAt: null,
+  });
+  return ok(customerView(e));
 });
 
 // ---- appointments (docs/domain-api.md): follow-up visits, reminded the day before

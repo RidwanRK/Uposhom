@@ -2,7 +2,7 @@ import { Tabs } from 'expo-router';
 import { TabBar } from '../../src/components/TabBar';
 import { useT } from '../../src/i18n';
 
-/** Pharmacy account: its own 3-tab bar (Stock, Subscription, Store profile). Screens land on Day 7. */
+/** Pharmacy account: its own 4-tab bar (Orders, Stock, Subscription, Store profile). */
 export default function PharmacyLayout() {
   const t = useT();
   return (
@@ -10,6 +10,13 @@ export default function PharmacyLayout() {
       tabBar={(props) => <TabBar {...props} />}
       screenOptions={{ headerShown: false, animation: 'fade' }}
     >
+      <Tabs.Screen
+        name="orders"
+        options={{
+          title: t('pharmacy.tabs.orders'),
+          ...({ tabBarIconName: 'clipboard-text-outline' } as object),
+        }}
+      />
       <Tabs.Screen
         name="stock"
         options={{

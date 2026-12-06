@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import * as Location from 'expo-location';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { DrugBrand, NearbyPharmacy } from '@uposhom/shared';
@@ -18,7 +19,10 @@ import {
 } from '../../src/components/Misc';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
+import { useNotify } from '../../src/components/Toast';
 import { useLang, useT } from '../../src/i18n';
+import { defaultQty, useCart } from '../../src/store/cart';
+import { useSession } from '../../src/store/session';
 import { colors } from '../../src/theme/colors';
 import { toBn } from '../../src/utils/bangla';
 import { relativeAgoBn } from '../../src/utils/dates';
@@ -60,6 +64,7 @@ export default function Explore() {
         </Text>
         <Text variant="bodyMedium">{t('explore.subtitle')}</Text>
       </View>
+      <OrderBar />
       <TextField
         icon="magnify"
         value={q}
@@ -138,8 +143,36 @@ function Comparison({ drug }: { drug: DrugBrand }) {
   );
 }
 
+/** The family account's way into ordering: what is in the order, and past orders. */
+function OrderBar() {
+  const t = useT();
+  const canOrder = useSession((s) => s.user?.role === 'FAMILY_ADMIN');
+  const count = useCart((s) => s.items.length);
+  if (!canOrder) return null;
+  return (
+    <View style={{ gap: 8 }}>
+      {count > 0 ? (
+        <Button
+          label={t('order.cartBar', { n: toBn(count) })}
+          icon="cart-outline"
+          onPress={() => router.push('/order/checkout')}
+        />
+      ) : null}
+      <Button
+        label={t('order.myOrders')}
+        icon="clipboard-text-outline"
+        variant="secondary"
+        onPress={() => router.push('/orders')}
+      />
+    </View>
+  );
+}
+
 function DrugCard({ drug, saving }: { drug: DrugBrand; saving?: number | null }) {
   const t = useT();
+  const notify = useNotify();
+  const canOrder = useSession((s) => s.user?.role === 'FAMILY_ADMIN');
+  const add = useCart((s) => s.add);
   const names = medicineNames(drug.nameEn, drug.nameBn);
   return (
     <Card style={{ gap: 8 }} borderColor={saving ? colors.taken : undefined}>
@@ -172,6 +205,27 @@ function DrugCard({ drug, saving }: { drug: DrugBrand; saving?: number | null })
           tone="green"
           icon="tag-outline"
           label={`${t('explore.cheaperBadge', { n: toBn(saving) })} (${t('explore.indicative')})`}
+        />
+      ) : null}
+      {canOrder && drug.indicativePrice > 0 ? (
+        <Button
+          label={t('order.add')}
+          icon="cart-plus"
+          variant="tonal"
+          onPress={() => {
+            add(
+              {
+                drugId: drug.id,
+                nameEn: drug.nameEn,
+                nameBn: drug.nameBn,
+                strength: drug.strength,
+                form: drug.form,
+                indicativePrice: drug.indicativePrice,
+              },
+              defaultQty(drug.form),
+            );
+            notify(t('order.added'));
+          }}
         />
       ) : null}
     </Card>

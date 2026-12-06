@@ -80,12 +80,25 @@ export default function RootLayout() {
     });
   }, []);
 
-  // Tapping a caregiver push opens the matching alerts inbox.
+  // Tapping a push: an order opens that order (pharmacy), anything else the alerts inbox.
   useEffect(() => {
     if (Platform.OS !== 'android') return;
     let remove: (() => void) | undefined;
     void import('expo-notifications').then((N) => {
-      const sub = N.addNotificationResponseReceivedListener(() => router.push('/alerts'));
+      const sub = N.addNotificationResponseReceivedListener((response) => {
+        const data = response.notification.request.content.data as
+          { type?: unknown; orderId?: unknown } | undefined;
+        const pharmacy = useSession.getState().user?.role === 'PHARMACY_OWNER';
+        if (data?.type === 'ORDER' && typeof data.orderId === 'string') {
+          void queryClient.invalidateQueries({
+            queryKey: [pharmacy ? 'pharmacyOrders' : 'orders'],
+          });
+          return router.push(
+            pharmacy ? `/pharmacy-order/${data.orderId}` : `/orders/${data.orderId}`,
+          );
+        }
+        router.push(pharmacy ? '/(pharmacy)/orders' : '/alerts');
+      });
       remove = () => sub.remove();
     });
     return () => remove?.();

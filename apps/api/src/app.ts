@@ -10,6 +10,7 @@ import { createApplinkFromConfig } from './applink.js';
 import type { CallbackSink } from './callbacks/events.js';
 import type { Config } from './config/env.js';
 import type { DomainPorts } from './ports.js';
+import { deliveryRates } from './domain/orders.js';
 import { createDomainHooks, type DomainOptions } from './domain/register.js';
 import { createMemoryQueue } from './queue/memory.js';
 import type { JobQueue } from './queue/types.js';
@@ -42,6 +43,9 @@ export type AppConfig = Pick<Config, 'NODE_ENV'> &
       | 'ADMIN_EMAILS'
       | 'AUTH_RATE_LIMITS'
       | 'FAMILY_PHONE_LINKING'
+      | 'DELIVERY_BASE_FEE'
+      | 'DELIVERY_PER_KM_FEE'
+      | 'DELIVERY_MAX_KM'
       | 'OTP_LIMIT_PER_NUMBER'
       | 'OTP_LIMIT_PER_NUMBER_DAILY'
       | 'OTP_LIMIT_PER_IP'
@@ -235,6 +239,7 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}): FastifyInstance
     familyLink: { request: otp.requestFamilyLink, verify: otp.verifyFamilyLink },
     phoneLinking: config.FAMILY_PHONE_LINKING === 'on',
     tokens,
+    delivery: deliveryRates(config),
   });
   app.addHook('onReady', () => queue.start());
   app.addHook('onClose', () => queue.stop());

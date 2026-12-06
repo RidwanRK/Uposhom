@@ -15,6 +15,8 @@ import {
   memberDevices,
   notices,
   pharmacies,
+  pharmacyOrderItems,
+  pharmacyOrders,
   pharmacyStock,
   prescriptionItems,
   prescriptions,
@@ -28,6 +30,8 @@ import type {
   DomainStore,
   EscalationRecord,
   LinkRecord,
+  OrderItemRecord,
+  OrderRecord,
   PharmacyRecord,
   PrescriptionItemRecord,
   ReportRecord,
@@ -189,6 +193,47 @@ const toPharmacy = (r: typeof pharmacies.$inferSelect): PharmacyRecord => ({
   createdAt: r.createdAt,
 });
 
+const toOrder = (r: typeof pharmacyOrders.$inferSelect): OrderRecord => ({
+  id: r.id,
+  code: r.code,
+  pharmacyId: r.pharmacyId,
+  customerUserId: r.customerUserId,
+  prescriptionId: r.prescriptionId,
+  fulfilment: r.fulfilment,
+  status: r.status,
+  itemsTotalPaisa: r.itemsTotalPaisa,
+  deliveryFeePaisa: r.deliveryFeePaisa,
+  distanceKm: r.distanceKm,
+  contactName: r.contactName,
+  contactPhoneEnc: r.contactPhoneEnc,
+  address: r.address,
+  lat: r.lat,
+  lng: r.lng,
+  note: r.note,
+  handoverCode: r.handoverCode,
+  codeAttempts: r.codeAttempts,
+  closeReason: r.closeReason,
+  createdAt: r.createdAt,
+  expiresAt: r.expiresAt,
+  remindedAt: r.remindedAt,
+  respondedAt: r.respondedAt,
+  dispatchedAt: r.dispatchedAt,
+  closedAt: r.closedAt,
+});
+
+const toOrderItem = (r: typeof pharmacyOrderItems.$inferSelect): OrderItemRecord => ({
+  orderId: r.orderId,
+  position: r.position,
+  drugBrandId: r.drugBrandId,
+  nameEn: r.nameEn,
+  nameBn: r.nameBn,
+  strength: r.strength,
+  form: r.form,
+  unitPricePaisa: r.unitPricePaisa,
+  qty: r.qty,
+  available: r.available,
+});
+
 /** Domain store over the Drizzle schema in packages/db. */
 export function createPostgresDomainStore(db: Db): DomainStore {
   // A new builder per query: a dynamic builder is changed in place by .where().
@@ -215,6 +260,27 @@ export function createPostgresDomainStore(db: Db): DomainStore {
     strength: r.strength,
     form: r.form,
   });
+
+  /** Orders with their items, in the order given. */
+  async function withItems(
+    rows: Array<typeof pharmacyOrders.$inferSelect>,
+  ): Promise<Array<{ order: OrderRecord; items: OrderItemRecord[] }>> {
+    if (!rows.length) return [];
+    const itemRows = await db
+      .select()
+      .from(pharmacyOrderItems)
+      .where(
+        inArray(
+          pharmacyOrderItems.orderId,
+          rows.map((r) => r.id),
+        ),
+      )
+      .orderBy(asc(pharmacyOrderItems.orderId), asc(pharmacyOrderItems.position));
+    return rows.map((r) => ({
+      order: toOrder(r),
+      items: itemRows.filter((i) => i.orderId === r.id).map(toOrderItem),
+    }));
+  }
 
   return {
     circles: {
@@ -892,6 +958,10 @@ export function createPostgresDomainStore(db: Db): DomainStore {
         const [r] = await db.select().from(pharmacies).where(eq(pharmacies.ownerUserId, userId));
         return r ? toPharmacy(r) : null;
       },
+      async findById(id) {
+        const [r] = await db.select().from(pharmacies).where(eq(pharmacies.id, id));
+        return r ? toPharmacy(r) : null;
+      },
       async save(p) {
         const set = {
           ownerUserId: p.ownerUserId,
@@ -938,6 +1008,88 @@ export function createPostgresDomainStore(db: Db): DomainStore {
           .from(pharmacyStock)
           .where(eq(pharmacyStock.drugBrandId, drugBrandId))
           .orderBy(asc(pharmacyStock.pharmacyId));
+      },
+    },
+    orders: {
+      async create(order, rows) {
+        await db.transaction(async (tx) => {
+          await tx.insert(pharmacyOrders).values(order);
+          if (rows.length) await tx.insert(pharmacyOrderItems).values(rows);
+        });
+      },
+      async findById(id) {
+        const rows = await db.select().from(pharmacyOrders).where(eq(pharmacyOrders.id, id));
+        const [found] = await withItems(rows);
+        return found ?? null;
+      },
+      async listForCustomer(userId, limit) {
+        return withItems(
+          await db
+            .select()
+            .from(pharmacyOrders)
+            .where(eq(pharmacyOrders.customerUserId, userId))
+            .orderBy(desc(pharmacyOrders.createdAt), desc(pharmacyOrders.id))
+            .limit(limit),
+        );
+      },
+      async listForPharmacy(pharmacyId, limit) {
+        return withItems(
+          await db
+            .select()
+            .from(pharmacyOrders)
+            .where(eq(pharmacyOrders.pharmacyId, pharmacyId))
+            .orderBy(desc(pharmacyOrders.createdAt), desc(pharmacyOrders.id))
+            .limit(limit),
+        );
+      },
+      async update(id, from, patch, availability) {
+        return db.transaction(async (tx) => {
+          const [r] = await tx
+            .update(pharmacyOrders)
+            .set(patch)
+            .where(and(eq(pharmacyOrders.id, id), inArray(pharmacyOrders.status, from)))
+            .returning();
+          if (!r) return null;
+          for (const a of availability ?? []) {
+            await tx
+              .update(pharmacyOrderItems)
+              .set({ available: a.available })
+              .where(
+                and(
+                  eq(pharmacyOrderItems.orderId, id),
+                  eq(pharmacyOrderItems.drugBrandId, a.drugBrandId),
+                ),
+              );
+          }
+          return toOrder(r);
+        });
+      },
+      async listExpired(now) {
+        const rows = await db
+          .select()
+          .from(pharmacyOrders)
+          .where(
+            and(
+              inArray(pharmacyOrders.status, ['REQUESTED', 'AWAITING_CUSTOMER']),
+              lte(pharmacyOrders.expiresAt, now),
+            ),
+          )
+          .orderBy(asc(pharmacyOrders.createdAt), asc(pharmacyOrders.id));
+        return rows.map(toOrder);
+      },
+      async listUnreminded(before) {
+        const rows = await db
+          .select()
+          .from(pharmacyOrders)
+          .where(
+            and(
+              eq(pharmacyOrders.status, 'REQUESTED'),
+              isNull(pharmacyOrders.remindedAt),
+              lte(pharmacyOrders.createdAt, before),
+            ),
+          )
+          .orderBy(asc(pharmacyOrders.createdAt), asc(pharmacyOrders.id));
+        return rows.map(toOrder);
       },
     },
     summaries: {
@@ -1003,6 +1155,19 @@ export function createPostgresDomainStore(db: Db): DomainStore {
         }
         await tx.delete(links).where(eq(links.userId, userId));
         await tx.delete(deviceTokens).where(eq(deviceTokens.userId, userId));
+        // The pharmacy keeps the order (what was sold), not who bought it or where they live.
+        await tx
+          .update(pharmacyOrders)
+          .set({
+            customerUserId: null,
+            contactName: null,
+            contactPhoneEnc: null,
+            address: null,
+            lat: null,
+            lng: null,
+            note: null,
+          })
+          .where(eq(pharmacyOrders.customerUserId, userId));
       });
     },
   };

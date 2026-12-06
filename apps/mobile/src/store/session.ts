@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { create } from 'zustand';
 import type { SessionUser } from '@uposhom/shared';
+import { useCart } from './cart';
 
 /**
  * Tokens live in expo-secure-store (Android Keystore backed), never in plain storage.
@@ -182,6 +183,7 @@ export const useSession = create<SessionState>((set, get) => ({
   },
 
   clear: async () => {
+    useCart.getState().reset();
     await Promise.all([
       store.del(KEYS.access),
       store.del(KEYS.refresh),

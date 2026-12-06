@@ -509,6 +509,57 @@ describe('pharmacies', () => {
     await t.h.app.close();
   });
 
+  it('a store is a partner only while its plan is active, and leaves search with its owner', async () => {
+    const t = await setup();
+    const owner = await t.h.addUser('tel:8801755555555', {
+      msisdn: '8801755555555',
+      accountType: 'PHARMACY',
+    });
+    const premium = vi.spyOn(t.h.app.services.subscriptions, 'isPremium').mockResolvedValue(true);
+    await t.h.api(owner, 'PUT', '/pharmacies/me/profile', {
+      name: 'Nirapod Pharmacy',
+      address: 'Road 5, Mirpur 10, Dhaka',
+      phone: '01755555555',
+      openingHours: '',
+      lat: 23.8069,
+      lng: 90.3687,
+    });
+    const search = async () =>
+      pharmaciesResponse
+        .parse((await t.h.api(t.user, 'GET', '/pharmacies?lat=23.807&lng=90.369')).json())
+        .pharmacies.find((p) => p.name === 'Nirapod Pharmacy');
+
+    expect(await search()).toMatchObject({ isPartner: true });
+
+    // The plan lapses. The owner never opens the app again, yet the badge goes at once.
+    premium.mockResolvedValue(false);
+    expect(await search()).toMatchObject({ isPartner: false });
+
+    // The owner deletes their account: the store and its number are no longer listed.
+    await t.store.eraseUser(owner.id);
+    expect(await search()).toBeUndefined();
+    await t.h.app.close();
+  });
+
+  it('a Pharmacy account cannot call the family routes', async () => {
+    const t = await setup();
+    const owner = await t.h.addUser('tel:8801766666666', {
+      msisdn: '8801766666666',
+      accountType: 'PHARMACY',
+    });
+    for (const [method, url] of [
+      ['GET', '/circles'],
+      ['GET', '/doses/today'],
+      ['GET', '/reports'],
+      ['GET', '/alerts'],
+    ] as const) {
+      expect((await t.h.api(owner, method, url)).statusCode).toBe(403);
+    }
+    expect((await t.h.api(owner, 'GET', '/pharmacies/me')).statusCode).toBe(200);
+    expect((await t.h.api(owner, 'GET', '/drugs/search?q=napa')).statusCode).toBe(200);
+    await t.h.app.close();
+  });
+
   it('lists the partner pharmacies by area, partners first', async () => {
     const t = await setup();
     const res = pharmaciesResponse.parse(
