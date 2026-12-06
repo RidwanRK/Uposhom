@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -97,13 +98,20 @@ export function Enter({
   index?: number;
   style?: StyleProp<ViewStyle>;
 }) {
+  const base = FadeInDown.duration(motion.surfaceEnter.duration)
+    .delay(Math.min(index, 6) * 50)
+    .easing(motion.surfaceEnter.easing);
   return (
     <Animated.View
       style={style}
-      entering={FadeInDown.duration(motion.surfaceEnter.duration)
-        .delay(Math.min(index, 6) * 50)
-        .easing(motion.surfaceEnter.easing)
-        .withInitialValues({ opacity: 0, transform: [{ translateY: 10 }] })}
+      // Web (browser preview) keeps the stock preset: Reanimated turns withInitialValues into a custom
+      // keyframe there, and when that finishes it pins the element with position: absolute, so it no
+      // longer takes up space and the sections below slide up over it.
+      entering={
+        Platform.OS === 'web'
+          ? base
+          : base.withInitialValues({ opacity: 0, transform: [{ translateY: 10 }] })
+      }
     >
       {children}
     </Animated.View>
