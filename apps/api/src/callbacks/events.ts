@@ -30,14 +30,20 @@ export const subscriptionNotify = z.looseObject({
   frequency: z.string().optional(),
 });
 
+/** An id or amount the platform may send as a bare number: kept as the string it spells. */
+const strOrNum = z.union([str, z.number().transform(String)]);
+
+// Amounts and ids are published as strings, but a bare number must not get a real payment's
+// notification discarded as malformed: that would leave a paid charge unsettled.
 export const chargingNotification = z.looseObject({
-  externalTrxId: str,
+  externalTrxId: strOrNum,
   statusCode: str,
   statusDetail: z.string().optional(),
-  internalTrxId: z.string().optional(),
-  paidAmount: z.string().optional(),
-  balanceDue: z.string().optional(),
-  TotalAmount: z.string().optional(),
+  internalTrxId: optStr,
+  referenceId: optStr,
+  paidAmount: optStr,
+  balanceDue: optStr,
+  TotalAmount: optStr,
   currency: z.string().optional(),
 });
 

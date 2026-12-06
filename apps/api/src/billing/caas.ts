@@ -246,25 +246,39 @@ export function createCaasService(deps: ServiceDeps) {
         );
         return result(done ?? charge);
       }
-      if (code === 'E1337') {
-        // Duplicate: Applink already has it. Resolve from the notification.
-        const pending = await stores.charges.update(
+      const detail = err instanceof ApplinkError ? err.statusDetail : undefined;
+      // Only answers that say for certain no debit happened may fail the charge. Anything else
+      // (a duplicate, a platform error, a code or reply shape we do not know) may have moved
+      // money, so the charge waits for the charging notification like a timeout does.
+      if (code === 'E1855' || (err instanceof ApplinkError && err.isConfiguration)) {
+        const failed = await stores.charges.update(
           charge.externalTrxId,
-          { status: 'PROCESSING' },
+          { status: 'FAILED' },
           deps.now(),
         );
-        return result(pending ?? charge);
+        log.warn(
+          { externalTrxId: charge.externalTrxId, statusCode: code, statusDetail: detail },
+          'charge verify rejected',
+        );
+        return result(failed ?? charge);
       }
-      const failed = await stores.charges.update(
+      const pending = await stores.charges.update(
         charge.externalTrxId,
-        { status: 'FAILED' },
+        { status: 'PROCESSING' },
         deps.now(),
       );
-      log.warn({ externalTrxId: charge.externalTrxId, statusCode: code }, 'charge verify rejected');
-      return result(failed ?? charge);
+      log.warn(
+        { externalTrxId: charge.externalTrxId, statusCode: code, statusDetail: detail },
+        'charge verify answer unclear: waiting for the charging notification',
+      );
+      return result(pending ?? charge);
     }
 
     // S1000 only means the debit was SUBMITTED. It is not settled until the notification says so.
+    log.info(
+      { externalTrxId: charge.externalTrxId, statusCode: 'S1000' },
+      'charge verify accepted: waiting for the charging notification',
+    );
     const submitted = await stores.charges.update(
       charge.externalTrxId,
       { status: 'PROCESSING' },
@@ -296,13 +310,31 @@ export function createCaasService(deps: ServiceDeps) {
       log.warn({ externalTrxId: data.externalTrxId }, 'charging notification matches no charge');
       return;
     }
-    // A late or repeated notification never undoes a final state.
-    if (TERMINAL.has(charge.status)) {
+    const code = data.statusCode.trim().toUpperCase();
+    // Fulfil only when the money covers the price AND nothing is still owed.
+    const owed = data.balanceDue === undefined ? 0 : toPoisha(data.balanceDue);
+    const paidInFull = code === 'S1000' && covers(data.paidAmount, charge.amount) && owed === 0;
+
+    // A late or repeated notification never undoes a final state, with one exception: Applink
+    // saying the money WAS taken for a charge we had closed (a reply we misread, a verify that
+    // timed out past reconciliation). The person paid, so they get what they paid for.
+    const lateSuccess = TERMINAL.has(charge.status) && charge.status !== 'SETTLED' && paidInFull;
+    if (TERMINAL.has(charge.status) && !lateSuccess) {
       log.info(
         { externalTrxId: charge.externalTrxId, status: charge.status },
         'charging notification ignored: charge is final',
       );
       return;
+    }
+    if (lateSuccess) {
+      log.error(
+        { externalTrxId: charge.externalTrxId, was: charge.status, alert: 'charge-settled-late' },
+        'charging notification: paid for a charge we had closed, settling it now',
+      );
+      deps.alerts.alert(`charge-settled-late ${charge.externalTrxId}`, {
+        was: charge.status,
+        internalTrxId: data.internalTrxId ?? charge.internalTrxId ?? 'none',
+      });
     }
 
     const now = deps.now();
@@ -312,13 +344,9 @@ export function createCaasService(deps: ServiceDeps) {
       ...(data.paidAmount !== undefined ? { paidAmount: data.paidAmount } : {}),
       ...(data.balanceDue !== undefined ? { balanceDue: data.balanceDue } : {}),
     };
-    const code = data.statusCode.trim().toUpperCase();
 
     if (code === 'S1000') {
-      // Fulfil only when the money covers the price AND nothing is still owed.
-      const owed = data.balanceDue === undefined ? 0 : toPoisha(data.balanceDue);
-      const settled = covers(data.paidAmount, charge.amount) && owed === 0;
-      if (!settled) {
+      if (!paidInFull) {
         await stores.charges.update(charge.externalTrxId, { status: 'PARTIAL', ...common }, now);
         log.info({ externalTrxId: charge.externalTrxId }, 'charging notification: paid in part');
         return;
