@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import type { DrugBrand, NearbyPharmacy } from '@uposhom/shared';
 import { api } from '../../src/api/endpoints';
 import { Button } from '../../src/components/Button';
