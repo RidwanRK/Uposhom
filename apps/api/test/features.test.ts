@@ -337,6 +337,101 @@ describe('symptom journal and doctor summary', () => {
     expect(res.summary.symptoms).toBe('কোনো সাম্প্রতিক লক্ষণ নেই');
     await t.h.app.close();
   });
+
+  /** A journal entry logged `hoursAgo` before the harness clock (16:00 in Dhaka on 22 November). */
+  async function logEntry(
+    t: Awaited<ReturnType<typeof setup>>,
+    hoursAgo: number,
+    symptoms: string,
+    extra: Record<string, string> = {},
+  ) {
+    await t.store.symptoms.record({
+      id: `sym_${symptoms}_${hoursAgo}`,
+      profileId: t.self.id,
+      source: 'TEXT',
+      data: { kind: 'SUMMARY', slots: {}, summary: { symptoms, ...extra } },
+      redFlag: false,
+      loggedAt: new Date(t.h.clock.now.getTime() - hoursAgo * 3_600_000),
+    });
+  }
+  const period = (t: Awaited<ReturnType<typeof setup>>, days: number) =>
+    t.h.api(t.user, 'POST', '/summaries/doctor', { profileId: t.self.id, days });
+
+  it('a 7-day summary puts every entry of the week in one summary, oldest first', async () => {
+    const t = await setup();
+    await logEntry(t, 2, 'জ্বর', { severity: 'মাঝারি' }); // this afternoon
+    await logEntry(t, 8, 'মাথা ব্যথা', { duration: 'দুই দিন' }); // this morning
+    await logEntry(t, 3 * 24, 'মাথা ব্যথা'); // three days ago
+    await logEntry(t, 7 * 24, 'কাশি'); // a week ago: outside the last 7 days
+    await t.store.symptoms.record({
+      id: 'sym_flag',
+      profileId: t.self.id,
+      source: 'TEXT',
+      data: { kind: 'RED_FLAG', slots: { chiefComplaint: 'বুকে ব্যথা' } },
+      redFlag: true,
+      loggedAt: new Date(t.h.clock.now.getTime() - 24 * 3_600_000),
+    });
+    // An unfinished journal is not an entry.
+    await t.store.symptoms.record({
+      id: 'sym_partial',
+      profileId: t.self.id,
+      source: 'TEXT',
+      data: { kind: 'PARTIAL', slots: { chiefComplaint: 'পেট ব্যথা' } },
+      redFlag: false,
+      loggedAt: new Date(t.h.clock.now.getTime() - 3_600_000),
+    });
+    vi.spyOn(t.h.app.services.entitlements, 'useFeature').mockResolvedValue({
+      allowed: true,
+      via: 'PREMIUM',
+    });
+
+    const res = await period(t, 7);
+    expect(res.statusCode).toBe(200);
+    const { summary } = doctorSummaryResponse.parse(res.json());
+    expect(summary.period).toEqual({ from: '2026-11-16', to: '2026-11-22', days: 7 });
+    expect(summary.entries!.map((e) => [e.symptoms, e.redFlag])).toEqual([
+      ['মাথা ব্যথা', false],
+      ['বুকে ব্যথা', true],
+      ['মাথা ব্যথা', false],
+      ['জ্বর', false],
+    ]);
+    expect(summary.entries![2]).toMatchObject({
+      duration: 'দুই দিন',
+      loggedAt: '2026-11-22T08:00:00+06:00',
+    });
+    expect(summary.entries![3]).toMatchObject({ severity: 'মাঝারি' });
+    expect(summary.symptoms).toBe('মাথা ব্যথা, বুকে ব্যথা, জ্বর');
+
+    const month = doctorSummaryResponse.parse((await period(t, 30)).json()).summary;
+    expect(month.entries!.map((e) => e.symptoms)).toContain('কাশি');
+    expect(month.period).toMatchObject({ from: '2026-10-24', days: 30 });
+
+    expect((await period(t, 14)).statusCode).toBe(400);
+    await t.h.app.close();
+  });
+
+  it('a period summary is paid once a day, and an empty period is not charged', async () => {
+    const t = await setup();
+    const empty = await period(t, 7);
+    expect(empty.statusCode).toBe(200);
+    expect(empty.json().summary.entries).toEqual([]);
+
+    await logEntry(t, 2, 'জ্বর');
+    expect((await period(t, 7)).statusCode).toBe(402);
+    await t.h.stores.entitlements.grant(
+      { userId: t.user.id, feature: 'DOCTOR_SUMMARY', quantity: 1, chargeId: 'chg-week-1' },
+      t.h.clock.now,
+    );
+    expect((await period(t, 7)).statusCode).toBe(200);
+    // Reopened to share the PDF, even after one more entry the same day: no second payment.
+    await logEntry(t, 1, 'কাশি');
+    const again = await period(t, 7);
+    expect(again.statusCode).toBe(200);
+    expect(again.json().summary.entries).toHaveLength(2);
+    // The month is a different summary.
+    expect((await period(t, 30)).statusCode).toBe(402);
+    await t.h.app.close();
+  });
 });
 
 describe('voice', () => {

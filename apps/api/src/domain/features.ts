@@ -40,6 +40,8 @@ import {
   type ReportSummary,
   type StockStatus,
   type StoreProfile,
+  type SummaryDays,
+  type SummaryEntry,
   type TimelineEntry,
   type UploadAndParseResponse,
 } from '@uposhom/shared';
@@ -55,6 +57,8 @@ import type {
 } from './types.js';
 
 const DAY = 86_400_000;
+/** Enough journal rows for a month of several entries a day. */
+const PERIOD_LOG_LIMIT = 500;
 const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
 
 /** An uploaded file, already read into memory (the routes cap it at 8 MB). */
@@ -372,9 +376,10 @@ export function createFeatureService(deps: FeatureDeps) {
   /** POST /summaries/doctor: Premium, or a paid credit (A's CaaS), as the app's payment gate expects. */
   async function doctorSummary(
     userId: string,
-    body: { profileId: string; summaryId?: string | undefined },
+    body: { profileId: string; summaryId?: string | undefined; days?: SummaryDays | undefined },
   ): Promise<{ summary: DoctorSummary }> {
     await domain.access(userId, body.profileId, false);
+    if (body.days && !body.summaryId) return periodSummary(userId, body.profileId, body.days);
     let source = body.summaryId ? await store.symptoms.findById(body.summaryId) : null;
     if (body.summaryId && source?.profileId !== body.profileId)
       throw new DomainError('NOT_FOUND', 404);
@@ -391,21 +396,7 @@ export function createFeatureService(deps: FeatureDeps) {
     // never spend a second credit or ask for a second payment.
     const today = toDhakaDate(deps.now().getTime());
     const summaryId = source?.id ?? `dsm_${body.profileId}_${today}`;
-    const unlocked = await store.summaries.findById(summaryId);
-    if (!unlocked || unlocked.profileId !== body.profileId) {
-      if (!(await deps.useFeature(userId, 'DOCTOR_SUMMARY')).allowed) {
-        throw new DomainError('PAYMENT_REQUIRED', 402, { message: 'DOCTOR_SUMMARY' });
-      }
-      await store.summaries.record({
-        id: summaryId,
-        profileId: body.profileId,
-        periodStart: today,
-        periodEnd: today,
-        objectPath: '', // the phone renders the PDF; nothing is stored until object storage exists
-        chargeId: null,
-        generatedAt: deps.now(),
-      });
-    }
+    await unlockOnce(userId, body.profileId, summaryId, today, today);
 
     const from = (source?.data['summary'] ?? {}) as Partial<DoctorSummary>;
     const summary = createDoctorSummary({
@@ -421,6 +412,82 @@ export function createFeatureService(deps: FeatureDeps) {
       createdAt: toDhakaIso(deps.now().getTime()),
     });
     return { summary };
+  }
+
+  /**
+   * Spends one payment (or Premium use) the first time a summary is opened. Opening the same summary
+   * again, or the screen reloading it, must never spend a second credit or ask for a second payment.
+   */
+  async function unlockOnce(
+    userId: string,
+    profileId: string,
+    summaryId: string,
+    periodStart: string,
+    periodEnd: string,
+  ): Promise<void> {
+    const unlocked = await store.summaries.findById(summaryId);
+    if (unlocked && unlocked.profileId === profileId) return;
+    if (!(await deps.useFeature(userId, 'DOCTOR_SUMMARY')).allowed) {
+      throw new DomainError('PAYMENT_REQUIRED', 402, { message: 'DOCTOR_SUMMARY' });
+    }
+    await store.summaries.record({
+      id: summaryId,
+      profileId,
+      periodStart,
+      periodEnd,
+      objectPath: '', // the phone renders the PDF; nothing is stored until object storage exists
+      chargeId: null,
+      generatedAt: deps.now(),
+    });
+  }
+
+  /**
+   * Every journal entry of the last 7 or 30 days (today included) in one summary, oldest first: a
+   * headache in the morning and a fever in the evening print as two rows of one PDF, not two PDFs.
+   * One payment per profile, period and day. A period with no entry is not charged.
+   */
+  async function periodSummary(
+    userId: string,
+    profileId: string,
+    days: SummaryDays,
+  ): Promise<{ summary: DoctorSummary }> {
+    const nowMs = deps.now().getTime();
+    const today = toDhakaDate(nowMs);
+    const startMs = addDays(dhakaMidnight(today)!, -(days - 1));
+    const from = toDhakaDate(startMs);
+    const logs = (await store.symptoms.listForProfile(profileId, PERIOD_LOG_LIMIT))
+      .filter((l) => l.loggedAt.getTime() >= startMs)
+      .filter((l) => l.redFlag || l.data['kind'] === 'SUMMARY')
+      .sort((a, b) => a.loggedAt.getTime() - b.loggedAt.getTime());
+
+    const entries: SummaryEntry[] = logs.map((l) => {
+      const s = (l.data['summary'] ?? {}) as Partial<DoctorSummary>;
+      const slots = (l.data['slots'] ?? {}) as Record<string, string | undefined>;
+      return {
+        loggedAt: toDhakaIso(l.loggedAt.getTime()),
+        symptoms: s.symptoms || slots['chiefComplaint'] || 'জরুরি লক্ষণ',
+        ...(s.onset ? { onset: s.onset } : {}),
+        ...(s.duration ? { duration: s.duration } : {}),
+        ...(s.severity ? { severity: s.severity } : {}),
+        ...(s.triggers ? { triggers: s.triggers } : {}),
+        ...(s.associated ? { associated: s.associated } : {}),
+        redFlag: l.redFlag,
+      };
+    });
+
+    const summaryId = `dsm_${profileId}_${days}d_${today}`;
+    if (entries.length) await unlockOnce(userId, profileId, summaryId, from, today);
+
+    const { current, recent } = await medicineHistory(profileId);
+    const names = [...new Set(entries.map((e) => e.symptoms.trim()))];
+    const summary = createDoctorSummary({
+      id: summaryId,
+      symptoms: names.length ? names.join(', ') : 'এই সময়ে কোনো লক্ষণ লেখা হয়নি',
+      currentMedicines: current,
+      recentPrescriptions: recent,
+      createdAt: toDhakaIso(nowMs),
+    });
+    return { summary: { ...summary, period: { from, to: today, days }, entries } };
   }
 
   // ---------------------------------------------------------------- voice

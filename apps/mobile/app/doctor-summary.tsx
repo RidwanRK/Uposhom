@@ -10,16 +10,21 @@ import { Card } from '../src/components/Card';
 import { Header } from '../src/components/Header';
 import { Banner, Disclaimer, EmptyState, Loading } from '../src/components/Misc';
 import { Screen } from '../src/components/Screen';
+import { Segmented } from '../src/components/Segmented';
 import { Text } from '../src/components/Text';
 import { useActiveProfile } from '../src/hooks/queries';
 import { usePaymentGate } from '../src/hooks/usePaymentGate';
 import { useT } from '../src/i18n';
-import { formatDateBn } from '../src/utils/dates';
+import { formatDateBn, formatShortDateBn, formatTimeBn } from '../src/utils/dates';
 import { errorMessage } from '../src/utils/errors';
 import { summaryHtml, type SummaryLabels } from '../src/utils/summaryPdf';
 
+type Scope = 'one' | '7' | '30';
+
 /**
- * Screen 16: Doctor summary. A structured card with a "not a diagnosis" footer, then view the PDF or share
+ * Screen 16: Doctor summary. "This entry" is one journal entry; "7 days" and "30 days" put every entry
+ * of that period (a headache in the morning, a fever in the evening, ...) in one summary and one PDF.
+ * A structured card with a "not a diagnosis" footer, then view the PDF or share
  * it through the Android share sheet. Premium accounts generate it freely; Free accounts see the
  * pay-per-use sheet first (the server answers 402 PAYMENT_REQUIRED for DOCTOR_SUMMARY).
  */
@@ -28,6 +33,7 @@ export default function DoctorSummaryScreen() {
   const gate = usePaymentGate();
   const { profile } = useActiveProfile();
   const { summaryId } = useLocalSearchParams<{ summaryId?: string }>();
+  const [scope, setScope] = useState<Scope>(summaryId ? 'one' : '7');
   const [summary, setSummary] = useState<DoctorSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [pdfBusy, setPdfBusy] = useState<'view' | 'share' | null>(null);
@@ -37,8 +43,10 @@ export default function DoctorSummaryScreen() {
     if (!profile) return;
     setLoading(true);
     setMessage(null);
+    setSummary(null);
     try {
-      const fetchIt = () => api.summaries.doctor(profile.id, summaryId);
+      const days = scope === 'one' ? undefined : scope === '30' ? 30 : 7;
+      const fetchIt = () => api.summaries.doctor(profile.id, summaryId, days);
       let res;
       try {
         res = await fetchIt();
@@ -54,11 +62,11 @@ export default function DoctorSummaryScreen() {
     } finally {
       setLoading(false);
     }
-  }, [profile, summaryId, gate, t]);
+  }, [profile, summaryId, scope, gate, t]);
 
   useEffect(() => {
     void load();
-  }, [profile?.id, summaryId]);
+  }, [profile?.id, summaryId, scope]);
 
   const labels: SummaryLabels = {
     title: t('doctorSummary.title'),
@@ -71,10 +79,22 @@ export default function DoctorSummaryScreen() {
     medicines: t('doctorSummary.medicines'),
     recent: t('doctorSummary.recent'),
     disclaimer: t('doctorSummary.disclaimer'),
+    entries: t('doctorSummary.entries'),
+    when: t('doctorSummary.when'),
+    emergency: t('doctorSummary.emergency'),
+    details: t('doctorSummary.details'),
   };
 
+  const when = (iso: string) => `${formatShortDateBn(iso)}, ${formatTimeBn(iso)}`;
+  const periodText = summary?.period
+    ? `${formatShortDateBn(summary.period.from)} – ${formatShortDateBn(summary.period.to)}`
+    : null;
+
   const html = () =>
-    summary && profile ? summaryHtml(summary, profile.name, formatDateBn(Date.now()), labels) : '';
+    summary && profile
+      ? summaryHtml(summary, profile.name, periodText ?? formatDateBn(Date.now()), labels, { when })
+      : '';
+  const emptyPeriod = !!summary?.entries && summary.entries.length === 0;
 
   const view = async () => {
     setPdfBusy('view');
@@ -110,7 +130,7 @@ export default function DoctorSummaryScreen() {
       <Screen
         edges={['bottom']}
         footer={
-          summary ? (
+          summary && !emptyPeriod ? (
             // Side by side: both are equal choices for the same summary.
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1 }}>
@@ -134,20 +154,37 @@ export default function DoctorSummaryScreen() {
           ) : undefined
         }
       >
+        <Segmented
+          value={scope}
+          onChange={setScope}
+          options={[
+            ...(summaryId ? [{ value: 'one' as const, label: t('doctorSummary.scopeOne') }] : []),
+            { value: '7' as const, label: t('doctorSummary.scopeWeek') },
+            { value: '30' as const, label: t('doctorSummary.scopeMonth') },
+          ]}
+        />
         {loading ? <Loading label={t('doctorSummary.generating')} /> : null}
         {message ? <Banner icon="alert-circle-outline" text={message} /> : null}
         {!loading && !summary && !message ? (
           <EmptyState icon="file-document-outline" title={t('doctorSummary.none')} />
         ) : null}
-        {summary ? (
+        {emptyPeriod ? (
+          <EmptyState icon="calendar-blank-outline" title={t('doctorSummary.emptyPeriod')} />
+        ) : null}
+        {summary && !emptyPeriod ? (
           <>
             <Card style={{ gap: 8 }}>
+              <Field label={t('doctorSummary.period')} value={periodText ?? undefined} />
               <Field label={t('doctorSummary.symptoms')} value={summary.symptoms} />
-              <Field label={t('doctorSummary.onset')} value={summary.onset} />
-              <Field label={t('doctorSummary.duration')} value={summary.duration} />
-              <Field label={t('doctorSummary.severity')} value={summary.severity} />
-              <Field label={t('doctorSummary.triggers')} value={summary.triggers} />
-              <Field label={t('doctorSummary.associated')} value={summary.associated} />
+              {summary.entries ? null : (
+                <>
+                  <Field label={t('doctorSummary.onset')} value={summary.onset} />
+                  <Field label={t('doctorSummary.duration')} value={summary.duration} />
+                  <Field label={t('doctorSummary.severity')} value={summary.severity} />
+                  <Field label={t('doctorSummary.triggers')} value={summary.triggers} />
+                  <Field label={t('doctorSummary.associated')} value={summary.associated} />
+                </>
+              )}
               <Field
                 label={t('doctorSummary.medicines')}
                 value={summary.currentMedicines.join(', ')}
@@ -157,6 +194,26 @@ export default function DoctorSummaryScreen() {
                 value={summary.recentPrescriptions.join(', ')}
               />
             </Card>
+            {summary.entries?.length ? (
+              <Card style={{ gap: 12 }}>
+                <Text variant="titleMedium" color="onSurface">
+                  {t('doctorSummary.entries')}
+                </Text>
+                {summary.entries.map((e, i) => (
+                  <View key={`${e.loggedAt}-${i}`} style={{ gap: 2 }}>
+                    <Text variant="caption">{when(e.loggedAt)}</Text>
+                    <Text variant="bodyLarge" color={e.redFlag ? 'error' : 'onSurface'}>
+                      {e.redFlag ? `${e.symptoms} · ${t('doctorSummary.emergency')}` : e.symptoms}
+                    </Text>
+                    {[e.severity, e.duration].filter(Boolean).length ? (
+                      <Text variant="caption">
+                        {[e.severity, e.duration].filter(Boolean).join(' · ')}
+                      </Text>
+                    ) : null}
+                  </View>
+                ))}
+              </Card>
+            ) : null}
             <Disclaimer text={t('doctorSummary.disclaimer')} />
           </>
         ) : null}
