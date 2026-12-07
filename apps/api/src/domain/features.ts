@@ -77,6 +77,7 @@ export interface FeatureDeps {
   findUserIdBySubscriber: (subscriberId: string) => Promise<string | null>;
   /** From A's entitlements: spends one SMS from the monthly allowance. */
   useSms: (userId: string) => Promise<{ allowed: boolean }>;
+  log?: { warn: (obj: object, msg: string) => void };
 }
 
 /** An SMS answer stays within about three Bangla (UCS-2) segments. */
@@ -113,21 +114,30 @@ function dataUri(file: UploadedFile): string {
   return `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
 }
 
-/** C's functions call OpenRouter: any failure there is the AI service, not the request. */
-async function callAi<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (err) {
-    if (err instanceof DomainError) throw err;
-    throw new DomainError('AI_UNAVAILABLE', 503);
-  }
-}
-
 const medicineLabel = (i: Pick<PrescriptionItemRecord, 'brandName' | 'strength'>) =>
   [i.brandName, i.strength].filter(Boolean).join(' ');
 
 export function createFeatureService(deps: FeatureDeps) {
   const { store, domain } = deps;
+
+  /** C's functions call OpenRouter/Groq: any failure there is the AI service, not the request. */
+  async function callAi<T>(op: string, fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (err) {
+      if (err instanceof DomainError) throw err;
+      deps.log?.warn(
+        {
+          op,
+          errName: err instanceof Error ? err.name : typeof err,
+          status: (err as { status?: unknown })?.status,
+          errMessage: err instanceof Error ? err.message.slice(0, 200) : String(err).slice(0, 200),
+        },
+        'ai call failed',
+      );
+      throw new DomainError('AI_UNAVAILABLE', 503);
+    }
+  }
 
   /** The profile to use when the app did not say: the user's own, else the first linked. */
   async function defaultProfileId(userId: string): Promise<string> {
@@ -157,7 +167,9 @@ export function createFeatureService(deps: FeatureDeps) {
     if (!(await deps.useScan(userId)).allowed) {
       throw new DomainError('PAYMENT_REQUIRED', 402, { message: 'SCAN' });
     }
-    const result = await callAi(() => processPrescriptionIntake(dataUri(file)));
+    const result = await callAi('scanPrescription', () =>
+      processPrescriptionIntake(dataUri(file)),
+    );
     const now = deps.now();
     const id = newId('pre');
     const items: PrescriptionItemRecord[] = result.extractedItems.map((it, i) => ({
@@ -210,7 +222,9 @@ export function createFeatureService(deps: FeatureDeps) {
     if (!file.mimetype.startsWith('image/')) {
       throw new DomainError('INVALID_INPUT', 400, { message: 'FILE_TYPE' });
     }
-    const { detail } = await callAi(() => extractReportVision(dataUri(file), { profileId: pid }));
+    const { detail } = await callAi('scanReport', () =>
+      extractReportVision(dataUri(file), { profileId: pid }),
+    );
     const id = newId('rep');
     await store.reports.create(
       {
@@ -303,7 +317,7 @@ export function createFeatureService(deps: FeatureDeps) {
    */
   async function journal(userId: string, body: JournalBody): Promise<JournalResponse> {
     await domain.access(userId, body.profileId, true);
-    const res = await callAi(() => processJournalTurn(body));
+    const res = await callAi('journal', () => processJournalTurn(body));
     const now = deps.now();
     if (res.isRedFlag) {
       await store.symptoms.record({
@@ -415,7 +429,7 @@ export function createFeatureService(deps: FeatureDeps) {
     if (!file.mimetype.startsWith('audio/') && file.mimetype !== 'application/octet-stream') {
       throw new DomainError('INVALID_INPUT', 400, { message: 'FILE_TYPE' });
     }
-    return callAi(() => transcribeBanglaAudio(file.buffer));
+    return callAi('transcribe', () => transcribeBanglaAudio(file.buffer));
   }
 
   /**
@@ -510,7 +524,7 @@ export function createFeatureService(deps: FeatureDeps) {
         return next ? toInfo(next) : null;
       },
     };
-    const result = await callAi(() =>
+    const result = await callAi('voiceQuery', () =>
       runTriageRouter(text, {
         profileId,
         channel,

@@ -1007,6 +1007,7 @@ export const en: Dictionary<typeof bn> = {
     STEP_UP_REQUIRED: 'Confirm with a security code.',
     RATE_LIMITED: 'Too many attempts. Please wait a while.',
     SERVICE_TROUBLE: 'Cannot connect right now. Please try again in a little while.',
+    AI_UNAVAILABLE: 'The AI service is temporarily unavailable right now. Please try again in a little while.',
     PAYMENT_UNAVAILABLE: 'Payments are not available right now. Please try again later.',
     INSUFFICIENT_BALANCE: 'Not enough balance',
     NOT_REGISTERED: 'Register your number first.',

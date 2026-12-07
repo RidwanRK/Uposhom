@@ -638,3 +638,27 @@ describe('account settings', () => {
     await t.h.app.close();
   });
 });
+
+describe('AI unavailability logging', () => {
+  it('logs the upstream failure and returns 503 AI_UNAVAILABLE when STT fails', async () => {
+    const t = await setup();
+    const warn = vi.spyOn(t.h.app.log, 'warn');
+    process.env['OPENROUTER_API_KEY'] = 'sk-or-test-key';
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('upstream connection reset'));
+    try {
+      const res = await t.upload('/voice/transcribe', 'audio', AUDIO);
+      expect(res.statusCode).toBe(503);
+      expect(res.json().error).toEqual({ code: 'AI_UNAVAILABLE' });
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ op: 'transcribe' }),
+        'ai call failed',
+      );
+    } finally {
+      delete process.env['OPENROUTER_API_KEY'];
+      fetchSpy.mockRestore();
+      await t.h.app.close();
+    }
+  });
+});

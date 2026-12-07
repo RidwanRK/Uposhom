@@ -12,6 +12,7 @@ import { HistoryView } from '../../src/components/HistoryView';
 import { Icon } from '../../src/components/Icon';
 import {
   ActionCard,
+  Banner,
   EmptyState,
   ErrorState,
   IconTile,
@@ -27,6 +28,7 @@ import { useLang, useT } from '../../src/i18n';
 import { medicineNames } from '../../src/utils/drug';
 import { colors } from '../../src/theme/colors';
 import { formatShortDateBn } from '../../src/utils/dates';
+import { errorMessage } from '../../src/utils/errors';
 import { prepareImage } from '../../src/utils/image';
 
 type Seg = 'rx' | 'reports' | 'history';
@@ -143,6 +145,7 @@ function ReportList({ profileId, readOnly }: { profileId: string | undefined; re
   const qc = useQueryClient();
   const gate = usePaymentGate();
   const [busy, setBusy] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: [...qk.reports, profileId],
     queryFn: () => api.reports.list(profileId),
@@ -153,6 +156,7 @@ function ReportList({ profileId, readOnly }: { profileId: string | undefined; re
     if (pick.canceled || !pick.assets[0]) return;
     const a = pick.assets[0];
     setBusy(true);
+    setUploadError(null);
     try {
       const file = await prepareImage(a.uri, a.width, a.height);
       const upload = () => api.reports.uploadAndParse(file, profileId);
@@ -166,8 +170,8 @@ function ReportList({ profileId, readOnly }: { profileId: string | undefined; re
       }
       await qc.invalidateQueries({ queryKey: qk.reports });
       router.push(`/report/${report.id}`);
-    } catch {
-      // The list stays as it was; the person can try again.
+    } catch (e) {
+      setUploadError(errorMessage(e, t));
     } finally {
       setBusy(false);
     }
@@ -186,6 +190,7 @@ function ReportList({ profileId, readOnly }: { profileId: string | undefined; re
           onPress={addReport}
         />
       )}
+      {uploadError ? <Banner icon="alert-circle-outline" text={uploadError} /> : null}
       {data.reports.length === 0 ? (
         <EmptyState icon="flask-outline" title={t('vault.emptyReports')} />
       ) : null}
