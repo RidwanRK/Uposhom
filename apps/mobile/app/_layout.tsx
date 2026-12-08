@@ -1,4 +1,6 @@
 import '../global.css';
+// Mock builds: the app's clock can be shifted for testing. First, so everything after sees it.
+import '../src/dev/timeShift';
 import '../src/i18n';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -11,6 +13,7 @@ import { AppState, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GluestackUIProvider } from '../src/components/ui/gluestack-ui-provider';
+import { TimeShiftPanel } from '../src/dev/TimeShiftPanel';
 import { PaymentGateProvider } from '../src/hooks/usePaymentGate';
 import {
   ensureChannel,
@@ -139,6 +142,7 @@ export default function RootLayout() {
                   animation: 'fade_from_bottom',
                 }}
               />
+              <TimeShiftPanel />
             </PaymentGateProvider>
           </QueryClientProvider>
         </GluestackUIProvider>
@@ -167,7 +171,7 @@ function useAuthGate(ready: boolean) {
  * manages the family or spends the admin's money (scans, voice, symptom checks).
  */
 const MEMBER_ALLOWED = new Set(['(auth)', 'legal', 'battery-setup', 'report', 'insights']);
-const MEMBER_ALLOWED_TABS = new Set(['index', 'vault', 'explore']);
+const MEMBER_ALLOWED_TABS = new Set(['index', 'schedule', 'vault', 'explore']);
 
 /**
  * A member's phone (role FAMILY_MEMBER) is sent back to Home from anything else, whether reached

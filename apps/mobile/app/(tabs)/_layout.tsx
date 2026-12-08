@@ -2,15 +2,13 @@ import { Tabs } from 'expo-router';
 import { TabBar } from '../../src/components/TabBar';
 import { TopBar } from '../../src/components/TopBar';
 import { useT } from '../../src/i18n';
-import { useSession } from '../../src/store/session';
 
 /**
- * The 4-tab family navigation (design.md section 5): Home, Family, Vault, Explore. A family
- * member's own phone keeps Home, Vault (read-only) and Explore.
+ * The 4-tab family navigation: Home (today at a glance), Schedule (every dose, any day), Vault and
+ * Explore. The family list is a screen of its own, opened from the profile dropdown and the menu.
  */
 export default function TabsLayout() {
   const t = useT();
-  const locked = useSession((s) => s.user?.role === 'FAMILY_MEMBER');
   return (
     <Tabs
       tabBar={(props) => <TabBar {...props} />}
@@ -24,10 +22,10 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="family"
+        name="schedule"
         options={{
-          title: t('tabs.family'),
-          ...({ tabBarIconName: 'account-group-outline', tabBarHidden: locked } as object),
+          title: t('tabs.schedule'),
+          ...({ tabBarIconName: 'calendar-clock-outline' } as object),
         }}
       />
       <Tabs.Screen

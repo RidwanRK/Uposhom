@@ -34,6 +34,7 @@ import type {
   StockStatus,
   StoreProfile,
 } from '@uposhom/shared';
+import { doseOpensAt } from '@uposhom/shared';
 import { dhakaDateKey, dhakaParts, formatTimeBn } from '../../utils/dates';
 import { checkRedFlag, EMERGENCY_MESSAGE } from '../../utils/redflag';
 import { toBn } from '../../utils/bangla';
@@ -68,6 +69,7 @@ const EMAIL_OTP = '123456'; // our emailed codes are 6
 const DEMO_PASSWORD = 'demo1234';
 const FREE_SCAN_LIMIT = 5;
 const MIN = 60 * 1000;
+const DAY = 24 * 60 * MIN;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const ok = (json: unknown, status = 200): MockRes => ({ status, json });
@@ -200,29 +202,55 @@ function makeDose(
   };
 }
 
+type SeedDose = [hhmm: string, name: string, meal: MealRel, critical?: boolean];
+const SEED_PLANS: Record<'self' | 'father' | 'mother', SeedDose[]> = {
+  father: [
+    ['07:30', 'Seclo 20', 'AC'],
+    ['08:00', 'Metformin 500', 'PC', true],
+    ['13:30', 'Metformin 500', 'PC', true],
+    ['13:30', 'Amlodipine 5', 'PC'],
+    ['20:30', 'Metformin 500', 'PC', true],
+    ['20:30', 'Atorvastatin 10', 'PC'],
+  ],
+  mother: [
+    ['08:30', 'Napa Extra', 'PC'],
+    ['20:30', 'Napa Extra', 'PC'],
+  ],
+  self: [
+    ['07:30', 'Seclo 20', 'AC'],
+    ['08:30', 'Napa Extra', 'PC', true],
+    ['13:30', 'Amlodipine 5', 'PC'],
+    ['20:30', 'Napa Extra', 'PC', true],
+  ],
+};
+
+/**
+ * A week either side of today, like a course confirmed a week ago, so the Schedule tab has days to
+ * show. Past days get a fixed mix of answers: mostly taken, some late, skipped or missed.
+ */
 function seedDoses(profileId: string, who: 'self' | 'father' | 'mother', now: number) {
-  const day = dhakaDateKey(now);
-  const d = (hhmm: string, name: string, meal: MealRel, crit = false) =>
-    makeDose(profileId, day, hhmm, name, meal, crit, now);
-  if (who === 'father') {
-    return [
-      d('07:30', 'Seclo 20', 'AC'),
-      d('08:00', 'Metformin 500', 'PC', true),
-      d('13:30', 'Metformin 500', 'PC', true),
-      d('13:30', 'Amlodipine 5', 'PC'),
-      d('20:30', 'Metformin 500', 'PC', true),
-      d('20:30', 'Atorvastatin 10', 'PC'),
-    ];
+  const out: (Dose & { profileId: string })[] = [];
+  for (let off = -6; off <= 6; off++) {
+    const day = dhakaDateKey(now + off * DAY);
+    SEED_PLANS[who].forEach(([hhmm, name, meal, crit = false], i) => {
+      const dose = makeDose(profileId, day, hhmm, name, meal, crit, now);
+      if (off < 0) {
+        const k = (i + off * 3 + 60) % 9;
+        if (k === 0) {
+          dose.status = 'MISSED';
+          dose.takenAt = null;
+        } else if (k === 4) {
+          dose.status = 'SKIPPED';
+          dose.takenAt = null;
+        } else if (k === 2) {
+          dose.status = 'TAKEN_LATE';
+          dose.takenAt = new Date(new Date(dose.dueAt).getTime() + 50 * MIN).toISOString();
+        }
+      }
+      out.push(dose);
+    });
   }
-  if (who === 'mother') {
-    return [d('08:30', 'Napa Extra', 'PC'), d('20:30', 'Napa Extra', 'PC')];
-  }
-  return [
-    d('07:30', 'Seclo 20', 'AC'),
-    d('08:30', 'Napa Extra', 'PC', true),
-    d('13:30', 'Amlodipine 5', 'PC'),
-    d('20:30', 'Napa Extra', 'PC', true),
-  ];
+  return out;
 }
 
 function adherence(w: World, profileId: string, now: number): number | null {
@@ -1202,26 +1230,30 @@ route('POST', '/prescriptions/:id/confirm', true, async (req, _p, w) => {
     const perDay = slots.filter((s) => s !== '0').length;
     events += perDay * item.durationDays;
     const drug = drugByName(item.brandName);
+    // The whole course, like the server (capped at the 14 days the Schedule tab looks ahead).
+    const courseDays = Math.min(Math.max(item.durationDays, 1), 14);
     slots.forEach((s, i) => {
       if (s === '0') return;
       const anchor = profile.mealTimes[order[i] ?? 'morning'];
       const shift = item.mealRelation === 'AC' ? -30 : item.mealRelation === 'PC' ? 30 : 0;
       const hhmm = hhmmShift(anchor, shift);
-      const dose = makeDose(
-        b.profileId,
-        day,
-        hhmm,
-        `${item.brandName} ${item.dosageStrength}`,
-        item.mealRelation,
-        item.isCritical,
-        now,
-      );
-      dose.medicine = `${item.brandName} ${item.dosageStrength}`;
-      if (drug) dose.medicineBn = drug.nameBn;
-      dose.status = 'SCHEDULED';
-      dose.takenAt = null;
-      w.doses.push(dose);
-      if (!first || dose.dueAt < first) first = dose.dueAt;
+      for (let off = 0; off < courseDays; off++) {
+        const dose = makeDose(
+          b.profileId,
+          off === 0 ? day : dhakaDateKey(now + off * DAY),
+          hhmm,
+          `${item.brandName} ${item.dosageStrength}`,
+          item.mealRelation,
+          item.isCritical,
+          now,
+        );
+        dose.medicine = `${item.brandName} ${item.dosageStrength}`;
+        if (drug) dose.medicineBn = drug.nameBn;
+        dose.status = 'SCHEDULED';
+        dose.takenAt = null;
+        w.doses.push(dose);
+        if (!first || dose.dueAt < first) first = dose.dueAt;
+      }
     });
     const name = drug?.nameBn ?? item.brandName;
     phrases.push(`${name} ${toBn(item.parsedPattern)} ${relationText(item.mealRelation)}`.trim());
@@ -1258,8 +1290,20 @@ function overdueOf(d: Dose, now: number) {
 route('GET', '/doses/today', true, (req, _p, w) => {
   const now = Date.now();
   const pid = (req.query.profileId as string | undefined) ?? w.profiles[0]?.id;
+  // The same window as the server: `days` days from today, or from `from` (up to 30 days back).
+  const days = Number(req.query.days ?? 1);
+  const from = (req.query.from as string | undefined) ?? dhakaDateKey(now);
+  const start = new Date(`${from}T00:00:00+06:00`).getTime();
+  const todayStart = new Date(`${dhakaDateKey(now)}T00:00:00+06:00`).getTime();
+  if (!Number.isInteger(days) || days < 1 || days > 14) return fail(400, 'INVALID_INPUT', 'DAYS');
+  if (Number.isNaN(start) || start < todayStart - 30 * DAY || start >= todayStart + 14 * DAY) {
+    return fail(400, 'INVALID_INPUT', 'FROM');
+  }
   const list = w.doses
-    .filter((d) => d.profileId === pid)
+    .filter((d) => {
+      const due = new Date(d.dueAt).getTime();
+      return d.profileId === pid && due >= start && due < start + days * DAY;
+    })
     .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
   return ok({
     date: dhakaDateKey(now),
@@ -1274,6 +1318,8 @@ route('POST', '/doses/:id/action', true, async (req, [id], w) => {
   if (!d) return fail(404, 'NOT_FOUND');
   const b = bodyOf<{ action: 'TAKEN' | 'SNOOZE' | 'SKIP'; snoozeMinutes?: number }>(req);
   const now = Date.now();
+  // Like the API: no answer until the dose is DOSE_ACTABLE_BEFORE_MINUTES away.
+  if (now < doseOpensAt(d.dueAt)) return fail(409, 'DOSE_NOT_DUE');
   if (b.action === 'TAKEN') {
     d.status =
       overdueOf(d, now) && now - new Date(d.dueAt).getTime() > 30 * MIN ? 'TAKEN_LATE' : 'TAKEN';
@@ -1443,7 +1489,7 @@ route('POST', '/voice/query', true, async (req, _p, w) => {
   await sleep(700);
   const now = Date.now();
   const mine = w.doses
-    .filter((d) => d.profileId === profileId)
+    .filter((d) => d.profileId === profileId && dhakaDateKey(d.dueAt) === dhakaDateKey(now))
     .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
   const pending = mine.filter((d) => d.status === 'SCHEDULED' || d.status === 'SNOOZED');
   const fmt = formatTimeBn;

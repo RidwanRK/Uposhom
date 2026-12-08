@@ -250,8 +250,13 @@ export const api = {
   },
 
   doses: {
-    today: (profileId?: string, days?: number) =>
-      request({ path: '/doses/today', query: { profileId, days }, schema: todayDosesResponse }),
+    /** `days` days of doses from today, or from `from` (YYYY-MM-DD in Dhaka, up to 30 days back). */
+    today: (profileId?: string, days?: number, from?: string) =>
+      request({
+        path: '/doses/today',
+        query: { profileId, days, from },
+        schema: todayDosesResponse,
+      }),
     act: (doseId: string, body: DoseActionBody, source?: 'notification') =>
       request({
         method: 'POST',

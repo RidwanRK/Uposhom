@@ -1,23 +1,27 @@
 import { router } from 'expo-router';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import type { Profile } from '@uposhom/shared';
-import { Button } from '../../src/components/Button';
-import { Card } from '../../src/components/Card';
-import { Badge } from '../../src/components/Chip';
-import { Icon } from '../../src/components/Icon';
-import { Avatar, Banner, ErrorState, Loading } from '../../src/components/Misc';
-import { Meter, PressableScale, PulseDot } from '../../src/components/Motion';
-import { PremiumBadge } from '../../src/components/PremiumBadge';
-import { Text } from '../../src/components/Text';
-import { useCircle, usePremium } from '../../src/hooks/queries';
-import { bn, useT } from '../../src/i18n';
-import { TINT_CYCLE, colors, tints, type TintName } from '../../src/theme/colors';
-import { MIN_TOUCH } from '../../src/theme/spacing';
-import { formatPercentBn } from '../../src/utils/bangla';
+import { Button } from '../src/components/Button';
+import { Card } from '../src/components/Card';
+import { Badge } from '../src/components/Chip';
+import { Header } from '../src/components/Header';
+import { Icon } from '../src/components/Icon';
+import { Avatar, Banner, ErrorState, Loading } from '../src/components/Misc';
+import { Meter, PressableScale, PulseDot } from '../src/components/Motion';
+import { PremiumBadge } from '../src/components/PremiumBadge';
+import { Text } from '../src/components/Text';
+import { useCircle, usePremium } from '../src/hooks/queries';
+import { bn, useT } from '../src/i18n';
+import { TINT_CYCLE, colors, tints, type TintName } from '../src/theme/colors';
+import { MIN_TOUCH } from '../src/theme/spacing';
+import { formatPercentBn } from '../src/utils/bangla';
 
 type RelKey = keyof typeof bn.family.relationship;
 
-/** Screen 4: Family circle and dependents. Free has the one own profile, Premium up to six more. */
+/**
+ * Screen 4: Family circle and dependents. Free has the one own profile, Premium up to six more. A
+ * screen of its own (from the profile dropdown and the menu), no longer a tab.
+ */
 export default function Family() {
   const t = useT();
   const { data, isLoading, isError, error, refetch, isRefetching } = useCircle();
@@ -27,58 +31,54 @@ export default function Family() {
     data.profiles.length >= (data.circle.maxProfiles ?? (data.circle.tier === 'PREMIUM' ? 7 : 2));
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={styles.content}
-      refreshControl={
-        <RefreshControl
-          refreshing={isRefetching}
-          onRefresh={() => void refetch()}
-          colors={[colors.primary]}
-        />
-      }
-    >
-      <View style={styles.titleRow}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="headlineLarge" accessibilityRole="header">
-            {t('family.title')}
-          </Text>
-          <Text variant="bodyMedium">{t('family.subtitle')}</Text>
-        </View>
-      </View>
-
-      {isLoading && !data ? <Loading label={t('common.loading')} /> : null}
-      {isError && !data ? <ErrorState error={error} onRetry={() => void refetch()} /> : null}
-
-      {data?.profiles.map((p, i) => (
-        <ProfileCard
-          key={p.id}
-          profile={p}
-          tint={TINT_CYCLE[i % TINT_CYCLE.length] as TintName}
-          premium={premium && p.relationship === 'SELF'}
-        />
-      ))}
-
-      {data ? (
-        atLimit && data.circle.tier === 'FREE' ? (
-          <>
-            <Banner icon="lock-outline" text={t('family.limit')} tone="mint" />
-            <Button
-              label={t('common.premiumTake')}
-              icon="star-circle-outline"
-              onPress={() => router.push('/premium')}
-            />
-          </>
-        ) : (
-          <Button
-            label={t('family.add')}
-            icon="account-plus-outline"
-            variant="secondary"
-            onPress={() => router.push('/add-dependent')}
+    <>
+      <Header title={t('family.title')} />
+      <ScrollView
+        style={{ flex: 1, backgroundColor: colors.background }}
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefetching}
+            onRefresh={() => void refetch()}
+            colors={[colors.primary]}
           />
-        )
-      ) : null}
-    </ScrollView>
+        }
+      >
+        <Text variant="bodyMedium">{t('family.subtitle')}</Text>
+
+        {isLoading && !data ? <Loading label={t('common.loading')} /> : null}
+        {isError && !data ? <ErrorState error={error} onRetry={() => void refetch()} /> : null}
+
+        {data?.profiles.map((p, i) => (
+          <ProfileCard
+            key={p.id}
+            profile={p}
+            tint={TINT_CYCLE[i % TINT_CYCLE.length] as TintName}
+            premium={premium && p.relationship === 'SELF'}
+          />
+        ))}
+
+        {data ? (
+          atLimit && data.circle.tier === 'FREE' ? (
+            <>
+              <Banner icon="lock-outline" text={t('family.limit')} tone="mint" />
+              <Button
+                label={t('common.premiumTake')}
+                icon="star-circle-outline"
+                onPress={() => router.push('/premium')}
+              />
+            </>
+          ) : (
+            <Button
+              label={t('family.add')}
+              icon="account-plus-outline"
+              variant="secondary"
+              onPress={() => router.push('/add-dependent')}
+            />
+          )
+        ) : null}
+      </ScrollView>
+    </>
   );
 }
 
@@ -154,7 +154,6 @@ function ProfileCard({
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingTop: 4, gap: 16, paddingBottom: 32 },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
   card: { gap: 12, minHeight: MIN_TOUCH * 1.6 },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   nameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },

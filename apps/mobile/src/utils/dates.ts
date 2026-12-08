@@ -43,6 +43,9 @@ const EN_MONTHS = [
   'December',
 ];
 
+const BN_WEEKDAYS_SHORT = ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'];
+const EN_WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
 /** Weekday and month names in the app language. */
 const weekdays = () => (getLang() === 'en' ? EN_WEEKDAYS : BN_WEEKDAYS);
 const months = () => (getLang() === 'en' ? EN_MONTHS : BN_MONTHS);
@@ -133,4 +136,20 @@ export function durationBn(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return m === 0 ? hr(h) : `${hr(h)} ${min(m)}`;
+}
+
+/** 'শনি' / 'Sat' in Dhaka, for the Schedule tab's day strip. */
+export function weekdayShort(input: Date | string | number): string {
+  const short = getLang() === 'en' ? EN_WEEKDAYS_SHORT : BN_WEEKDAYS_SHORT;
+  return short[dhakaParts(input).weekday] ?? '';
+}
+
+/** Noon in Dhaka on 'yyyy-mm-dd': an instant safely inside that day, for formatting it. */
+export function dateKeyInstant(key: string): number {
+  return new Date(`${key}T12:00:00+06:00`).getTime();
+}
+
+/** The 'yyyy-mm-dd' `days` days after (or, negative, before) another Dhaka date. */
+export function shiftDateKey(key: string, days: number): string {
+  return dhakaDateKey(dateKeyInstant(key) + days * 86_400_000);
 }

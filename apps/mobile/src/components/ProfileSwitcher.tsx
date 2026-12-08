@@ -95,23 +95,23 @@ export function ProfileSwitcher() {
   const menuWidth = Math.min(width - 32, 320);
   const left = anchor ? Math.max(16, Math.min(anchor.x, width - menuWidth - 16)) : 0;
   const top = anchor ? anchor.y + anchor.h + 8 : 0;
-  // A fixed cap, not a percentage: inside the pressable's wrapper a % width resolves against the
-  // content itself and squeezes the name away.
-  const nameMax = Math.min(180, width * 0.4);
+  // The name shrinks (with "…") when the bar is crowded: plain flex shrinking from the bar down to
+  // this text, with a fixed cap. Never a percentage: inside the pressable's wrapper a % width
+  // resolves against the content itself and squeezes the name away.
 
   const pill = (
     <>
       <View>
         <Avatar
           emoji={profile?.avatar}
-          size={38}
+          size={34}
           bg={colors.tintSky}
           border={colors.outlineVariant}
         />
         {/* Billing is the account's, so the crown shows on whichever profile is open. */}
         {premium && owner ? <PremiumCrown size={18} /> : null}
       </View>
-      <View style={{ maxWidth: nameMax }}>
+      <View style={styles.name}>
         <Text variant="labelLarge" style={{ color: colors.onSurface }} numberOfLines={1}>
           {profile?.name ?? '…'}
         </Text>
@@ -122,7 +122,7 @@ export function ProfileSwitcher() {
         ) : null}
       </View>
       {owner ? (
-        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={22} color="onSurfaceVariant" />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={18} color="onSurfaceVariant" />
       ) : null}
     </>
   );
@@ -137,7 +137,7 @@ export function ProfileSwitcher() {
 
   return (
     <>
-      <View ref={ref} collapsable={false}>
+      <View ref={ref} collapsable={false} style={styles.shrink}>
         <PressableScale
           accessibilityRole="button"
           accessibilityLabel={`${profile?.name ?? ''}, ${t('topBar.switcher')}`}
@@ -255,16 +255,18 @@ const styles = StyleSheet.create({
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 10,
+    flexShrink: 1,
+    gap: 8,
     minHeight: MIN_TOUCH,
     paddingLeft: 6,
-    paddingRight: 12,
+    paddingRight: 10,
     paddingVertical: 4,
     borderRadius: radius.pill,
     backgroundColor: colors.surfaceContainerLowest,
     ...elevation.card,
   },
+  shrink: { flexShrink: 1 },
+  name: { flexShrink: 1, maxWidth: 180 },
   backdrop: { backgroundColor: 'rgba(0,0,0,0.18)' },
   menu: {
     position: 'absolute',

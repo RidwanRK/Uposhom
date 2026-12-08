@@ -10,6 +10,7 @@ import {
   toDhakaIso,
   type ItemSchedule,
 } from '@uposhom/schedule-engine';
+import { DOSE_ACTABLE_BEFORE_MINUTES } from '@uposhom/shared';
 import type {
   CircleResponse,
   ConfirmItem,
@@ -64,8 +65,8 @@ const DAY = 86_400_000;
 export const DOSE_RULES = {
   /** A dose taken more than this after it was due is recorded as taken late. */
   lateAfterMinutes: 30,
-  /** Actions on a dose are refused until this close to its due time. */
-  actableBeforeMinutes: 120,
+  /** Actions on a dose are refused until this close to its due time (30 minutes, shared with the app). */
+  actableBeforeMinutes: DOSE_ACTABLE_BEFORE_MINUTES,
   snoozeDefaultMinutes: 15,
   snoozeMinMinutes: 5,
   snoozeMaxMinutes: 60,
@@ -74,6 +75,8 @@ export const DOSE_RULES = {
   /** An SMS reply applies to the latest dose due within this window. */
   smsReplyWindowMinutes: 6 * 60,
   maxTodayDays: 14,
+  /** How far back the dose timeline can start (the Schedule tab's past days). */
+  maxPastDays: 30,
 } as const;
 
 export const PROFILE_LIMITS = { free: 2, premium: 7 } as const; // the admin plus 1 (free) or plus 6 (premium)
@@ -846,10 +849,14 @@ export function createDomainService(deps: DomainServiceDeps) {
     };
   }
 
-  /** The timeline for a profile: doses due from today's Dhaka midnight for `days` days. */
+  /**
+   * The timeline for a profile: doses due from today's Dhaka midnight for `days` days, or from the
+   * Dhaka midnight of `from` (YYYY-MM-DD, up to maxPastDays back and no later than the last day
+   * `days` could reach from today). `date` in the answer is always today.
+   */
   async function today(
     userId: string,
-    opts: { profileId?: string; days?: number },
+    opts: { profileId?: string; days?: number; from?: string },
   ): Promise<TodayDosesResponse> {
     let profileId = opts.profileId;
     if (!profileId) {
@@ -865,7 +872,17 @@ export function createDomainService(deps: DomainServiceDeps) {
     }
     const now = deps.now();
     const date = toDhakaDate(now.getTime());
-    const from = dhakaMidnight(date)!;
+    const todayStart = dhakaMidnight(date)!;
+    const from = opts.from === undefined ? todayStart : dhakaMidnight(opts.from);
+    // A real calendar day (2026-02-30 would roll over and is refused), inside the window.
+    if (
+      from === null ||
+      (opts.from !== undefined && toDhakaDate(from) !== opts.from) ||
+      from < addDays(todayStart, -DOSE_RULES.maxPastDays) ||
+      from >= addDays(todayStart, DOSE_RULES.maxTodayDays)
+    ) {
+      throw new DomainError('INVALID_INPUT', 400, { message: 'FROM' });
+    }
     const list = await store.doses.listForProfile(
       profileId,
       new Date(from),
