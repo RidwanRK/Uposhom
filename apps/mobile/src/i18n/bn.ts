@@ -44,11 +44,27 @@ export const bn = {
   },
   tabs: { home: 'হোম', family: 'পরিবার', vault: 'ভল্ট', explore: 'সেবা' },
   topBar: {
-    mic: 'ওষুধের কথা জিজ্ঞাসা করুন',
     bell: 'বিজ্ঞপ্তি',
-    scan: 'প্রেসক্রিপশন স্ক্যান',
+    menu: 'মেনু খুলুন',
     switcher: 'প্রোফাইল বদলান',
     switcherTitle: 'কার ওষুধ দেখবেন?',
+    manageFamily: 'পরিবারের সবাইকে দেখুন',
+  },
+  // The panel behind the ☰ button: the account at the top, then where to go.
+  menu: {
+    title: 'মেনু',
+    premiumMember: 'প্রিমিয়াম সদস্য',
+    freePlan: 'বিনামূল্যের প্ল্যান',
+    upgradeHint: 'আরও ৬ জন সদস্য, মিস হলে পরিবারকে সতর্কতা, ডাক্তারের সারাংশ',
+    profile: 'আমার প্রোফাইল',
+    profileSub: 'নাম, বয়স, খাবারের সময়',
+    settings: 'সেটিংস',
+    settingsSub: 'রিমাইন্ডার, ভাষা, গোপনীয়তা, সাইন আউট',
+    premium: 'প্রিমিয়াম সাবস্ক্রিপশন',
+    premiumSubOn: 'চালু আছে · পরিচালনা করুন',
+    premiumSubOff: 'আরও সদস্য ও সুবিধা',
+    orders: 'আমার অর্ডার',
+    help: 'সহায়তা',
   },
   auth: {
     accountType: {
@@ -296,7 +312,6 @@ export const bn = {
       SPOUSE: 'স্বামী/স্ত্রী',
       OTHER: 'অন্যান্য',
     },
-    settings: 'সেটিংস',
   },
   addDependent: {
     title: 'নতুন সদস্য',

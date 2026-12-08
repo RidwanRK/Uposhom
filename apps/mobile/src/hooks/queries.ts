@@ -228,6 +228,17 @@ export function useSubscription(poll = false) {
   });
 }
 
+/**
+ * Whether the signed-in account is on Premium, by the server's own gate (circle tier and
+ * entitlements both come from it). Never from a tap: the Premium screen refetches both once the
+ * subscription says ACTIVE, so the badge appears right after the code is verified.
+ */
+export function usePremium(): boolean {
+  const { data: circle } = useCircle();
+  const { data: entitlements } = useEntitlements();
+  return circle?.circle.tier === 'PREMIUM' || entitlements?.tier === 'PREMIUM';
+}
+
 /** Role of the signed-in person on a profile: viewers can look but not act. */
 export function canActOn(profile: Profile | undefined): boolean {
   return profile?.myRole !== 'VIEWER';
