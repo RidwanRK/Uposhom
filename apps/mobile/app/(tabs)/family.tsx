@@ -5,11 +5,11 @@ import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
 import { Badge } from '../../src/components/Chip';
 import { Icon } from '../../src/components/Icon';
-import { IconButton } from '../../src/components/IconButton';
 import { Avatar, Banner, ErrorState, Loading } from '../../src/components/Misc';
 import { Meter, PressableScale, PulseDot } from '../../src/components/Motion';
+import { PremiumBadge } from '../../src/components/PremiumBadge';
 import { Text } from '../../src/components/Text';
-import { useCircle } from '../../src/hooks/queries';
+import { useCircle, usePremium } from '../../src/hooks/queries';
 import { bn, useT } from '../../src/i18n';
 import { TINT_CYCLE, colors, tints, type TintName } from '../../src/theme/colors';
 import { MIN_TOUCH } from '../../src/theme/spacing';
@@ -21,6 +21,7 @@ type RelKey = keyof typeof bn.family.relationship;
 export default function Family() {
   const t = useT();
   const { data, isLoading, isError, error, refetch, isRefetching } = useCircle();
+  const premium = usePremium();
   const atLimit =
     !!data &&
     data.profiles.length >= (data.circle.maxProfiles ?? (data.circle.tier === 'PREMIUM' ? 7 : 2));
@@ -44,18 +45,18 @@ export default function Family() {
           </Text>
           <Text variant="bodyMedium">{t('family.subtitle')}</Text>
         </View>
-        <IconButton
-          icon="cog-outline"
-          label={t('family.settings')}
-          onPress={() => router.push('/settings')}
-        />
       </View>
 
       {isLoading && !data ? <Loading label={t('common.loading')} /> : null}
       {isError && !data ? <ErrorState error={error} onRetry={() => void refetch()} /> : null}
 
       {data?.profiles.map((p, i) => (
-        <ProfileCard key={p.id} profile={p} tint={TINT_CYCLE[i % TINT_CYCLE.length] as TintName} />
+        <ProfileCard
+          key={p.id}
+          profile={p}
+          tint={TINT_CYCLE[i % TINT_CYCLE.length] as TintName}
+          premium={premium && p.relationship === 'SELF'}
+        />
       ))}
 
       {data ? (
@@ -81,7 +82,16 @@ export default function Family() {
   );
 }
 
-function ProfileCard({ profile, tint }: { profile: Profile; tint: TintName }) {
+function ProfileCard({
+  profile,
+  tint,
+  premium,
+}: {
+  profile: Profile;
+  tint: TintName;
+  /** The account holder's own card on a Premium account carries the badge. */
+  premium?: boolean;
+}) {
   const t = useT();
   const missed = profile.status === 'MISSED_CRITICAL';
   const rate = profile.adherenceRate;
@@ -99,7 +109,12 @@ function ProfileCard({ profile, tint }: { profile: Profile; tint: TintName }) {
       {/* Neutral white card; the coloured avatar carries the person's identity. */}
       <Card borderColor={missed ? colors.snooze : undefined} style={styles.card}>
         <View style={styles.topRow}>
-          <Avatar emoji={profile.avatar} size={56} bg={tints[tint].bg} border={colors.outlineVariant} />
+          <Avatar
+            emoji={profile.avatar}
+            size={56}
+            bg={tints[tint].bg}
+            border={colors.outlineVariant}
+          />
           <View style={{ flex: 1, gap: 4 }}>
             <View style={styles.nameRow}>
               <Text variant="titleLarge" numberOfLines={2} style={{ flexShrink: 1 }}>
@@ -107,6 +122,7 @@ function ProfileCard({ profile, tint }: { profile: Profile; tint: TintName }) {
               </Text>
               {missed ? <PulseDot color={colors.snooze} size={12} /> : null}
             </View>
+            {premium ? <PremiumBadge /> : null}
             <View style={styles.nameRow}>
               <Badge tone="gray" label={t(`family.relationship.${rel}`)} />
               <Text

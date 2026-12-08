@@ -53,11 +53,26 @@ export const en: Dictionary<typeof bn> = {
   },
   tabs: { home: 'Home', family: 'Family', vault: 'Vault', explore: 'Services' },
   topBar: {
-    mic: 'Ask about your medicines',
     bell: 'Notifications',
-    scan: 'Scan prescription',
+    menu: 'Open menu',
     switcher: 'Switch profile',
     switcherTitle: 'Whose medicines do you want to see?',
+    manageFamily: 'See the whole family',
+  },
+  menu: {
+    title: 'Menu',
+    premiumMember: 'Premium member',
+    freePlan: 'Free plan',
+    upgradeHint: '6 more members, family alerts on a missed dose, doctor summaries',
+    profile: 'My profile',
+    profileSub: 'Name, age, meal times',
+    settings: 'Settings',
+    settingsSub: 'Reminders, language, privacy, sign out',
+    premium: 'Premium subscription',
+    premiumSubOn: 'Active · manage',
+    premiumSubOff: 'More members and features',
+    orders: 'My orders',
+    help: 'Help',
   },
   auth: {
     accountType: {
@@ -303,7 +318,6 @@ export const en: Dictionary<typeof bn> = {
       SPOUSE: 'Husband/Wife',
       OTHER: 'Other',
     },
-    settings: 'Settings',
   },
   addDependent: {
     title: 'New member',
