@@ -303,6 +303,7 @@ export function createDomainHooks() {
       accountType: async (userId) => (await stores.users.findById(userId))?.accountType ?? null,
       findUserIdBySubscriber,
       useSms: (userId) => services.entitlements.useSms(userId),
+      log,
     });
     // SMS Q&A calls a model and costs an SMS: a cap per number per day keeps a chatty (or abusive)
     // sender from running up either bill. Over the cap, nothing is sent back.

@@ -56,6 +56,12 @@ dc exec postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
 | `FAILED` after an alert                    | Submitted but never confirmed. **Money may have moved.**        | Ask Applink support for the transaction by `internal_trx_id`. If it was charged, grant the credit by hand (see below). If not, nothing to do. Never refund or grant without Applink's answer. |
 | `SETTLED`                                  | Paid in full, entitlement released                              | None.                                                                                                                                                                                         |
 
+If the charging notification says paid in full for a charge already marked `FAILED`, `EXPIRED` or
+`INSUFFICIENT_BALANCE`, the server settles it and grants the credit by itself, and alerts
+`charge-settled-late <id>`. Nothing to do by hand for those; check why it was closed (the log line
+`charge verify rejected` or `charge verify answer unclear` carries Applink's `statusCode`). A verify
+answer that is not clearly a refusal now leaves the charge `PROCESSING` instead of `FAILED`.
+
 Grant a credit by hand after Applink confirms a charge was taken (one credit per charge, enforced by
 the database, so running it twice is safe):
 

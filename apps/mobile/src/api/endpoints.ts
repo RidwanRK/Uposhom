@@ -296,11 +296,12 @@ export const api = {
   },
 
   summaries: {
-    doctor: (profileId: string, summaryId?: string) =>
+    /** One journal entry's summary, or with `days` every entry of the last 7 or 30 days. */
+    doctor: (profileId: string, summaryId?: string, days?: 7 | 30) =>
       request({
         method: 'POST',
         path: '/summaries/doctor',
-        body: { profileId, summaryId },
+        body: days ? { profileId, days } : { profileId, summaryId },
         schema: doctorSummaryResponse,
       }),
   },

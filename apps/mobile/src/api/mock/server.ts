@@ -1432,7 +1432,41 @@ route('POST', '/symptoms/journal', true, async (req, _p, w) => {
 });
 
 route('POST', '/summaries/doctor', true, (req, _p, w) => {
-  const b = bodyOf<{ profileId: string; summaryId?: string }>(req);
+  const b = bodyOf<{ profileId: string; summaryId?: string; days?: 7 | 30 }>(req);
+  if (b.days) {
+    const since = Date.now() - b.days * 86_400_000;
+    const entries = [...w.summaries.values()]
+      .filter((s) => s.createdAt && Date.parse(s.createdAt) >= since)
+      .map((s) => ({
+        loggedAt: s.createdAt!,
+        symptoms: s.symptoms,
+        onset: s.onset,
+        duration: s.duration,
+        severity: s.severity,
+        triggers: s.triggers,
+        associated: s.associated,
+        redFlag: false,
+      }));
+    if (entries.length && w.tier === 'FREE') {
+      if (w.summaryCredits <= 0) return fail(402, 'PAYMENT_REQUIRED', 'DOCTOR_SUMMARY');
+      w.summaryCredits -= 1;
+    }
+    const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+    return ok({
+      summary: {
+        id: `dsm_${b.days}d`,
+        symptoms:
+          [...new Set(entries.map((e) => e.symptoms))].join(', ') || 'এই সময়ে কোনো লক্ষণ লেখা হয়নি',
+        currentMedicines: [
+          ...new Set(w.doses.filter((d) => d.profileId === b.profileId).map((d) => d.medicine)),
+        ],
+        recentPrescriptions: ['Seclo 20mg, Napa Extra (১৪ নভেম্বর)'],
+        createdAt: new Date().toISOString(),
+        period: { from: day(since + 86_400_000), to: day(Date.now()), days: b.days },
+        entries,
+      },
+    });
+  }
   if (w.tier === 'FREE') {
     if (w.summaryCredits <= 0) return fail(402, 'PAYMENT_REQUIRED', 'DOCTOR_SUMMARY');
   }

@@ -67,6 +67,43 @@ interface RawResult {
   json: unknown;
 }
 
+function parseJson(text: string): unknown {
+  try {
+    return text ? JSON.parse(text) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * React Native's XMLHttpRequest streams `{ uri, name, type }` multipart parts directly through
+ * OkHttp, bypassing Expo's WinterCG fetch polyfill which rejects React Native file descriptors.
+ */
+function sendMultipartXhr(
+  url: string,
+  method: string,
+  headers: Record<string, string>,
+  form: FormData,
+  timeoutMs: number,
+): Promise<RawResult> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url);
+    xhr.timeout = timeoutMs;
+    for (const [k, v] of Object.entries(headers)) {
+      if (k.toLowerCase() !== 'content-type') xhr.setRequestHeader(k, v);
+    }
+    xhr.onload = () => {
+      if (xhr.status === 0) reject(new Error('network'));
+      else resolve({ status: xhr.status, json: parseJson(xhr.responseText ?? '') });
+    };
+    xhr.onerror = () => reject(new Error('network'));
+    xhr.ontimeout = () => reject(new Error('timeout'));
+    xhr.onabort = () => reject(new Error('abort'));
+    xhr.send(form);
+  });
+}
+
 async function send(opts: RequestOptions<unknown>, token: string | null): Promise<RawResult> {
   const method = opts.method ?? 'GET';
 
@@ -89,38 +126,49 @@ async function send(opts: RequestOptions<unknown>, token: string | null): Promis
   };
   if (token && !opts.anon) headers.Authorization = `Bearer ${token}`;
 
-  let body: BodyInit | undefined;
+  const url = buildUrl(opts.path, opts.query);
+  const timeoutMs = opts.timeoutMs ?? (opts.upload ? 90_000 : 30_000);
+
   if (opts.upload) {
     const form = new FormData();
-    // React Native's FormData accepts a { uri, name, type } descriptor.
-    form.append(opts.upload.field, opts.upload.file as unknown as Blob);
-    for (const [k, v] of Object.entries(opts.upload.fields ?? {})) form.append(k, v);
-    body = form;
-  } else if (opts.body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-    body = JSON.stringify(opts.body);
+    const hasRnFormParts =
+      typeof (form as unknown as { getParts?: unknown }).getParts === 'function';
+    if (hasRnFormParts && typeof XMLHttpRequest !== 'undefined') {
+      const { uri, name, type } = opts.upload.file;
+      form.append(opts.upload.field, { uri, name, type } as unknown as Blob);
+      for (const [k, v] of Object.entries(opts.upload.fields ?? {})) form.append(k, v);
+      try {
+        return await sendMultipartXhr(url, method, headers, form, timeoutMs);
+      } catch {
+        throw new ApiError(0, 'NETWORK', 'network');
+      }
+    }
   }
 
   const controller = new AbortController();
-  const timer = setTimeout(
-    () => controller.abort(),
-    opts.timeoutMs ?? (opts.upload ? 60000 : 20000),
-  );
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(buildUrl(opts.path, opts.query), {
+    let body: BodyInit | undefined;
+    if (opts.upload) {
+      const form = new FormData();
+      const fileRes = await fetch(opts.upload.file.uri, { signal: controller.signal });
+      const blob = await fileRes.blob();
+      form.append(opts.upload.field, blob, opts.upload.file.name);
+      for (const [k, v] of Object.entries(opts.upload.fields ?? {})) form.append(k, v);
+      body = form;
+    } else if (opts.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      body = JSON.stringify(opts.body);
+    }
+
+    const res = await fetch(url, {
       method,
       headers,
       body,
       signal: controller.signal,
     });
     const text = await res.text();
-    let json: unknown = null;
-    try {
-      json = text ? JSON.parse(text) : null;
-    } catch {
-      json = null;
-    }
-    return { status: res.status, json };
+    return { status: res.status, json: parseJson(text) };
   } catch {
     throw new ApiError(0, 'NETWORK', 'network');
   } finally {

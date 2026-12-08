@@ -40,6 +40,8 @@ import {
   type ReportSummary,
   type StockStatus,
   type StoreProfile,
+  type SummaryDays,
+  type SummaryEntry,
   type TimelineEntry,
   type UploadAndParseResponse,
 } from '@uposhom/shared';
@@ -55,6 +57,8 @@ import type {
 } from './types.js';
 
 const DAY = 86_400_000;
+/** Enough journal rows for a month of several entries a day. */
+const PERIOD_LOG_LIMIT = 500;
 const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
 
 /** An uploaded file, already read into memory (the routes cap it at 8 MB). */
@@ -77,6 +81,7 @@ export interface FeatureDeps {
   findUserIdBySubscriber: (subscriberId: string) => Promise<string | null>;
   /** From A's entitlements: spends one SMS from the monthly allowance. */
   useSms: (userId: string) => Promise<{ allowed: boolean }>;
+  log?: { warn: (obj: object, msg: string) => void };
 }
 
 /** An SMS answer stays within about three Bangla (UCS-2) segments. */
@@ -113,21 +118,30 @@ function dataUri(file: UploadedFile): string {
   return `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
 }
 
-/** C's functions call OpenRouter: any failure there is the AI service, not the request. */
-async function callAi<T>(fn: () => Promise<T>): Promise<T> {
-  try {
-    return await fn();
-  } catch (err) {
-    if (err instanceof DomainError) throw err;
-    throw new DomainError('AI_UNAVAILABLE', 503);
-  }
-}
-
 const medicineLabel = (i: Pick<PrescriptionItemRecord, 'brandName' | 'strength'>) =>
   [i.brandName, i.strength].filter(Boolean).join(' ');
 
 export function createFeatureService(deps: FeatureDeps) {
   const { store, domain } = deps;
+
+  /** C's functions call OpenRouter/Groq: any failure there is the AI service, not the request. */
+  async function callAi<T>(op: string, fn: () => Promise<T>): Promise<T> {
+    try {
+      return await fn();
+    } catch (err) {
+      if (err instanceof DomainError) throw err;
+      deps.log?.warn(
+        {
+          op,
+          errName: err instanceof Error ? err.name : typeof err,
+          status: (err as { status?: unknown })?.status,
+          errMessage: err instanceof Error ? err.message.slice(0, 200) : String(err).slice(0, 200),
+        },
+        'ai call failed',
+      );
+      throw new DomainError('AI_UNAVAILABLE', 503);
+    }
+  }
 
   /** The profile to use when the app did not say: the user's own, else the first linked. */
   async function defaultProfileId(userId: string): Promise<string> {
@@ -157,7 +171,9 @@ export function createFeatureService(deps: FeatureDeps) {
     if (!(await deps.useScan(userId)).allowed) {
       throw new DomainError('PAYMENT_REQUIRED', 402, { message: 'SCAN' });
     }
-    const result = await callAi(() => processPrescriptionIntake(dataUri(file)));
+    const result = await callAi('scanPrescription', () =>
+      processPrescriptionIntake(dataUri(file)),
+    );
     const now = deps.now();
     const id = newId('pre');
     const items: PrescriptionItemRecord[] = result.extractedItems.map((it, i) => ({
@@ -210,7 +226,9 @@ export function createFeatureService(deps: FeatureDeps) {
     if (!file.mimetype.startsWith('image/')) {
       throw new DomainError('INVALID_INPUT', 400, { message: 'FILE_TYPE' });
     }
-    const { detail } = await callAi(() => extractReportVision(dataUri(file), { profileId: pid }));
+    const { detail } = await callAi('scanReport', () =>
+      extractReportVision(dataUri(file), { profileId: pid }),
+    );
     const id = newId('rep');
     await store.reports.create(
       {
@@ -303,7 +321,7 @@ export function createFeatureService(deps: FeatureDeps) {
    */
   async function journal(userId: string, body: JournalBody): Promise<JournalResponse> {
     await domain.access(userId, body.profileId, true);
-    const res = await callAi(() => processJournalTurn(body));
+    const res = await callAi('journal', () => processJournalTurn(body));
     const now = deps.now();
     if (res.isRedFlag) {
       await store.symptoms.record({
@@ -358,9 +376,10 @@ export function createFeatureService(deps: FeatureDeps) {
   /** POST /summaries/doctor: Premium, or a paid credit (A's CaaS), as the app's payment gate expects. */
   async function doctorSummary(
     userId: string,
-    body: { profileId: string; summaryId?: string | undefined },
+    body: { profileId: string; summaryId?: string | undefined; days?: SummaryDays | undefined },
   ): Promise<{ summary: DoctorSummary }> {
     await domain.access(userId, body.profileId, false);
+    if (body.days && !body.summaryId) return periodSummary(userId, body.profileId, body.days);
     let source = body.summaryId ? await store.symptoms.findById(body.summaryId) : null;
     if (body.summaryId && source?.profileId !== body.profileId)
       throw new DomainError('NOT_FOUND', 404);
@@ -377,21 +396,7 @@ export function createFeatureService(deps: FeatureDeps) {
     // never spend a second credit or ask for a second payment.
     const today = toDhakaDate(deps.now().getTime());
     const summaryId = source?.id ?? `dsm_${body.profileId}_${today}`;
-    const unlocked = await store.summaries.findById(summaryId);
-    if (!unlocked || unlocked.profileId !== body.profileId) {
-      if (!(await deps.useFeature(userId, 'DOCTOR_SUMMARY')).allowed) {
-        throw new DomainError('PAYMENT_REQUIRED', 402, { message: 'DOCTOR_SUMMARY' });
-      }
-      await store.summaries.record({
-        id: summaryId,
-        profileId: body.profileId,
-        periodStart: today,
-        periodEnd: today,
-        objectPath: '', // the phone renders the PDF; nothing is stored until object storage exists
-        chargeId: null,
-        generatedAt: deps.now(),
-      });
-    }
+    await unlockOnce(userId, body.profileId, summaryId, today, today);
 
     const from = (source?.data['summary'] ?? {}) as Partial<DoctorSummary>;
     const summary = createDoctorSummary({
@@ -409,13 +414,89 @@ export function createFeatureService(deps: FeatureDeps) {
     return { summary };
   }
 
+  /**
+   * Spends one payment (or Premium use) the first time a summary is opened. Opening the same summary
+   * again, or the screen reloading it, must never spend a second credit or ask for a second payment.
+   */
+  async function unlockOnce(
+    userId: string,
+    profileId: string,
+    summaryId: string,
+    periodStart: string,
+    periodEnd: string,
+  ): Promise<void> {
+    const unlocked = await store.summaries.findById(summaryId);
+    if (unlocked && unlocked.profileId === profileId) return;
+    if (!(await deps.useFeature(userId, 'DOCTOR_SUMMARY')).allowed) {
+      throw new DomainError('PAYMENT_REQUIRED', 402, { message: 'DOCTOR_SUMMARY' });
+    }
+    await store.summaries.record({
+      id: summaryId,
+      profileId,
+      periodStart,
+      periodEnd,
+      objectPath: '', // the phone renders the PDF; nothing is stored until object storage exists
+      chargeId: null,
+      generatedAt: deps.now(),
+    });
+  }
+
+  /**
+   * Every journal entry of the last 7 or 30 days (today included) in one summary, oldest first: a
+   * headache in the morning and a fever in the evening print as two rows of one PDF, not two PDFs.
+   * One payment per profile, period and day. A period with no entry is not charged.
+   */
+  async function periodSummary(
+    userId: string,
+    profileId: string,
+    days: SummaryDays,
+  ): Promise<{ summary: DoctorSummary }> {
+    const nowMs = deps.now().getTime();
+    const today = toDhakaDate(nowMs);
+    const startMs = addDays(dhakaMidnight(today)!, -(days - 1));
+    const from = toDhakaDate(startMs);
+    const logs = (await store.symptoms.listForProfile(profileId, PERIOD_LOG_LIMIT))
+      .filter((l) => l.loggedAt.getTime() >= startMs)
+      .filter((l) => l.redFlag || l.data['kind'] === 'SUMMARY')
+      .sort((a, b) => a.loggedAt.getTime() - b.loggedAt.getTime());
+
+    const entries: SummaryEntry[] = logs.map((l) => {
+      const s = (l.data['summary'] ?? {}) as Partial<DoctorSummary>;
+      const slots = (l.data['slots'] ?? {}) as Record<string, string | undefined>;
+      return {
+        loggedAt: toDhakaIso(l.loggedAt.getTime()),
+        symptoms: s.symptoms || slots['chiefComplaint'] || 'জরুরি লক্ষণ',
+        ...(s.onset ? { onset: s.onset } : {}),
+        ...(s.duration ? { duration: s.duration } : {}),
+        ...(s.severity ? { severity: s.severity } : {}),
+        ...(s.triggers ? { triggers: s.triggers } : {}),
+        ...(s.associated ? { associated: s.associated } : {}),
+        redFlag: l.redFlag,
+      };
+    });
+
+    const summaryId = `dsm_${profileId}_${days}d_${today}`;
+    if (entries.length) await unlockOnce(userId, profileId, summaryId, from, today);
+
+    const { current, recent } = await medicineHistory(profileId);
+    const names = [...new Set(entries.map((e) => e.symptoms.trim()))];
+    const summary = createDoctorSummary({
+      id: summaryId,
+      symptoms: names.length ? names.join(', ') : 'এই সময়ে কোনো লক্ষণ লেখা হয়নি',
+      currentMedicines: current,
+      recentPrescriptions: recent,
+      createdAt: toDhakaIso(nowMs),
+    });
+    return { summary: { ...summary, period: { from, to: today, days }, entries } };
+  }
+
   // ---------------------------------------------------------------- voice
 
   async function transcribe(file: UploadedFile): Promise<{ transcript: string }> {
     if (!file.mimetype.startsWith('audio/') && file.mimetype !== 'application/octet-stream') {
       throw new DomainError('INVALID_INPUT', 400, { message: 'FILE_TYPE' });
     }
-    return callAi(() => transcribeBanglaAudio(file.buffer));
+    return callAi('transcribe', () => transcribeBanglaAudio(file.buffer));
   }
 
   /**
@@ -510,7 +591,7 @@ export function createFeatureService(deps: FeatureDeps) {
         return next ? toInfo(next) : null;
       },
     };
-    const result = await callAi(() =>
+    const result = await callAi('voiceQuery', () =>
       runTriageRouter(text, {
         profileId,
         channel,

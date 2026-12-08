@@ -12,6 +12,9 @@ export function createOpenRouterClient(apiKey?: string, baseURL?: string): OpenA
   return new OpenAI({
     apiKey: key,
     baseURL: url,
+    // Fail fast to model-level fallback loops rather than spending 3x SDK retries on a rate-limited model.
+    maxRetries: 0,
+    timeout: 30_000,
     defaultHeaders: {
       'HTTP-Referer': AI_CONFIG.headers.referer,
       'X-Title': AI_CONFIG.headers.title,
@@ -29,6 +32,8 @@ export function createGroqClient(apiKey?: string, baseURL?: string): OpenAI {
   return new OpenAI({
     apiKey: key,
     baseURL: url,
+    maxRetries: 0,
+    timeout: 25_000,
   });
 }
 

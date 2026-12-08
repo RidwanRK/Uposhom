@@ -84,7 +84,13 @@ export default function Scan() {
       });
       router.replace('/confirm');
     } catch (e) {
-      setError(e instanceof ApiError && e.isNetwork ? t('common.noConnection') : t('scan.failed'));
+      setError(
+        e instanceof ApiError && e.isNetwork
+          ? t('common.noConnection')
+          : e instanceof ApiError && e.code === 'AI_UNAVAILABLE'
+            ? t('errors.AI_UNAVAILABLE')
+            : t('scan.failed'),
+      );
     } finally {
       setBusy(false);
     }

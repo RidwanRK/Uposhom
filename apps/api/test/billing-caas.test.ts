@@ -384,7 +384,14 @@ describe('verify', () => {
     ['E1326', 'INSUFFICIENT_BALANCE'],
     ['E1337', 'PENDING'],
     ['E1855', 'FAILED'],
-    ['E1603', 'FAILED'],
+    ['E1303', 'FAILED'], // credentials refused: nothing was processed
+    ['E1313', 'FAILED'],
+    // Money may have moved on these, so the notification decides, never a local "failed".
+    ['E1603', 'PENDING'],
+    ['E1601', 'PENDING'],
+    ['P1003', 'PENDING'],
+    ['undefined', 'PENDING'], // a reply with no statusCode at all (the published sample has none)
+    ['E9999', 'PENDING'], // a code that is not on the published list
   ])('Applink %s on verify leaves the charge %s', async (code, expected) => {
     const h = await harness({
       applink: charging({
@@ -585,6 +592,99 @@ describe('the charging notification settles the ledger', () => {
     await settle(h);
     expect((await h.stores.charges.get(chargeId))?.status).toBe(expected);
     expect(await h.stores.entitlements.available(user.id, 'DOCTOR_SUMMARY')).toBe(0);
+    await h.app.close();
+  });
+
+  it('a verify answer we cannot read still ends paid and credited once Applink confirms', async () => {
+    // The first live payment: the debit went through, but the verify reply was not a plain S1000.
+    const h = await harness({
+      applink: charging({
+        confirmCharge: async () => {
+          throw applinkError('undefined');
+        },
+      }),
+    });
+    const user = await h.addUser();
+    const { chargeId } = (await initiate(h, user)).json();
+    expect((await verify(h, user, chargeId)).json().status).toBe('PENDING');
+
+    await h.callback('caas/charging-notification', note(chargeId, { paidAmount: '2.00' }));
+    await settle(h);
+    expect((await h.api(user, 'GET', `/billing/caas/${chargeId}`)).json().status).toBe('SETTLED');
+    expect(await h.stores.entitlements.available(user.id, 'DOCTOR_SUMMARY')).toBe(1);
+    await h.app.close();
+  });
+
+  it.each(['FAILED', 'EXPIRED', 'INSUFFICIENT_BALANCE'] as const)(
+    'a full payment for a charge we had closed as %s settles it, credits once and alerts',
+    async (closedAs) => {
+      const alerts: string[] = [];
+      const h = await harness({
+        applink: charging(),
+        alerts: { alert: (kind) => void alerts.push(kind) },
+      });
+      const user = await h.addUser();
+      const chargeId = await submitted(h, user);
+      await h.stores.charges.update(chargeId, { status: closedAs }, h.clock.now);
+
+      await h.callback('caas/charging-notification', note(chargeId));
+      await settle(h);
+      // Applink delivers again: still one credit.
+      await h.app.services.caas.handleNotification(note(chargeId));
+
+      expect((await h.stores.charges.get(chargeId))?.status).toBe('SETTLED');
+      expect(await h.stores.entitlements.available(user.id, 'DOCTOR_SUMMARY')).toBe(1);
+      expect(alerts).toEqual([`charge-settled-late ${chargeId}`]);
+      await h.app.close();
+    },
+  );
+
+  it('a closed charge stays closed when the notification is a failure or only part paid', async () => {
+    const h = await harness({ applink: charging() });
+    const user = await h.addUser();
+    const chargeId = await submitted(h, user);
+    await h.stores.charges.update(chargeId, { status: 'FAILED' }, h.clock.now);
+
+    await h.callback('caas/charging-notification', note(chargeId, { statusCode: 'E1308' }));
+    await h.callback(
+      'caas/charging-notification',
+      note(chargeId, { paidAmount: '1.00', balanceDue: '4.00' }),
+    );
+    await settle(h);
+    expect((await h.stores.charges.get(chargeId))?.status).toBe('FAILED');
+    expect(await h.stores.entitlements.available(user.id, 'DOCTOR_SUMMARY')).toBe(0);
+    await h.app.close();
+  });
+
+  it('a stuck charge failed by reconciliation is settled when the notification finally lands', async () => {
+    const h = await harness({ applink: charging() });
+    const user = await h.addUser();
+    const chargeId = await submitted(h, user);
+    h.clock.now = new Date(h.clock.now.getTime() + 3 * 60 * 60_000);
+    expect(await h.app.services.caas.reconcile()).toEqual({ expired: 0, stuck: 1 });
+    expect((await h.stores.charges.get(chargeId))?.status).toBe('FAILED');
+
+    await h.callback('caas/charging-notification', note(chargeId));
+    await settle(h);
+    expect((await h.stores.charges.get(chargeId))?.status).toBe('SETTLED');
+    expect(await h.stores.entitlements.available(user.id, 'DOCTOR_SUMMARY')).toBe(1);
+    await h.app.close();
+  });
+
+  it('amounts and ids sent as bare numbers still settle the charge', async () => {
+    const h = await harness({ applink: charging() });
+    const user = await h.addUser();
+    const chargeId = await submitted(h, user);
+    await h.callback('caas/charging-notification', {
+      ...note(chargeId),
+      paidAmount: 5,
+      balanceDue: 0,
+      TotalAmount: 5,
+      internalTrxId: 911151155001,
+    });
+    await settle(h);
+    expect((await h.stores.charges.get(chargeId))?.status).toBe('SETTLED');
+    expect(await h.stores.entitlements.available(user.id, 'DOCTOR_SUMMARY')).toBe(1);
     await h.app.close();
   });
 

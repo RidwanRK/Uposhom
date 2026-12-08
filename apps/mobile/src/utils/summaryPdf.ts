@@ -17,6 +17,15 @@ export interface SummaryLabels {
   medicines: string;
   recent: string;
   disclaimer: string;
+  entries: string;
+  when: string;
+  emergency: string;
+  details: string;
+}
+
+/** How a time and a period are written in the PDF (the screen's own Bangla date formatting). */
+export interface SummaryFormat {
+  when: (iso: string) => string;
 }
 
 /**
@@ -28,6 +37,7 @@ export function summaryHtml(
   profileName: string,
   dateText: string,
   l: SummaryLabels,
+  f?: SummaryFormat,
 ): string {
   const row = (label: string, value?: string) =>
     value ? `<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>` : '';
@@ -40,15 +50,51 @@ export function summaryHtml(
   table { width: 100%; border-collapse: collapse; }
   th { text-align: left; width: 34%; vertical-align: top; padding: 8px; background: #ddf7ec; border: 1px solid #bdc9c4; }
   td { padding: 8px; border: 1px solid #bdc9c4; vertical-align: top; }
+  .log th, .log td { font-size: 13px; padding: 6px; }
+  .log th { width: auto; text-align: left; }
+  .log td.when { white-space: nowrap; width: 22%; }
+  .flag { color: #b3261e; font-weight: 700; }
+  h2 { font-size: 18px; color: #00614f; margin: 20px 0 8px; }
   .note { margin-top: 20px; padding: 12px; background: #f6faf7; border: 1px solid #bdc9c4; color: #3e4945; }
 </style></head><body>
 <h1>${esc(l.title)}</h1>
 <div class="meta">${esc(profileName)} · ${esc(dateText)}</div>
 <table>
-${row(l.symptoms, s.symptoms)}${row(l.onset, s.onset)}${row(l.duration, s.duration)}${row(l.severity, s.severity)}${row(l.triggers, s.triggers)}${row(l.associated, s.associated)}
+${
+  s.entries
+    ? row(l.symptoms, s.symptoms)
+    : `${row(l.symptoms, s.symptoms)}${row(l.onset, s.onset)}${row(l.duration, s.duration)}${row(l.severity, s.severity)}${row(l.triggers, s.triggers)}${row(l.associated, s.associated)}`
+}
 <tr><th>${esc(l.medicines)}</th><td>${list(s.currentMedicines)}</td></tr>
 <tr><th>${esc(l.recent)}</th><td>${list(s.recentPrescriptions)}</td></tr>
 </table>
+${s.entries?.length ? entriesTable(s, l, f) : ''}
 <div class="note">${esc(l.disclaimer)}</div>
 </body></html>`;
+}
+
+/** A period summary: one row per journal entry, oldest first, so the doctor sees how it went. */
+function entriesTable(s: DoctorSummary, l: SummaryLabels, f?: SummaryFormat): string {
+  const known = (v?: string) => (v && v !== 'অনুল্লেখিত' && v !== 'উল্লেখ করা হয়নি' ? v : '');
+  const rows = (s.entries ?? [])
+    .map((e) => {
+      const details = [
+        known(e.onset) && `${l.onset}: ${known(e.onset)}`,
+        known(e.triggers) && `${l.triggers}: ${known(e.triggers)}`,
+        known(e.associated) && `${l.associated}: ${known(e.associated)}`,
+      ]
+        .filter(Boolean)
+        .map((d) => esc(d as string))
+        .join('<br/>');
+      const what = e.redFlag
+        ? `${esc(e.symptoms)} <span class="flag">(${esc(l.emergency)})</span>`
+        : esc(e.symptoms);
+      return `<tr><td class="when">${esc(f ? f.when(e.loggedAt) : e.loggedAt)}</td><td>${what}</td><td>${esc(known(e.severity))}</td><td>${esc(known(e.duration))}</td><td>${details}</td></tr>`;
+    })
+    .join('');
+  return `<h2>${esc(l.entries)}</h2>
+<table class="log">
+<tr><th>${esc(l.when)}</th><th>${esc(l.symptoms)}</th><th>${esc(l.severity)}</th><th>${esc(l.duration)}</th><th>${esc(l.details)}</th></tr>
+${rows}
+</table>`;
 }
