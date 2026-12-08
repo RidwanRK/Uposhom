@@ -46,9 +46,17 @@ describe('dictionaries', () => {
 describe('counts and filled-in lists', () => {
   afterEach(() => changeLanguage('bn'));
 
-  it('every …One key has its plural twin', () => {
+  it('every count …One key ({{n}} in it) has its plural twin', () => {
+    const leaf = (path: string) =>
+      path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], en);
     const keys = new Set(shape(bn));
-    const orphans = [...keys].filter((k) => k.endsWith('One') && !keys.has(k.slice(0, -3)));
+    // Only counts: a key such as doctorSummary.scopeOne ("This entry") just ends in "One".
+    const orphans = [...keys].filter(
+      (k) =>
+        k.endsWith('One') &&
+        String(leaf(k)).includes('{{n}}') &&
+        !keys.has(k.slice(0, -3)),
+    );
     expect(orphans).toEqual([]);
   });
 
