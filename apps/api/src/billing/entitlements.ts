@@ -12,6 +12,10 @@ export interface EntitlementsView {
   sms: { used: number; limit: number };
   doctorSummaryCredits: number;
   features: string[];
+  /** Both tiers' monthly allowances, so the app's Premium screen shows the configured numbers. */
+  plans: { free: { scans: number; sms: number }; premium: { scans: number; sms: number } };
+  /** Pay-per-use prices: the payment sheet discloses (and sends as consent) exactly these. */
+  prices: Record<Feature, string>;
 }
 
 export type UseResult =
@@ -62,6 +66,15 @@ export function createEntitlementService(deps: ServiceDeps, subs: SubscriptionSe
       sms: { used: await stores.usage.get(user.id, 'SMS', period), limit: lim.sms },
       doctorSummaryCredits: await stores.entitlements.available(user.id, 'DOCTOR_SUMMARY'),
       features: premium ? PREMIUM_FEATURES : [],
+      plans: {
+        free: { scans: billing.limits.free.scans, sms: billing.limits.free.sms },
+        premium: { scans: billing.limits.premium.scans, sms: billing.limits.premium.sms },
+      },
+      prices: {
+        SCAN: billing.caas.SCAN.amount,
+        DOCTOR_SUMMARY: billing.caas.DOCTOR_SUMMARY.amount,
+        REPORT_EXPLAIN: billing.caas.REPORT_EXPLAIN.amount,
+      },
     };
   }
 

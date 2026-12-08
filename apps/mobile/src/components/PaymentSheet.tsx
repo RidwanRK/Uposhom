@@ -6,9 +6,9 @@ import { ApiError } from '../api/client';
 import { api } from '../api/endpoints';
 import { useT } from '../i18n';
 import { colors } from '../theme/colors';
-import { toLatinDigits } from '../utils/bangla';
+import { formatMoneyBn, toBn, toLatinDigits } from '../utils/bangla';
 import { errorMessage } from '../utils/errors';
-import { qk } from '../hooks/queries';
+import { qk, useEntitlements } from '../hooks/queries';
 import { useSession } from '../store/session';
 import { normalizeBdMsisdn } from '../utils/phone';
 import { BottomSheet } from './BottomSheet';
@@ -51,6 +51,13 @@ export function PaymentSheet({
   const askPhone = !hasNumber || serverAsked;
   const [phone, setPhone] = useState('');
   const [phoneError, setPhoneError] = useState<string | null>(null);
+  // The price comes from the server's config (never from this app), so the wording shown, and stored
+  // as consent, always names the amount that is charged. No price yet: nothing can be started.
+  const { data: entitlements, isError: priceError, refetch: refetchPrice } = useEntitlements();
+  const amount = purpose ? entitlements?.prices?.[purpose] : undefined;
+  const priceText = amount
+    ? t('pay.price', { taka: toBn(Number(amount)), money: formatMoneyBn(amount) })
+    : null;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const expiry = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -65,7 +72,10 @@ export function PaymentSheet({
   };
 
   useEffect(() => {
-    if (purpose) reset();
+    if (purpose) {
+      reset();
+      void refetchPrice();
+    }
     return () => {
       if (timer.current) clearTimeout(timer.current);
       if (expiry.current) clearTimeout(expiry.current);
@@ -73,7 +83,7 @@ export function PaymentSheet({
   }, [purpose]);
 
   const start = async () => {
-    if (!purpose) return;
+    if (!purpose || !priceText) return;
     let msisdn: string | undefined;
     if (askPhone) {
       msisdn = normalizeBdMsisdn(phone) ?? undefined;
@@ -86,7 +96,7 @@ export function PaymentSheet({
     setError(null);
     try {
       // The exact wording shown on screen is stored as consent evidence.
-      const r = await api.billing.caasInitiate(purpose, t(`pay.prices.${purpose}`), msisdn);
+      const r = await api.billing.caasInitiate(purpose, priceText, msisdn);
       setChargeId(r.chargeId);
       setStep('code');
       setExpired(false);
@@ -179,7 +189,7 @@ export function PaymentSheet({
         <>
           <View style={{ backgroundColor: colors.tintMint, padding: 16, borderRadius: 12 }}>
             <Text variant="numberLarge" style={{ fontSize: 22, lineHeight: 30 }}>
-            {purpose ? t(`pay.prices.${purpose}`) : null}
+            {priceText ?? (priceError ? t('errors.PAYMENT_UNAVAILABLE') : t('common.loading'))}
           </Text>
           </View>
           {askPhone ? (
@@ -205,7 +215,7 @@ export function PaymentSheet({
               {error}
             </Text>
           ) : null}
-          <Button label={t('pay.send')} loading={busy} onPress={start} />
+          <Button label={t('pay.send')} loading={busy} disabled={!priceText} onPress={start} />
           <Button label={t('common.cancel')} variant="ghost" onPress={close} />
         </>
       ) : null}

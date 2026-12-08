@@ -68,6 +68,12 @@ const OTP = '12345'; // Applink's SMS codes (Premium, Family Link) are 5 digits
 const EMAIL_OTP = '123456'; // our emailed codes are 6
 const DEMO_PASSWORD = 'demo1234';
 const FREE_SCAN_LIMIT = 5;
+// The server's default allowances and pay-per-use prices (apps/api/src/billing/config.ts).
+const PLAN_ALLOWANCES = {
+  free: { scans: FREE_SCAN_LIMIT, sms: 30 },
+  premium: { scans: 100, sms: 500 },
+};
+const CAAS_PRICES = { SCAN: '5.00', DOCTOR_SUMMARY: '2.00', REPORT_EXPLAIN: '5.00' } as const;
 const MIN = 60 * 1000;
 const DAY = 24 * 60 * MIN;
 
@@ -1580,6 +1586,8 @@ route('POST', '/billing/subscription/unsubscribe', true, async (_r, _p, w) => {
 });
 route('POST', '/billing/caas/initiate', true, async (req, _p, w) => {
   const b = bodyOf<{ purpose: string; msisdn?: string }>(req);
+  if (!Object.hasOwn(CAAS_PRICES, b.purpose)) return fail(422, 'INVALID_INPUT');
+  const purpose = b.purpose as keyof typeof CAAS_PRICES;
   // CaaS is open to non-subscribers: an account with no number names the phone to charge.
   if (!w.msisdn) {
     if (!b.msisdn) return fail(422, 'PHONE_REQUIRED');
@@ -1591,7 +1599,7 @@ route('POST', '/billing/caas/initiate', true, async (req, _p, w) => {
   w.charges.set(id, { purpose: b.purpose, status: 'OTP_SENT', attempts: 0 });
   return ok({
     chargeId: id,
-    amount: b.purpose === 'DOCTOR_SUMMARY' ? '2.00' : '5.00',
+    amount: CAAS_PRICES[purpose],
     currency: 'BDT',
     status: 'OTP_SENT',
   });
@@ -1630,13 +1638,18 @@ route('GET', '/billing/entitlements', true, (_r, _p, w) => {
   settleSub(w);
   return ok({
     tier: w.tier,
-    scans: { used: w.scans, limit: w.tier === 'PREMIUM' ? 999 : FREE_SCAN_LIMIT },
-    sms: { used: 18, limit: w.tier === 'PREMIUM' ? 500 : 30 },
+    scans: {
+      used: w.scans,
+      limit: PLAN_ALLOWANCES[w.tier === 'PREMIUM' ? 'premium' : 'free'].scans,
+    },
+    sms: { used: 18, limit: PLAN_ALLOWANCES[w.tier === 'PREMIUM' ? 'premium' : 'free'].sms },
     doctorSummaryCredits: w.summaryCredits,
     features:
       w.tier === 'PREMIUM'
         ? ['CAREGIVER_ALERTS', 'INSIGHTS', 'DOCTOR_SUMMARY', 'UNLIMITED_VAULT']
         : [],
+    plans: PLAN_ALLOWANCES,
+    prices: CAAS_PRICES,
   });
 });
 

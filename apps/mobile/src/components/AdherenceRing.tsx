@@ -104,7 +104,7 @@ export function AdherenceRing({
         {center ? null : (
           <Text
             variant="labelSmall"
-            style={{ fontSize: 10, lineHeight: 13, color: onDark ? colors.onPrimary : undefined }}
+            style={onDark ? { color: colors.onPrimary } : undefined}
             numberOfLines={1}
           >
             {label}

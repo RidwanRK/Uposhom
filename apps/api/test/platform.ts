@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import { ApplinkError, type ApplinkClient } from '@uposhom/applink-client';
 import { buildApp, type AppConfig } from '../src/app.js';
+import type { BillingConfig } from '../src/billing/config.js';
 import { createTokenService } from '../src/auth/tokens.js';
 import type { Alerter } from '../src/ops/alerts.js';
 import type { AccountType, UserRecord } from '../src/stores/types.js';
@@ -81,6 +82,8 @@ export async function harness(
     callbackKey?: string;
     /** Extra configuration, for example SUPPORT_EMAIL or ADMIN_EMAILS. */
     config?: Partial<AppConfig>;
+    /** Prices and caps, as production builds them from the environment. Defaults to DEFAULT_BILLING. */
+    billing?: BillingConfig;
   } = {},
 ): Promise<Harness> {
   const queue: Harness['queue'] = opts.queue ?? createMemoryQueue({ retryDelayScale: 0 });
@@ -106,6 +109,7 @@ export async function harness(
       now: () => clock.now,
       ...(opts.alerts ? { alerts: opts.alerts } : {}),
       ...(opts.logStream ? { logStream: opts.logStream } : {}),
+      ...(opts.billing ? { billing: opts.billing } : {}),
     },
   );
   await app.ready();

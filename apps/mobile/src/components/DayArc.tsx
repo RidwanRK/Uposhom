@@ -13,7 +13,7 @@ import Animated, {
 import Svg, { Path } from 'react-native-svg';
 import { doseOpensAt, type Dose } from '@uposhom/shared';
 import type { useDoseAction } from '../hooks/queries';
-import { useLang, useT } from '../i18n';
+import { tCount, useLang, useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH, radius } from '../theme/spacing';
 import { bucketOfHour, bucketWord, formatClockBn, pad2, toBn, type Bucket } from '../utils/bangla';
@@ -107,7 +107,7 @@ interface Slot {
 }
 
 function medsLabel(t: ReturnType<typeof useT>, n: number): string {
-  return n === 1 ? t('home.arcMedOne') : t('home.arcMeds', { n: toBn(n) });
+  return tCount(t, 'home.arcMeds', n);
 }
 
 /** Still to answer, and open for an answer now (from 30 minutes before it is due). */
@@ -367,6 +367,12 @@ function ArcStop({
             {toBn(slot.count)}
           </Text>
         )}
+        {/* Late and due are both warm and both pulse: a shape, not only a colour, tells them apart. */}
+        {slot.state === 'late' ? (
+          <View style={styles.lateBadge} pointerEvents="none">
+            <Icon name="clock-alert" size={14} color={colors.snooze} />
+          </View>
+        ) : null}
       </PressableScale>
       {/* The same tap, on the label: hidden from screen readers, the node already speaks for it. */}
       <View
@@ -673,6 +679,19 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
     elevation: 7,
+  },
+  lateBadge: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1.5,
+    borderColor: colors.snooze,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   pulse: { position: 'absolute' },
   labelBox: { position: 'absolute', alignItems: 'center' },

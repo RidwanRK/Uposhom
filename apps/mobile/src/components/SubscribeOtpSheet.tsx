@@ -147,7 +147,7 @@ export function SubscribeOtpSheet({
             maxLength={OTP_LENGTH}
             autoFocus
             error={error}
-            accessibilityLabel={t('auth.otp.label')}
+            accessibilityLabel={t('auth.otp.smsLabel', { n: toBn(OTP_LENGTH) })}
             style={{ fontSize: 28, textAlign: 'center', letterSpacing: 8 }}
           />
           <Button

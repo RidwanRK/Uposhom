@@ -13,7 +13,7 @@ import {
   useDoseRange,
   useNow,
 } from '../../src/hooks/queries';
-import { useT } from '../../src/i18n';
+import { tCount, useT } from '../../src/i18n';
 import { errorMessage } from '../../src/utils/errors';
 import { colors } from '../../src/theme/colors';
 import { MIN_TOUCH, radius } from '../../src/theme/spacing';
@@ -155,10 +155,7 @@ export default function Schedule() {
               key={key}
               accessibilityRole="button"
               accessibilityState={{ selected: on }}
-              accessibilityLabel={t('schedule.dayA11y', {
-                date: formatDateBn(at),
-                n: toBn(count),
-              })}
+              accessibilityLabel={tCount(t, 'schedule.dayA11y', count, { date: formatDateBn(at) })}
               onPress={() => setSelected(key)}
               style={[styles.chip, on && styles.chipOn, key === today && !on && styles.chipToday]}
             >
@@ -194,7 +191,7 @@ export default function Schedule() {
             </Text>
           ) : null}
           <Text variant="titleLarge">{formatDateBn(dateKeyInstant(day))}</Text>
-          <Text variant="bodyMedium">{t('schedule.medicines', { n: toBn(doses.length) })}</Text>
+          <Text variant="bodyMedium">{tCount(t, 'schedule.medicines', doses.length)}</Text>
         </View>
         {doses.length > 0 ? (
           <>

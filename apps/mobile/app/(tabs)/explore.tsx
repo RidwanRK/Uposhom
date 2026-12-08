@@ -21,7 +21,7 @@ import { PressableScale } from '../../src/components/Motion';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
 import { useNotify } from '../../src/components/Toast';
-import { useLang, useT } from '../../src/i18n';
+import { tCount, useLang, useT } from '../../src/i18n';
 import { defaultQty, useCart } from '../../src/store/cart';
 import { useSession } from '../../src/store/session';
 import { colors } from '../../src/theme/colors';
@@ -154,7 +154,7 @@ function OrderBar() {
     <View style={{ gap: 8 }}>
       {count > 0 ? (
         <Button
-          label={t('order.cartBar', { n: toBn(count) })}
+          label={tCount(t, 'order.cartBar', count)}
           icon="cart-outline"
           onPress={() => router.push('/order/checkout')}
         />

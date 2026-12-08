@@ -2,8 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { api } from '../api/endpoints';
-import { useT } from '../i18n';
-import { toBn } from '../utils/bangla';
+import { tCount, useT } from '../i18n';
 import { dhakaParts, formatDateBn, formatTimeBn } from '../utils/dates';
 import { errorMessage } from '../utils/errors';
 import { Button } from './Button';
@@ -90,7 +89,7 @@ export function AppointmentsSection({
             onChange={setDays}
             min={1}
             max={180}
-            label={t('common.days', { n: toBn(days) })}
+            label={tCount(t, 'common.days', days)}
           />
           <TimeStepper label={t('appointments.time')} value={time} onChange={setTime} />
           {message ? <Banner icon="information-outline" tone="mint" text={message} /> : null}

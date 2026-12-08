@@ -16,7 +16,7 @@ import { TimeStepper } from '../src/components/TimeStepper';
 import { qk, usePhoneLinking } from '../src/hooks/queries';
 import { colors } from '../src/theme/colors';
 import { bn, useT } from '../src/i18n';
-import { toLatinDigits } from '../src/utils/bangla';
+import { toBn, toLatinDigits } from '../src/utils/bangla';
 import { errorMessage } from '../src/utils/errors';
 import { normalizeBdMsisdn } from '../src/utils/phone';
 import { OTP_LENGTH, cleanOtp, isOtpComplete } from '../src/utils/otp';
@@ -163,7 +163,7 @@ export default function AddDependent() {
             ) : null
           ) : (
             <TextField
-              label={t('auth.otp.label')}
+              label={t('auth.otp.smsLabel', { n: toBn(OTP_LENGTH) })}
               value={otp}
               onChangeText={(v) => setOtp(cleanOtp(v))}
               keyboardType="number-pad"

@@ -14,10 +14,9 @@ import { Banner } from '../src/components/Misc';
 import { Text } from '../src/components/Text';
 import { ZoomableImage } from '../src/components/ZoomableImage';
 import { qk, useActiveProfile } from '../src/hooks/queries';
-import { useT } from '../src/i18n';
+import { tCount, useT } from '../src/i18n';
 import { useDraft } from '../src/store/draft';
 import { colors } from '../src/theme/colors';
-import { toBn } from '../src/utils/bangla';
 import { errorMessage, manualInputProblems, reasonText } from '../src/utils/errors';
 import { normalizePattern } from '../src/utils/patterns';
 
@@ -223,7 +222,7 @@ export default function Confirm() {
         <View style={{ alignItems: 'center', gap: 10 }}>
           <Icon name="check-circle" size={56} color="taken" />
           <Text variant="titleMedium">
-            {t('confirm.successCount', { n: toBn(success?.count ?? 0) })}
+            {tCount(t, 'confirm.successCount', success?.count ?? 0)}
           </Text>
         </View>
         <View style={{ backgroundColor: colors.tintMint, padding: 14, borderRadius: 12 }}>

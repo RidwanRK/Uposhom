@@ -10,7 +10,8 @@ import { Icon } from '../components/Icon';
 import { Banner, ErrorState, Loading } from '../components/Misc';
 import { SubscribeOtpSheet } from '../components/SubscribeOtpSheet';
 import { Text } from '../components/Text';
-import { qk, useSubscription } from '../hooks/queries';
+import { PROFILE_LIMITS } from '@uposhom/shared';
+import { qk, useEntitlements, useSubscription } from '../hooks/queries';
 import { trList, useT } from '../i18n';
 import { useSession } from '../store/session';
 import { colors } from '../theme/colors';
@@ -29,6 +30,7 @@ export function PremiumView() {
   const isPharmacy = useSession((s) => s.user?.role === 'PHARMACY_OWNER');
   const [waiting, setWaiting] = useState(false);
   const { data, isLoading, isError, error, refetch } = useSubscription(waiting);
+  const { data: entitlements } = useEntitlements();
   const [agreed, setAgreed] = useState(false); // unticked by default
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -76,12 +78,25 @@ export function PremiumView() {
   if (isLoading && !data) return <Loading label={t('common.loading')} />;
   if (isError && !data) return <ErrorState error={error} onRetry={() => void refetch()} />;
 
-  const perks = trList(isPharmacy ? 'premium.pharmacyPerks' : 'premium.perks');
+  // Members from PROFILE_LIMITS; scans and SMS from the server's configured allowances. Without
+  // those (an older server), the perks that need them are left out rather than guessed.
+  const plans = entitlements?.plans;
+  const perks = trList(isPharmacy ? 'premium.pharmacyPerks' : 'premium.perks', {
+    members: toBn(PROFILE_LIMITS.premium),
+    freeMembers: toBn(PROFILE_LIMITS.free),
+    ...(plans
+      ? {
+          scans: toBn(plans.premium.scans),
+          freeScans: toBn(plans.free.scans),
+          sms: toBn(plans.premium.sms),
+          freeSms: toBn(plans.free.sms),
+        }
+      : {}),
+  }).filter((p) => !p.includes('{{'));
   // The price the server bills ('30.00' -> 30), so the consent shown and stored always matches it.
   const price = Number(data?.amount);
-  const consent = t('premium.consent', {
-    amount: toBn(Number.isFinite(price) && price > 0 ? price : 30),
-  });
+  const amount = toBn(Number.isFinite(price) && price > 0 ? price : 30);
+  const consent = t('premium.consent', { amount });
 
   return (
     <View style={{ gap: 16 }}>
@@ -163,7 +178,7 @@ export function PremiumView() {
             </Text>
           ) : null}
           <Button
-            label={t('premium.confirm')}
+            label={t('premium.confirm', { amount })}
             disabled={!agreed}
             loading={busy}
             onPress={() => setAskCode(true)}

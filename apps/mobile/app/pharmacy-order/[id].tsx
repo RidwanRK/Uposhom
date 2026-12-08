@@ -17,7 +17,7 @@ import { Screen } from '../../src/components/Screen';
 import { Text } from '../../src/components/Text';
 import { useNotify } from '../../src/components/Toast';
 import { qk, useNow } from '../../src/hooks/queries';
-import { useT } from '../../src/i18n';
+import { tCount, useT } from '../../src/i18n';
 import { colors } from '../../src/theme/colors';
 import { MIN_TOUCH, radius } from '../../src/theme/spacing';
 import { toBn } from '../../src/utils/bangla';
@@ -83,7 +83,7 @@ export default function PharmacyOrderDetail() {
         const left = (e.details as { attemptsLeft?: number } | undefined)?.attemptsLeft;
         setCodeError(
           typeof left === 'number'
-            ? t('orders.attemptsLeft', { n: toBn(left) })
+            ? tCount(t, 'orders.attemptsLeft', left)
             : t('errors.INVALID_CODE'),
         );
         return;
@@ -140,7 +140,7 @@ export default function PharmacyOrderDetail() {
           haveCount === 0
             ? t('orders.noneAvailable')
             : haveCount < o.items.length
-              ? t('orders.acceptSome', { n: toBn(haveCount) })
+              ? tCount(t, 'orders.acceptSome', haveCount)
               : t('orders.accept')
         }
         size="lg"
@@ -269,7 +269,7 @@ export default function PharmacyOrderDetail() {
                       p.brandName,
                       p.strength,
                       toBn(p.pattern),
-                      p.durationDays ? t('orders.days', { n: toBn(p.durationDays) }) : null,
+                      p.durationDays ? tCount(t, 'orders.days', p.durationDays) : null,
                     ]
                       .filter(Boolean)
                       .join(' · ')}
