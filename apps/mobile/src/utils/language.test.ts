@@ -52,10 +52,7 @@ describe('counts and filled-in lists', () => {
     const keys = new Set(shape(bn));
     // Only counts: a key such as doctorSummary.scopeOne ("This entry") just ends in "One".
     const orphans = [...keys].filter(
-      (k) =>
-        k.endsWith('One') &&
-        String(leaf(k)).includes('{{n}}') &&
-        !keys.has(k.slice(0, -3)),
+      (k) => k.endsWith('One') && String(leaf(k)).includes('{{n}}') && !keys.has(k.slice(0, -3)),
     );
     expect(orphans).toEqual([]);
   });
