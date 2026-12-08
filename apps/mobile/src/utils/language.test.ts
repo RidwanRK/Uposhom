@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { bn } from '../i18n/bn';
 import { en } from '../i18n/en';
+import { changeLanguage, tCount, tr, trList } from '../i18n';
 import { setCurrentLang } from '../i18n/lang';
 import { formatClockBn, formatMoneyBn, toBn } from './bangla';
 import { durationBn, formatDateBn, relativeAgoBn } from './dates';
@@ -38,6 +39,34 @@ describe('dictionaries', () => {
       path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], d);
     for (const p of shape(bn).filter((x) => !x.endsWith(']'))) {
       expect(vars(leaf(en, p) as string), p).toBe(vars(leaf(bn, p) as string));
+    }
+  });
+});
+
+describe('counts and filled-in lists', () => {
+  afterEach(() => changeLanguage('bn'));
+
+  it('every …One key has its plural twin', () => {
+    const keys = new Set(shape(bn));
+    const orphans = [...keys].filter((k) => k.endsWith('One') && !keys.has(k.slice(0, -3)));
+    expect(orphans).toEqual([]);
+  });
+
+  it('English says "1 medicine" but "2 medicines"; Bangla keeps its own digits', async () => {
+    await changeLanguage('en');
+    expect(tCount(tr, 'schedule.medicines', 1)).toBe('1 medicine');
+    expect(tCount(tr, 'schedule.medicines', 2)).toBe('2 medicines');
+    expect(tCount(tr, 'orders.attemptsLeft', 1)).toBe('That code is not right. 1 try left.');
+    expect(tCount(tr, 'schedule.dayA11y', 1, { date: 'Mon 8 Dec' })).toBe('Mon 8 Dec, 1 medicine');
+    await changeLanguage('bn');
+    expect(tCount(tr, 'schedule.medicines', 1)).toBe('১টি ওষুধ');
+  });
+
+  it('the Premium perks have every number filled in, in both languages', async () => {
+    const vars = { members: 7, freeMembers: 2, scans: 100, freeScans: 5, sms: 500, freeSms: 30 };
+    for (const lang of ['bn', 'en'] as const) {
+      await changeLanguage(lang);
+      expect(trList('premium.perks', vars).filter((p) => p.includes('{{'))).toEqual([]);
     }
   });
 });

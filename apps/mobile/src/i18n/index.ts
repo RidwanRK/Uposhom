@@ -1,5 +1,6 @@
 import i18next from 'i18next';
 import { initReactI18next, useTranslation } from 'react-i18next';
+import { toBn } from '../utils/bangla';
 import { bn, type TKey } from './bn';
 import { en } from './en';
 import { DEFAULT_LANG, getLang, setCurrentLang, type Lang } from './lang';
@@ -39,14 +40,29 @@ export function useLang(): Lang {
 export const tr: TFn = (key, vars) =>
   (i18next.t as unknown as (k: string, o?: object) => string)(key, vars);
 
-/** Arrays such as the Premium perk list. */
+/** Arrays such as the Premium perk list; `vars` fills their {{placeholders}}. */
 export function trList(
   key: 'premium.perks' | 'premium.pharmacyPerks' | 'legal.termsBody' | 'legal.privacyBody',
+  vars?: Record<string, string | number>,
 ): string[] {
   const v = (i18next.t as unknown as (k: string, o?: object) => unknown)(key, {
+    ...vars,
     returnObjects: true,
   });
   return Array.isArray(v) ? (v as string[]) : [];
+}
+
+/** Keys with a `…One` twin: English reads "1 medicine" but "2 medicines". */
+type CountKey = { [K in TKey]: `${K}One` extends TKey ? K : never }[TKey];
+
+/** A sentence with a count `n` (shown in the app's digits): the key's `…One` twin when n is 1. */
+export function tCount(
+  t: TFn,
+  key: CountKey,
+  n: number,
+  vars?: Record<string, string | number>,
+): string {
+  return t((n === 1 ? `${key}One` : key) as TKey, { ...vars, n: toBn(n) });
 }
 
 export { bn, en, getLang };

@@ -127,7 +127,7 @@ function LanguageToggle() {
     <PressableScale
       accessibilityRole="switch"
       accessibilityState={{ checked: english }}
-      accessibilityLabel={t('topBar.switchLanguage')}
+      accessibilityLabel={t('topBar.english')}
       onPress={() => {
         void Haptics.selectionAsync().catch(() => undefined);
         setLanguage(english ? 'bn' : 'en');

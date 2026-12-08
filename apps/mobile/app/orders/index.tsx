@@ -12,9 +12,8 @@ import { EmptyState, ErrorState, IconTile, Loading } from '../../src/components/
 import { Screen } from '../../src/components/Screen';
 import { Text } from '../../src/components/Text';
 import { qk } from '../../src/hooks/queries';
-import { useT } from '../../src/i18n';
+import { tCount, useT } from '../../src/i18n';
 import { colors } from '../../src/theme/colors';
-import { toBn } from '../../src/utils/bangla';
 import { relativeAgoBn } from '../../src/utils/dates';
 import { statusTone, taka } from '../../src/utils/orders';
 
@@ -68,7 +67,7 @@ export default function MyOrders() {
                   <Text variant="titleMedium">{o.pharmacy.name}</Text>
                   <Text variant="bodyMedium">
                     {[
-                      t('orders.medicines', { n: toBn(o.items.length) }),
+                      tCount(t, 'orders.medicines', o.items.length),
                       relativeAgoBn(o.createdAt),
                     ].join(' · ')}
                   </Text>

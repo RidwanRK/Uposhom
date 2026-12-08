@@ -12,7 +12,7 @@ import { Banner, ErrorState, IconTile, Loading, SectionTitle } from '../../src/c
 import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
 import { qk } from '../../src/hooks/queries';
-import { useT } from '../../src/i18n';
+import { tCount, useT } from '../../src/i18n';
 import { colors, type TintName } from '../../src/theme/colors';
 import { radius } from '../../src/theme/spacing';
 import { toBn } from '../../src/utils/bangla';
@@ -79,10 +79,10 @@ function Body({
       {d.waiting > 0 || d.inProgress > 0 ? (
         <Card style={{ gap: 10 }} borderColor={d.waiting > 0 ? colors.tertiary : undefined}>
           {d.waiting > 0 ? (
-            <Text variant="titleMedium">{t('dashboard.waiting', { n: toBn(d.waiting) })}</Text>
+            <Text variant="titleMedium">{tCount(t, 'dashboard.waiting', d.waiting)}</Text>
           ) : null}
           {d.inProgress > 0 ? (
-            <Text variant="bodyLarge">{t('dashboard.inProgress', { n: toBn(d.inProgress) })}</Text>
+            <Text variant="bodyLarge">{tCount(t, 'dashboard.inProgress', d.inProgress)}</Text>
           ) : null}
           <Button
             label={t('dashboard.openOrders')}
@@ -112,7 +112,7 @@ function Body({
           icon="eye-outline"
           tint="sky"
           label={t('dashboard.shown')}
-          value={t('dashboard.times', { n: toBn(d.shown) })}
+          value={tCount(t, 'dashboard.times', d.shown)}
         />
         <Tile
           icon="clipboard-text-outline"
@@ -206,7 +206,7 @@ function Body({
               <MeterRow
                 key={m.drugId}
                 name={`${medicineNames(m.nameEn, m.nameBn).primary} ${m.strength}`}
-                detail={t('dashboard.times', { n: toBn(m.times) })}
+                detail={tCount(t, 'dashboard.times', m.times)}
                 value={m.times}
                 max={d.missedDemand![0]!.times}
               />

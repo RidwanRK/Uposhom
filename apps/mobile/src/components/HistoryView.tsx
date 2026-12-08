@@ -142,7 +142,7 @@ function PatternCardView({ card }: { card: PatternCard }) {
                 borderRadius: 6,
               }}
             />
-            <Text variant="caption" style={{ fontSize: 11, lineHeight: 15 }} numberOfLines={1}>
+            <Text variant="caption" style={{ fontSize: 12, lineHeight: 16 }} numberOfLines={1}>
               {formatMonthKeyBn(m.month).split(' ')[0]}
             </Text>
           </View>

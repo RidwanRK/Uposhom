@@ -72,11 +72,23 @@ export const caasVerifyResponse = z.object({
 });
 export type CaasVerifyResponse = z.infer<typeof caasVerifyResponse>;
 
+/** Profiles in one family: the admin plus 1 on Free, the admin plus 6 on Premium. */
+export const PROFILE_LIMITS = { free: 2, premium: 7 } as const;
+
+const monthlyAllowance = z.object({ scans: z.number(), sms: z.number() });
+
 export const entitlementsResponse = z.object({
   tier: z.enum(['FREE', 'PREMIUM']),
   scans: z.object({ used: z.number(), limit: z.number() }),
   sms: z.object({ used: z.number(), limit: z.number() }),
   doctorSummaryCredits: z.number().optional(),
   features: z.array(z.string()).optional(),
+  /** Both tiers' monthly allowances, from server config, so the Premium screen can compare them. */
+  plans: z.object({ free: monthlyAllowance, premium: monthlyAllowance }).optional(),
+  /**
+   * Pay-per-use prices ('5.00'), from server config. The payment sheet shows and sends exactly this
+   * amount as the consent wording, so what is disclosed always equals what is charged.
+   */
+  prices: z.record(caasPurpose, z.string()).optional(),
 });
 export type EntitlementsResponse = z.infer<typeof entitlementsResponse>;

@@ -12,7 +12,7 @@ import { Banner, EmptyState, ErrorState, IconTile, Loading } from '../../src/com
 import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
 import { qk, useNow } from '../../src/hooks/queries';
-import { useT } from '../../src/i18n';
+import { tCount, useT } from '../../src/i18n';
 import { colors } from '../../src/theme/colors';
 import { toBn } from '../../src/utils/bangla';
 import { relativeAgoBn } from '../../src/utils/dates';
@@ -118,7 +118,7 @@ function OrderCard({ order, now }: { order: PharmacyOrder; now: number }) {
             <Text variant="titleMedium">{t('orders.detailTitle', { code: order.code })}</Text>
             <Text variant="bodyMedium">
               {[
-                t('orders.medicines', { n: toBn(order.items.length) }),
+                tCount(t, 'orders.medicines', order.items.length),
                 delivery ? t('orders.delivery') : t('orders.pickup'),
                 relativeAgoBn(order.createdAt, now),
               ].join(' · ')}

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApplinkTransportError } from '@uposhom/applink-client';
 import { caasInitiateResponse, caasVerifyResponse } from '@uposhom/shared';
+import { billingFromEnv } from '../src/billing/config.js';
 import { covers, fromPoisha, toPoisha } from '../src/billing/money.js';
 import { applinkError, fakeApplink, harness, ok, settle, SUB } from './platform.js';
 
@@ -656,5 +657,30 @@ describe('money', () => {
     expect(covers('', '5.00')).toBe(false);
     expect(covers(undefined, '5.00')).toBe(false);
     expect(covers('nonsense', '5.00')).toBe(false);
+  });
+});
+
+describe('prices and allowances for the app', () => {
+  it('entitlements carry the configured pay-per-use prices and both tiers’ allowances', async () => {
+    const h = await harness();
+    const user = await h.addUser();
+    const body = (await h.api(user, 'GET', '/billing/entitlements')).json();
+    expect(body.prices).toEqual({ SCAN: '5.00', DOCTOR_SUMMARY: '2.00', REPORT_EXPLAIN: '5.00' });
+    expect(body.plans).toEqual({ free: { scans: 5, sms: 30 }, premium: { scans: 100, sms: 500 } });
+    await h.app.close();
+  });
+
+  it('a price changed in config is what the app is told, and what initiate charges', async () => {
+    const billing = billingFromEnv({
+      CAAS_AMOUNT_DOCTOR_SUMMARY: '3.00',
+      PREMIUM_SCANS_PER_MONTH: 80,
+    });
+    const h = await harness({ applink: charging(), billing });
+    const user = await h.addUser();
+    const body = (await h.api(user, 'GET', '/billing/entitlements')).json();
+    expect(body.prices.DOCTOR_SUMMARY).toBe('3.00');
+    expect(body.plans.premium.scans).toBe(80);
+    expect((await initiate(h, user)).json().amount).toBe(body.prices.DOCTOR_SUMMARY);
+    await h.app.close();
   });
 });

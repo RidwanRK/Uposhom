@@ -10,7 +10,7 @@ import {
   toDhakaIso,
   type ItemSchedule,
 } from '@uposhom/schedule-engine';
-import { DOSE_ACTABLE_BEFORE_MINUTES } from '@uposhom/shared';
+import { DOSE_ACTABLE_BEFORE_MINUTES, PROFILE_LIMITS } from '@uposhom/shared';
 import type {
   CircleResponse,
   ConfirmItem,
@@ -79,7 +79,6 @@ export const DOSE_RULES = {
   maxPastDays: 30,
 } as const;
 
-export const PROFILE_LIMITS = { free: 2, premium: 7 } as const; // the admin plus 1 (free) or plus 6 (premium)
 export const LINK_LIMITS = { perProfile: 10, inviteDays: 7 } as const;
 
 export interface DomainServiceDeps {

@@ -29,10 +29,10 @@ import { bn, useT } from '../../src/i18n';
 import { useSettings } from '../../src/store/settings';
 import { colors, tints } from '../../src/theme/colors';
 import { radius } from '../../src/theme/spacing';
-import { formatPercentBn, toLatinDigits } from '../../src/utils/bangla';
+import { formatPercentBn, toBn, toLatinDigits } from '../../src/utils/bangla';
 import { errorMessage } from '../../src/utils/errors';
 import { normalizeBdMsisdn } from '../../src/utils/phone';
-import { cleanOtp, isOtpComplete } from '../../src/utils/otp';
+import { OTP_LENGTH, cleanOtp, isOtpComplete } from '../../src/utils/otp';
 
 const ROLES: LinkRole[] = ['ADMIN', 'CAREGIVER', 'VIEWER'];
 const MEAL_KEYS = ['morning', 'noon', 'evening', 'night'] as const;
@@ -475,8 +475,9 @@ export default function ProfileDetails() {
         ) : (
           <>
             <TextField
-              label={t('auth.otp.label')}
+              label={t('auth.otp.smsLabel', { n: toBn(OTP_LENGTH) })}
               value={linkOtp}
+              maxLength={OTP_LENGTH}
               onChangeText={(v) => setLinkOtp(cleanOtp(v))}
               keyboardType="number-pad"
               error={linkError}

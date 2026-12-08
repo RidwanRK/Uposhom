@@ -1,6 +1,6 @@
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 import type { DoctorSummary } from '@uposhom/shared';
@@ -137,7 +137,12 @@ export default function DoctorSummaryScreen() {
         {loading ? <Loading label={t('doctorSummary.generating')} /> : null}
         {message ? <Banner icon="alert-circle-outline" text={message} /> : null}
         {!loading && !summary && !message ? (
-          <EmptyState icon="file-document-outline" title={t('doctorSummary.none')} />
+          <EmptyState
+            icon="file-document-outline"
+            title={t('doctorSummary.none')}
+            actionLabel={t('symptoms.title')}
+            onAction={() => router.push('/symptoms')}
+          />
         ) : null}
         {summary ? (
           <>

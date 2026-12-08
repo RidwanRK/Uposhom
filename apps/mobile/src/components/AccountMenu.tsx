@@ -9,9 +9,11 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
+import { PROFILE_LIMITS } from '@uposhom/shared';
 import { useCircle, usePremium } from '../hooks/queries';
 import { useT } from '../i18n';
 import { useSession } from '../store/session';
+import { toBn } from '../utils/bangla';
 import { colors, type TintName } from '../theme/colors';
 import { motion } from '../theme/motion';
 import { BORDER_WIDTH, MIN_TOUCH, elevation, radius } from '../theme/spacing';
@@ -156,7 +158,9 @@ export function AccountMenu({ visible, onClose }: { visible: boolean; onClose: (
                     {t('menu.freePlan')}
                   </Text>
                 </View>
-                <Text variant="caption">{t('menu.upgradeHint')}</Text>
+                <Text variant="caption">
+                  {t('menu.upgradeHint', { members: toBn(PROFILE_LIMITS.premium) })}
+                </Text>
                 <Button
                   label={t('common.premiumTake')}
                   icon="crown-outline"
