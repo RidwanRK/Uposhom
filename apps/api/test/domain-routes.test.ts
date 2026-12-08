@@ -232,6 +232,41 @@ describe('doses', () => {
     await h.app.close();
   });
 
+  it('from starts the window on another day: past days for the Schedule tab', async () => {
+    const { h, user, confirm, today, act } = await setup();
+    await confirm([NAPA]);
+    const tonight = (await today()).doses[0];
+    h.clock.now = dhaka('2026-11-22T21:35:00');
+    expect((await act(tonight.id, { action: 'TAKEN' })).statusCode).toBe(200);
+
+    // Next day: yesterday's dose, with its answer, is still there from `from`.
+    h.clock.now = dhaka('2026-11-23T09:00:00');
+    const yesterday = todayDosesResponse.parse(await today('?from=2026-11-22'));
+    expect(yesterday.date).toBe('2026-11-23');
+    expect(yesterday.doses.map((d) => [d.dueAt, d.status])).toEqual([
+      ['2026-11-22T21:30:00+06:00', 'TAKEN'],
+    ]);
+    const span = await today('?from=2026-11-22&days=2');
+    expect(span.doses.map((d: { dueAt: string }) => d.dueAt)).toEqual([
+      '2026-11-22T21:30:00+06:00',
+      '2026-11-23T08:30:00+06:00',
+      '2026-11-23T21:30:00+06:00',
+    ]);
+    // A later day works too; the default is still today.
+    const ahead = await today('?from=2026-11-24');
+    expect(ahead.doses.map((d: { dueAt: string }) => d.dueAt)).toEqual([
+      '2026-11-24T08:30:00+06:00',
+      '2026-11-24T21:30:00+06:00',
+    ]);
+
+    // Not a day, not a real date, too far back or too far ahead.
+    for (const from of ['yesterday', '2026-02-30', '2026-10-23', '2026-12-07']) {
+      const res = await h.api(user, 'GET', `/doses/today?from=${from}`);
+      expect(res.statusCode, from).toBe(400);
+    }
+    await h.app.close();
+  });
+
   it('taken on time, then the same tap again is harmless, and a skip after it is refused', async () => {
     const { h, confirm, today, act } = await setup();
     await confirm([NAPA]);
@@ -255,6 +290,24 @@ describe('doses', () => {
       status: 'TAKEN',
       takenAt: '2026-11-22T21:40:00+06:00',
     });
+    await h.app.close();
+  });
+
+  it('a dose opens 30 minutes before it is due, not a minute earlier', async () => {
+    const { h, confirm, today, act } = await setup();
+    await confirm([NAPA]);
+    const dose = (await today()).doses[0];
+    const due = new Date(dose.dueAt).getTime();
+
+    h.clock.now = new Date(due - 31 * 60_000);
+    for (const body of [{ action: 'TAKEN' }, { action: 'SKIP' }] as const) {
+      const res = await act(dose.id, body);
+      expect(res.statusCode, body.action).toBe(409);
+      expect(res.json().error.code).toBe('DOSE_NOT_DUE');
+    }
+
+    h.clock.now = new Date(due - 30 * 60_000);
+    expect((await act(dose.id, { action: 'TAKEN' })).json().newStatus).toBe('TAKEN');
     await h.app.close();
   });
 

@@ -12,10 +12,14 @@ import { cache } from '../db/cache';
 import { flushPendingActions, syncReminders, cancelDoseAlarm } from '../notifications/reminders';
 import { useSession } from '../store/session';
 import { useSettings } from '../store/settings';
+import { onTimeShift } from '../dev/timeShift';
 
 export const qk = {
   circle: ['circle'] as const,
   doses: (pid: string | undefined) => ['doses', pid] as const,
+  /** Starts with doses(pid), so invalidating a profile's doses refreshes its ranges too. */
+  doseRange: (pid: string | undefined, from: string, days: number) =>
+    ['doses', pid, from, days] as const,
   alerts: ['alerts'] as const,
   entitlements: ['entitlements'] as const,
   subscription: ['subscription'] as const,
@@ -37,7 +41,12 @@ export function useNow(intervalMs = 30000): number {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), intervalMs);
-    return () => clearInterval(t);
+    // Mock time-shift mode: jump at once when the clock is moved.
+    const off = onTimeShift(() => setNow(Date.now()));
+    return () => {
+      clearInterval(t);
+      off();
+    };
   }, [intervalMs]);
   return now;
 }
@@ -150,6 +159,22 @@ export function useTodayDoses(profileId: string | undefined) {
   return q;
 }
 
+/**
+ * `days` days of doses from `from` (YYYY-MM-DD in Dhaka) for the Schedule tab: past days with what
+ * was answered, and the days ahead. Home keeps useTodayDoses (offline cache and device alarms).
+ */
+export function useDoseRange(profileId: string | undefined, from: string, days: number) {
+  return useQuery({
+    queryKey: qk.doseRange(profileId, from, days),
+    enabled: !!profileId,
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      await flushPendingActions();
+      return api.doses.today(profileId, days, from);
+    },
+  });
+}
+
 export function useDoseAction(profileId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
@@ -166,29 +191,32 @@ export function useDoseAction(profileId: string | undefined) {
       }
     },
     onMutate: async ({ dose, body }) => {
+      // Every list of this profile's doses (Home's today, the Schedule tab's ranges) at once.
       await qc.cancelQueries({ queryKey: qk.doses(profileId) });
-      const prev = qc.getQueryData<TodayWithSource>(qk.doses(profileId));
+      const prev = qc.getQueriesData<TodayWithSource>({ queryKey: qk.doses(profileId) });
       const status =
         body.action === 'TAKEN' ? 'TAKEN' : body.action === 'SKIP' ? 'SKIPPED' : 'SNOOZED';
-      if (prev) {
-        qc.setQueryData<TodayWithSource>(qk.doses(profileId), {
-          ...prev,
-          doses: prev.doses.map((d) =>
-            d.id === dose.id
-              ? {
-                  ...d,
-                  status,
-                  takenAt: body.action === 'TAKEN' ? new Date().toISOString() : d.takenAt,
-                }
-              : d,
-          ),
-        });
-      }
+      qc.setQueriesData<TodayWithSource>({ queryKey: qk.doses(profileId) }, (old) =>
+        old
+          ? {
+              ...old,
+              doses: old.doses.map((d) =>
+                d.id === dose.id
+                  ? {
+                      ...d,
+                      status,
+                      takenAt: body.action === 'TAKEN' ? new Date().toISOString() : d.takenAt,
+                    }
+                  : d,
+              ),
+            }
+          : old,
+      );
       if (body.action !== 'SNOOZE') void cancelDoseAlarm(dose.id);
       return { prev };
     },
     onError: (_e, _v, ctx) => {
-      if (ctx?.prev) qc.setQueryData(qk.doses(profileId), ctx.prev);
+      for (const [key, data] of ctx?.prev ?? []) qc.setQueryData(key, data);
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: qk.doses(profileId) });

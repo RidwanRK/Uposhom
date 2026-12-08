@@ -15,12 +15,12 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import type { Dose } from '@uposhom/shared';
+import { DOSE_ACTABLE_BEFORE_MINUTES, doseOpensAt, type Dose } from '@uposhom/shared';
 import { useLang, useT } from '../i18n';
 import { colors, type TintName } from '../theme/colors';
 import { BORDER_WIDTH, MIN_TOUCH, elevation, radius } from '../theme/spacing';
 import { formAndStrengthBn, medicineNames } from '../utils/drug';
-import type { Bucket } from '../utils/bangla';
+import { toBn, type Bucket } from '../utils/bangla';
 import { bucketOfInstant, formatTimeBn } from '../utils/dates';
 import { Button } from './Button';
 import { Badge } from './Chip';
@@ -35,6 +35,11 @@ interface Props {
   /** Viewers can look but not act (profile role). */
   canAct: boolean;
   overdue: boolean;
+  /**
+   * The current time. Given, a dose further than DOSE_ACTABLE_BEFORE_MINUTES away shows its buttons
+   * locked with the time they open (the API refuses an earlier answer anyway).
+   */
+  now?: number;
   onTaken: () => void;
   onSnooze: () => void;
   onSkip: () => void;
@@ -42,11 +47,13 @@ interface Props {
 
 const DONE = new Set<Dose['status']>(['TAKEN', 'TAKEN_LATE', 'SKIPPED', 'MISSED']);
 
-export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: Props) {
+export function DoseCard({ dose, canAct, overdue, now, onTaken, onSnooze, onSkip }: Props) {
   const t = useT();
   const lang = useLang();
   const done = DONE.has(dose.status);
-  const swipeEnabled = canAct && !done;
+  const opensAt = doseOpensAt(dose.dueAt);
+  const locked = canAct && !done && now != null && now < opensAt;
+  const swipeEnabled = canAct && !done && !locked;
 
   const tx = useSharedValue(0);
   const width = useSharedValue(1);
@@ -238,6 +245,16 @@ export function DoseCard({ dose, canAct, overdue, onTaken, onSnooze, onSkip }: P
             </View>
           </View>
         </View>
+      ) : locked ? (
+        <View style={styles.locked} accessibilityLiveRegion="polite">
+          <Icon name="lock-clock" size={24} color="onSurfaceVariant" />
+          <Text variant="bodyMedium" color="onSurface" style={{ flex: 1 }}>
+            {t('dose.opensAt', {
+              time: formatTimeBn(opensAt),
+              min: toBn(DOSE_ACTABLE_BEFORE_MINUTES),
+            })}
+          </Text>
+        </View>
       ) : null}
     </View>
   );
@@ -258,7 +275,7 @@ export const BUCKET_ICON: Record<Bucket, IconName> = {
   night: 'weather-night',
 };
 
-function formIcon(form: string | undefined): IconName {
+export function formIcon(form: string | undefined): IconName {
   const f = (form ?? '').toLowerCase();
   if (f.includes('syrup') || f.includes('suspension')) return 'bottle-tonic-plus-outline';
   if (f.includes('inject')) return 'needle';
@@ -346,4 +363,14 @@ const styles = StyleSheet.create({
   },
   hint: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   actions: { flexDirection: 'row', gap: 8 },
+  locked: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: MIN_TOUCH,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surfaceContainerHigh,
+  },
 });

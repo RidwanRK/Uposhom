@@ -10,6 +10,18 @@ export const doseStatus = z.enum([
 ]);
 export type DoseStatus = z.infer<typeof doseStatus>;
 
+/**
+ * A dose can be answered (taken, snoozed or skipped) from this many minutes before it is due, never
+ * earlier: a night dose cannot be marked in the afternoon. The API enforces it (DOSE_NOT_DUE) and the
+ * app keeps the buttons locked until then.
+ */
+export const DOSE_ACTABLE_BEFORE_MINUTES = 30;
+
+/** The moment a dose's buttons open (epoch ms). */
+export function doseOpensAt(dueAt: string | Date): number {
+  return new Date(dueAt).getTime() - DOSE_ACTABLE_BEFORE_MINUTES * 60_000;
+}
+
 export const dose = z.object({
   id: z.string(),
   time: z.string().optional(), // server display string; the app formats dueAt itself

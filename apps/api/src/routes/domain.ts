@@ -47,6 +47,8 @@ const deviceBody = z.object({
 const todayQuery = z.object({
   profileId: z.string().min(1).optional(),
   days: z.coerce.number().int().optional(),
+  /** First day of the window, YYYY-MM-DD in Dhaka. Absent: today. */
+  from: z.string().optional(),
 });
 
 const userOf = (req: FastifyRequest): string => {
@@ -151,6 +153,7 @@ export function domainRoutes(domain: DomainService, members: MemberService) {
         await domain.today(userOf(req), {
           ...(q.profileId ? { profileId: q.profileId } : {}),
           ...(q.days !== undefined ? { days: q.days } : {}),
+          ...(q.from !== undefined ? { from: q.from } : {}),
         }),
       );
     });

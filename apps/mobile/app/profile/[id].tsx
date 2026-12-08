@@ -379,7 +379,7 @@ export default function ProfileDetails() {
               setBusy(false);
               setDeleteOpen(false);
               // Leave first: this screen has nothing to show once the profile is gone.
-              router.replace('/(tabs)/family');
+              router.replace('/family');
               void refresh();
               notify(t('profile.deleted', { name: profile.name }));
             } catch (e) {

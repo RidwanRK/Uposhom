@@ -185,6 +185,14 @@ export function AccountMenu({ visible, onClose }: { visible: boolean; onClose: (
               </>
             ) : null}
             <MenuRow
+              icon="account-group-outline"
+              tint="peach"
+              label={t('menu.family')}
+              sub={t('menu.familySub')}
+              onPress={() => go('/family')}
+            />
+            <Divider style={ROW_INDENT} />
+            <MenuRow
               icon="cog-outline"
               tint="mint"
               label={t('menu.settings')}
