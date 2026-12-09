@@ -34,6 +34,8 @@ export const qk = {
   pharmacyOrders: ['pharmacyOrders'] as const,
   pharmacyDashboard: (days: number) => ['pharmacyOrders', 'dashboard', days] as const,
   pharmacyOrder: (id: string) => ['pharmacyOrders', id] as const,
+  /** Confirmed prescriptions of the last year, every profile of the account (checkout, Home). */
+  prescriptions: ['orderPrescriptions'] as const,
 };
 
 /** Re-render on a timer, e.g. to flip a dose to "overdue" without a refetch. */
@@ -172,6 +174,23 @@ export function useDoseRange(profileId: string | undefined, from: string, days: 
       await flushPendingActions();
       return api.doses.today(profileId, days, from);
     },
+  });
+}
+
+/**
+ * Whether the account has confirmed any prescription in the last year, for any of its profiles
+ * (typed-in medicines count: they are confirmed the same way). Home shows Getting started only on
+ * a clear false, never while this loads or after it fails, so someone who has used the app never
+ * sees the first-run steps. A member's phone never asks: adding medicines is the admin's.
+ */
+export function useHasPrescriptions() {
+  const member = useSession((s) => s.user?.role === 'FAMILY_MEMBER');
+  return useQuery({
+    queryKey: qk.prescriptions,
+    enabled: !member,
+    queryFn: () => api.orders.prescriptions(),
+    select: (r) => r.prescriptions.length > 0,
+    staleTime: 5 * 60_000,
   });
 }
 

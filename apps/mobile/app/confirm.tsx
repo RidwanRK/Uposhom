@@ -81,6 +81,7 @@ export default function Confirm() {
       );
       void qc.invalidateQueries({ queryKey: qk.doses(profile.id) });
       void qc.invalidateQueries({ queryKey: qk.circle });
+      void qc.invalidateQueries({ queryKey: qk.prescriptions });
       setSuccess({ count: res.scheduledEventsCount, summary: res.banglaSummary });
     } catch (e) {
       // The schedule engine never guesses: items it cannot schedule exactly come back with reasons.

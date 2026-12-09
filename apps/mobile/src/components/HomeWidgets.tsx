@@ -1,14 +1,12 @@
 import * as Haptics from 'expo-haptics';
-import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { DOSE_ACTABLE_BEFORE_MINUTES, type Dose } from '@uposhom/shared';
-import { TIPS } from '../data/tips';
 import type { useDoseAction } from '../hooks/queries';
-import { useLang, useT } from '../i18n';
+import { useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH, elevation, radius } from '../theme/spacing';
 import { bucketWord, toBn } from '../utils/bangla';
-import { bucketOfInstant, dhakaParts, durationBn, formatTimeBn } from '../utils/dates';
+import { bucketOfInstant, durationBn, formatTimeBn } from '../utils/dates';
 import { medicineNames } from '../utils/drug';
 import { Button } from './Button';
 import { Card } from './Card';
@@ -255,51 +253,6 @@ function CheckButton({
   );
 }
 
-// ---------------------------------------------------------------- tip
-
-/**
- * One health tip a day, high on the page instead of a carousel at the bottom: short, with "another
- * tip" for the curious. General advice only, never a dose.
- */
-export function TipCard({ now }: { now: number }) {
-  const t = useT();
-  const lang = useLang();
-  const p = dhakaParts(now);
-  // The same tip all day, a new one tomorrow.
-  const daily = Math.floor(Date.UTC(p.year, p.month - 1, p.day) / 86_400_000) % TIPS.length;
-  const [offset, setOffset] = useState(0);
-  const index = (daily + offset) % TIPS.length;
-  const tip = TIPS[index]!;
-  return (
-    <View style={styles.tip}>
-      <View style={styles.tipHead}>
-        <View style={styles.tipIcon}>
-          <Icon name="lightbulb-on-outline" size={22} color="onTintSun" />
-        </View>
-        <Text variant="titleMedium" style={{ flex: 1, color: colors.onTintSun }}>
-          {t('tips.today')}
-        </Text>
-        <Text variant="labelSmall" style={{ color: colors.onTintSun }}>
-          {t('tips.position', { n: toBn(index + 1), total: toBn(TIPS.length) })}
-        </Text>
-      </View>
-      <Text variant="bodyLarge" style={{ color: colors.onTintSun }}>
-        {lang === 'en' ? tip.textEn : tip.text}
-      </Text>
-      <PressableScale
-        accessibilityRole="button"
-        onPress={() => setOffset((o) => o + 1)}
-        style={styles.tipNext}
-      >
-        <Text variant="labelLarge" style={{ color: colors.onTintSun }}>
-          {t('tips.next')}
-        </Text>
-        <Icon name="arrow-right" size={18} color="onTintSun" />
-      </PressableScale>
-    </View>
-  );
-}
-
 // ---------------------------------------------------------------- timeline
 
 /**
@@ -483,26 +436,6 @@ const styles = StyleSheet.create({
   },
   checkOnLight: { borderColor: colors.primary, backgroundColor: colors.tintMint },
   checkOnDark: { borderColor: colors.onPrimary, backgroundColor: 'rgba(255,255,255,0.12)' },
-  tip: { backgroundColor: colors.tintSun, borderRadius: radius.lg, padding: 16, gap: 10 },
-  tipHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  tipIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceContainerLowest,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tipNext: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-end',
-    gap: 6,
-    minHeight: 44,
-    paddingHorizontal: 12,
-    borderRadius: radius.pill,
-    backgroundColor: 'rgba(255,255,255,0.6)',
-  },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: MIN_TOUCH + 8 },
   rowTime: { width: 74 },
   rail: { width: 16, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
