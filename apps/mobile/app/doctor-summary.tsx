@@ -15,6 +15,7 @@ import { Text } from '../src/components/Text';
 import { useActiveProfile } from '../src/hooks/queries';
 import { usePaymentGate } from '../src/hooks/usePaymentGate';
 import { useT } from '../src/i18n';
+import { toBn } from '../src/utils/bangla';
 import { formatDateBn, formatShortDateBn, formatTimeBn } from '../src/utils/dates';
 import { errorMessage } from '../src/utils/errors';
 import { summaryHtml, type SummaryLabels } from '../src/utils/summaryPdf';
@@ -83,6 +84,8 @@ export default function DoctorSummaryScreen() {
     when: t('doctorSummary.when'),
     emergency: t('doctorSummary.emergency'),
     details: t('doctorSummary.details'),
+    qa: t('doctorSummary.qa'),
+    skipped: t('doctorSummary.skipped'),
   };
 
   const when = (iso: string) => `${formatShortDateBn(iso)}, ${formatTimeBn(iso)}`;
@@ -215,6 +218,21 @@ export default function DoctorSummaryScreen() {
                         {[e.severity, e.duration].filter(Boolean).join(' · ')}
                       </Text>
                     ) : null}
+                  </View>
+                ))}
+              </Card>
+            ) : null}
+            {!summary.entries && summary.qa?.length ? (
+              <Card style={{ gap: 10 }}>
+                <Text variant="titleMedium" color="onSurface">
+                  {t('doctorSummary.qa')}
+                </Text>
+                {summary.qa.map((q, i) => (
+                  <View key={i} style={{ gap: 2 }}>
+                    <Text variant="caption">{`${toBn(i + 1)}. ${q.question}`}</Text>
+                    <Text variant="bodyLarge" color={q.answer ? 'onSurface' : 'onSurfaceVariant'}>
+                      {q.answer ?? t('doctorSummary.skipped')}
+                    </Text>
                   </View>
                 ))}
               </Card>

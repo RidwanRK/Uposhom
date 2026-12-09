@@ -55,10 +55,11 @@ export const AI_CONFIG = {
       );
     },
     get groqAudioPrimary(): string {
-      return process.env.GROQ_MODEL_AUDIO || 'whisper-large-v3-turbo';
+      // The full model: turbo is faster but much less accurate on Bangla.
+      return process.env.GROQ_MODEL_AUDIO || 'whisper-large-v3';
     },
     get groqAudioFallback(): string {
-      return process.env.GROQ_MODEL_AUDIO_FALLBACK || 'whisper-large-v3';
+      return process.env.GROQ_MODEL_AUDIO_FALLBACK || 'whisper-large-v3-turbo';
     },
   },
   headers: {

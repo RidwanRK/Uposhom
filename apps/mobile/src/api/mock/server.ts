@@ -36,20 +36,12 @@ import type {
   StockStatus,
   StoreProfile,
 } from '@uposhom/shared';
-import { doseOpensAt } from '@uposhom/shared';
+import { doseOpensAt, fallbackJournalQuestions, type PlannedQuestion } from '@uposhom/shared';
 import { dhakaDateKey, dhakaParts, formatTimeBn } from '../../utils/dates';
 import { checkRedFlag, EMERGENCY_MESSAGE } from '../../utils/redflag';
 import { toBn } from '../../utils/bangla';
 import type { UploadFile } from '../client';
-import {
-  BN_ALIASES,
-  DRUGS,
-  FOLLOW_UP_QUESTIONS,
-  PATTERNS,
-  REPORTS,
-  TIMELINE,
-  TRACES,
-} from './seed';
+import { BN_ALIASES, DRUGS, PATTERNS, REPORTS, TIMELINE, TRACES } from './seed';
 
 interface MockReq {
   method: string;
@@ -104,7 +96,10 @@ interface World {
   summaryCredits: number;
   settings: { discreetSms: boolean; smsReminders: boolean };
   charges: Map<string, { purpose: string; status: string; verifiedAt?: number; attempts: number }>;
-  journals: Map<string, { profileId: string; answers: string[]; first: string }>;
+  journals: Map<
+    string,
+    { profileId: string; first: string; questions: PlannedQuestion[]; answers: (string | null)[] }
+  >;
   summaries: Map<string, DoctorSummary>;
   pharmacyProfile: StoreProfile;
   stock: Map<string, { status: StockStatus; updatedAt: string }>;
@@ -1392,36 +1387,50 @@ route('POST', '/symptoms/journal', true, async (req, _p, w) => {
     });
   }
   await sleep(700);
+  // The real server has the AI choose each question for the complaint; the mock uses the same
+  // complaint-aware question bank the server falls back to.
   const sid = b.sessionId ?? nid('jrn');
-  const j = w.journals.get(sid) ?? { profileId: b.profileId, answers: [], first: b.inputText };
-  if (b.sessionId) j.answers.push(b.skip ? '' : b.inputText);
+  const j = w.journals.get(sid) ?? {
+    profileId: b.profileId,
+    first: b.inputText,
+    questions: fallbackJournalQuestions(b.inputText),
+    answers: [],
+  };
+  if (b.sessionId) j.answers.push(b.skip ? null : b.inputText.trim() || null);
   w.journals.set(sid, j);
   const idx = j.answers.length;
-  if (idx < FOLLOW_UP_QUESTIONS.length) {
+  if (idx < j.questions.length) {
     return ok({
       isRedFlag: false,
       doctorSummaryReady: false,
       sessionId: sid,
-      nextQuestion: FOLLOW_UP_QUESTIONS[idx],
+      nextQuestion: j.questions[idx]!.question,
       questionIndex: idx + 1,
-      questionTotal: FOLLOW_UP_QUESTIONS.length,
+      questionTotal: j.questions.length,
       collectedSlots: { symptom: j.first },
     });
   }
   const todayMeds = [
     ...new Set(w.doses.filter((d) => d.profileId === b.profileId).map((d) => d.medicine)),
   ];
+  const bySlot = (slot: PlannedQuestion['slot']) =>
+    j.questions
+      .map((q, i) => (q.slot === slot ? j.answers[i] : null))
+      .filter((a): a is string => !!a)
+      .join('; ') || undefined;
+  const meds = bySlot('currentMedicines');
   const summary: DoctorSummary = {
     id: nid('sum'),
     symptoms: j.first,
-    onset: j.answers[0] || undefined,
-    duration: j.answers[1] || undefined,
-    severity: j.answers[2] || undefined,
-    triggers: j.answers[3] || undefined,
-    associated: j.answers[4] || undefined,
-    currentMedicines: j.answers[5] ? [j.answers[5]] : todayMeds,
+    onset: bySlot('onset'),
+    duration: bySlot('duration'),
+    severity: bySlot('severity'),
+    triggers: bySlot('triggers'),
+    associated: bySlot('associated'),
+    currentMedicines: meds ? [meds] : todayMeds,
     recentPrescriptions: ['Seclo 20mg, Napa Extra (১৪ নভেম্বর)'],
     createdAt: new Date().toISOString(),
+    qa: j.questions.map((q, i) => ({ question: q.question, answer: j.answers[i] ?? null })),
   };
   w.summaries.set(summary.id ?? sid, summary);
   return ok({

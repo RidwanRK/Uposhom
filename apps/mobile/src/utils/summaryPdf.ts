@@ -21,6 +21,8 @@ export interface SummaryLabels {
   when: string;
   emergency: string;
   details: string;
+  qa: string;
+  skipped: string;
 }
 
 /** How a time and a period are written in the PDF (the screen's own Bangla date formatting). */
@@ -69,8 +71,23 @@ ${
 <tr><th>${esc(l.recent)}</th><td>${list(s.recentPrescriptions)}</td></tr>
 </table>
 ${s.entries?.length ? entriesTable(s, l, f) : ''}
+${!s.entries && s.qa?.length ? qaTable(s, l) : ''}
 <div class="note">${esc(l.disclaimer)}</div>
 </body></html>`;
+}
+
+/** Every follow-up question the journal asked, in order, with the answer as the person gave it. */
+function qaTable(s: DoctorSummary, l: SummaryLabels): string {
+  const rows = (s.qa ?? [])
+    .map(
+      (q, i) =>
+        `<tr><th>${i + 1}. ${esc(q.question)}</th><td>${q.answer ? esc(q.answer) : `<i>${esc(l.skipped)}</i>`}</td></tr>`,
+    )
+    .join('');
+  return `<h2>${esc(l.qa)}</h2>
+<table class="log">
+${rows}
+</table>`;
 }
 
 /** A period summary: one row per journal entry, oldest first, so the doctor sees how it went. */

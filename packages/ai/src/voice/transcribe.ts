@@ -2,7 +2,7 @@
  * Voice Audio Transcription Module
  *
  * Implements audio transcription for Uposhom voice input (symptom journaling,
- * voice schedule queries) via Groq Whisper (whisper-large-v3-turbo -> whisper-large-v3)
+ * voice schedule queries) via Groq Whisper (whisper-large-v3 -> whisper-large-v3-turbo)
  * when GROQ_API_KEY is set, or OpenRouter audio fallback when configured.
  *
  * Strict Non-LLM Boundary: Audio transcription outputs plain text only.
@@ -23,10 +23,60 @@ export interface TranscribeOptions {
   mockTranscript?: string;
 }
 
+/**
+ * Whisper's prompt is read as "the transcript so far": a short natural Bangla sentence in the spelling
+ * we want works far better than a long word list, and Whisper keeps only the last ~224 tokens of it
+ * (Bangla script costs several tokens a word, so the old list was being cut). It biases toward
+ * everyday symptom words, the common medicine brands and Bangla script, not romanised text.
+ */
 export const BANGLA_MEDICAL_VOCABULARY_PROMPT =
-  'নাপা, এইস, সেকলো, সারজেল, ফ্লেক্সিল, মন্টিয়ার, অ্যাজিথ্রোমাইসিন, ' +
-  'প্যারাসিটামল, ওমিপ্রাজল, এন্টাসিড, প্রেশার, প্রেসার, ডায়াবেটিস, ইনসুলিন, ' +
-  'শ্বাসকষ্ট, বুকে ব্যথা, সকাল, দুপুর, রাত, খাবার আগে, খাবার পরে।';
+  'আমার তিন দিন ধরে জ্বর, কাশি আর মাথাব্যথা। পেটে ব্যথা, বমি, শ্বাসকষ্ট হচ্ছে। ' +
+  'নাপা, সেকলো, প্যারাসিটামল খাচ্ছি। প্রেশার, ডায়াবেটিস আছে।';
+
+/**
+ * What Whisper writes for silence or noise in Bangla (sign-offs it learned from video subtitles).
+ * A transcript that is only one of these is treated as nothing heard.
+ */
+const SILENCE_HALLUCINATIONS = [
+  'ধন্যবাদ',
+  'সাবস্ক্রাইব করুন',
+  'আমাদের চ্যানেলটি সাবস্ক্রাইব করুন',
+  'thank you',
+  'thanks for watching',
+];
+
+interface VerboseSegment {
+  text?: string;
+  avg_logprob?: number;
+  no_speech_prob?: number;
+  compression_ratio?: number;
+}
+
+/**
+ * The transcript without the segments Whisper most likely invented: silence it filled with words
+ * (high no-speech probability and low confidence), or a phrase looping (high compression ratio).
+ * The thresholds are the ones Whisper itself uses to decide to retry a segment.
+ */
+export function keepConfidentSegments(text: string, segments?: VerboseSegment[]): string {
+  let out = text.trim();
+  if (segments?.length) {
+    out = segments
+      .filter(
+        (s) =>
+          !((s.no_speech_prob ?? 0) > 0.6 && (s.avg_logprob ?? 0) < -1) &&
+          (s.compression_ratio ?? 0) <= 2.4,
+      )
+      .map((s) => (s.text ?? '').trim())
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+  }
+  const bare = out
+    .replace(/[।.!,\s]+$/u, '')
+    .trim()
+    .toLowerCase();
+  return SILENCE_HALLUCINATIONS.includes(bare) ? '' : out;
+}
 
 function toAudioFile(audioData: Buffer | Uint8Array | Blob | string): File | Blob {
   if (typeof audioData === 'string') {
@@ -67,14 +117,15 @@ async function transcribeWithGroq(
   let lastError: unknown;
   for (const model of candidates) {
     try {
-      const transcription = await client.audio.transcriptions.create({
+      const transcription = (await client.audio.transcriptions.create({
         file,
         model,
         language: options.language || 'bn',
         prompt: options.prompt || BANGLA_MEDICAL_VOCABULARY_PROMPT,
         temperature: 0.0,
-      });
-      const text = transcription.text?.trim() || '';
+        response_format: 'verbose_json',
+      })) as { text?: string; segments?: VerboseSegment[] };
+      const text = keepConfidentSegments(transcription.text ?? '', transcription.segments);
       if (!text) throw new Error(`Empty Groq transcription from model ${model}`);
       return transcribeResponse.parse({ transcript: text });
     } catch (err) {
@@ -89,7 +140,8 @@ async function transcribeWithGroq(
 /**
  * Transcribes Bangla audio input to text.
  * Supports:
- * - Groq Whisper STT (whisper-large-v3-turbo primary, whisper-large-v3 fallback) when GROQ_API_KEY is set
+ * - Groq Whisper STT (whisper-large-v3 primary, whisper-large-v3-turbo fallback) when GROQ_API_KEY is set.
+ *   The full model first: turbo has a quarter of the decoder layers and loses the most on Bangla.
  * - OpenRouter multimodal/Whisper STT fallback when only OPENROUTER_API_KEY is set
  */
 export async function transcribeBanglaAudio(

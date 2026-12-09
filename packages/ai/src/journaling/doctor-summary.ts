@@ -26,20 +26,19 @@ export const DOCTOR_SUMMARY_DISCLAIMER_BN =
 /**
  * Builds and validates a structured DoctorSummary object.
  */
-export function createDoctorSummary(
-  params: {
-    id?: string;
-    symptoms: string;
-    onset?: string;
-    duration?: string;
-    severity?: string;
-    triggers?: string;
-    associated?: string;
-    currentMedicines?: string[];
-    recentPrescriptions?: string[];
-    createdAt?: string;
-  },
-): DoctorSummary {
+export function createDoctorSummary(params: {
+  id?: string;
+  symptoms: string;
+  onset?: string;
+  duration?: string;
+  severity?: string;
+  triggers?: string;
+  associated?: string;
+  currentMedicines?: string[];
+  recentPrescriptions?: string[];
+  createdAt?: string;
+  qa?: DoctorSummary['qa'];
+}): DoctorSummary {
   const summary: DoctorSummary = {
     id: params.id || `doc-sum-${Date.now()}`,
     symptoms: params.symptoms.trim(),
@@ -51,6 +50,7 @@ export function createDoctorSummary(
     currentMedicines: params.currentMedicines || [],
     recentPrescriptions: params.recentPrescriptions || [],
     createdAt: params.createdAt || new Date().toISOString(),
+    ...(params.qa?.length ? { qa: params.qa } : {}),
   };
 
   return doctorSummary.parse(summary);
@@ -66,16 +66,20 @@ export function renderDoctorSummaryHtml(
   const patientName = options.profileName || 'রোগীর নাম অনুল্লেখিত';
   const ageGenderStr = [
     options.age ? `বয়স: ${options.age} বছর` : null,
-    options.gender ? `লিঙ্গ: ${options.gender === 'MALE' ? 'পুরুষ' : options.gender === 'FEMALE' ? 'মহিলা' : 'অন্যান্য'}` : null,
+    options.gender
+      ? `লিঙ্গ: ${options.gender === 'MALE' ? 'পুরুষ' : options.gender === 'FEMALE' ? 'মহিলা' : 'অন্যান্য'}`
+      : null,
   ]
     .filter(Boolean)
     .join(' | ');
 
-  const dateStr = options.consultationDate || new Date().toLocaleDateString('bn-BD', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  });
+  const dateStr =
+    options.consultationDate ||
+    new Date().toLocaleDateString('bn-BD', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    });
 
   const medsHtml =
     summary.currentMedicines.length > 0

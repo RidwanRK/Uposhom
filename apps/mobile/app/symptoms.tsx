@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import type { DoctorSummary } from '@uposhom/shared';
+import { MAX_JOURNAL_QUESTIONS, type DoctorSummary } from '@uposhom/shared';
 import { api } from '../src/api/endpoints';
 import { Button } from '../src/components/Button';
 import { Card } from '../src/components/Card';
@@ -13,7 +13,7 @@ import { Screen } from '../src/components/Screen';
 import { Text } from '../src/components/Text';
 import { TextField } from '../src/components/TextField';
 import { useActiveProfile } from '../src/hooks/queries';
-import { useVoiceRecorder } from '../src/hooks/useVoiceRecorder';
+import { micStartMessage, speechErrorMessage, useSpeechInput } from '../src/hooks/useSpeechInput';
 import { useT } from '../src/i18n';
 import { toBn } from '../src/utils/bangla';
 import { errorMessage } from '../src/utils/errors';
@@ -24,16 +24,18 @@ type Phase = 'describe' | 'question' | 'summary';
 
 /**
  * Screen 7: voice symptom journaling and the 999 emergency modal.
- *  - Record-then-transcribe: the transcript appears in an editable box and nothing is saved before the
- *    person has seen it. A text box is always there instead of voice.
- *  - Up to six short Bangla follow-up questions, one at a time, each answered by voice or text and skippable.
+ *  - Voice goes through the phone's Bangla speech recogniser, with the words showing live, or the server
+ *    when the phone has none (useSpeechInput). The text lands in an editable box and nothing is saved
+ *    before the person has seen it. A text box is always there instead of voice.
+ *  - After the complaint, the AI asks the follow-up questions a doctor would ask for that problem, one at a
+ *    time, at most ten, each answered by voice or text and skippable. The total is an estimate that can
+ *    change as the answers come in. Every question and answer is kept with the summary.
  *  - The red-flag check is a deterministic keyword match that runs on the phone before anything is sent,
  *    and the server runs the same guard before any AI call.
  */
 export default function Symptoms() {
   const t = useT();
   const { profile } = useActiveProfile();
-  const { recording, start, stop } = useVoiceRecorder();
   const [phase, setPhase] = useState<Phase>('describe');
   const [text, setText] = useState('');
   const [channel, setChannel] = useState<'TEXT' | 'VOICE'>('TEXT');
@@ -41,39 +43,33 @@ export default function Symptoms() {
   const [question, setQuestion] = useState<{ text: string; n: number; total: number } | null>(null);
   const [summary, setSummary] = useState<DoctorSummary | null>(null);
   const [busy, setBusy] = useState(false);
-  const [transcribing, setTranscribing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [micBlocked, setMicBlocked] = useState(false);
   const [emergency, setEmergency] = useState<{ message?: string; dial?: string } | null>(null);
 
+  const speech = useSpeechInput({
+    onText: (heard) => {
+      setText((prev) => (prev.trim() ? `${prev.trim()} ${heard}` : heard));
+      setChannel('VOICE');
+    },
+    onError: (err) => setError(speechErrorMessage(err, t)),
+  });
+  const recording = speech.listening;
+  const transcribing = speech.transcribing;
+  // While listening, the words heard so far show in the box after what is already there.
+  const shownText =
+    recording && speech.interim
+      ? text.trim()
+        ? `${text.trim()} ${speech.interim}`
+        : speech.interim
+      : text;
+
   const toggleMic = async () => {
     setError(null);
-    if (!recording) {
-      const r = await start();
-      setMicBlocked(r === 'blocked');
-      if (r !== 'ok')
-        setError(
-          r === 'blocked'
-            ? t('symptoms.micBlocked')
-            : r === 'denied'
-              ? t('symptoms.micDenied')
-              : t('common.errorGeneric'),
-        );
-      return;
-    }
-    setTranscribing(true);
-    const file = await stop();
-    try {
-      if (file) {
-        const r = await api.voice.transcribe(file);
-        setText((prev) => (prev ? `${prev} ${r.transcript}` : r.transcript));
-        setChannel('VOICE');
-      }
-    } catch (e) {
-      setError(errorMessage(e, t));
-    } finally {
-      setTranscribing(false);
-    }
+    const r = await speech.toggle();
+    if (r !== 'stopped') setMicBlocked(r === 'blocked');
+    const msg = micStartMessage(r, t);
+    if (msg) setError(msg);
   };
 
   const submit = async (opts: { skip?: boolean } = {}) => {
@@ -104,7 +100,11 @@ export default function Symptoms() {
       setSessionId(r.sessionId ?? sessionId);
       setText('');
       if (r.nextQuestion) {
-        setQuestion({ text: r.nextQuestion, n: r.questionIndex ?? 1, total: r.questionTotal ?? 6 });
+        setQuestion({
+          text: r.nextQuestion,
+          n: r.questionIndex ?? 1,
+          total: r.questionTotal ?? MAX_JOURNAL_QUESTIONS,
+        });
         setPhase('question');
       } else if (r.summary) {
         setSummary(r.summary);
@@ -154,7 +154,7 @@ export default function Symptoms() {
                 size="lg"
                 icon="send"
                 loading={busy}
-                disabled={!text.trim()}
+                disabled={!text.trim() || recording || transcribing}
                 onPress={() => void submit()}
               />
               {phase === 'question' ? (
@@ -189,6 +189,16 @@ export default function Symptoms() {
               {recording ? t('symptoms.listening') : transcribing ? t('symptoms.transcribing') : ''}
             </Text>
           </>
+        ) : null}
+
+        {busy && phase !== 'summary' ? (
+          <Text
+            variant="bodyLarge"
+            style={{ textAlign: 'center' }}
+            accessibilityLiveRegion="polite"
+          >
+            {t('symptoms.thinking')}
+          </Text>
         ) : null}
 
         {phase === 'question' && question ? (
@@ -228,7 +238,8 @@ export default function Symptoms() {
                   ? t('symptoms.transcriptLabel')
                   : t('symptoms.answerPlaceholder')
               }
-              value={text}
+              value={shownText}
+              editable={!recording && !transcribing}
               onChangeText={(v) => {
                 setText(v);
                 setError(null);
@@ -254,6 +265,21 @@ export default function Symptoms() {
                 value={summary.currentMedicines.join(', ')}
               />
             </Card>
+            {summary.qa?.length ? (
+              <Card style={{ gap: 10 }}>
+                <Text variant="titleMedium" color="onSurface">
+                  {t('doctorSummary.qa')}
+                </Text>
+                {summary.qa.map((q, i) => (
+                  <View key={i} style={{ gap: 2 }}>
+                    <Text variant="caption">{`${toBn(i + 1)}. ${q.question}`}</Text>
+                    <Text variant="bodyLarge" color={q.answer ? 'onSurface' : 'onSurfaceVariant'}>
+                      {q.answer ?? t('doctorSummary.skipped')}
+                    </Text>
+                  </View>
+                ))}
+              </Card>
+            ) : null}
             <Disclaimer text={t('symptoms.disclaimer')} />
           </View>
         ) : null}

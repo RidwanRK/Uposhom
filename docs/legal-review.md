@@ -22,6 +22,10 @@ configuration, so those cannot drift from the code. Everything below needs a hum
 - [ ] **Privacy section 3** has "[To be confirmed by the AI team before publishing.]" for providers
       that read prescription images and write explanations. C: confirm that OpenRouter and the model
       providers are the only recipients, and whether images are retained by them.
+- [ ] **Voice goes to Google or Groq.** The symptom and voice-question screens use the phone's
+      speech recogniser (Google's on Android, usually processed on Google's servers) and fall back
+      to sending the recording to our server, which passes it to Groq (Whisper) for transcription.
+      Section 3 should name both as recipients of voice recordings.
 - [ ] Remove both brackets: a published page must not contain them.
 - [ ] A Bangla version. The app is Bangla-first and the pages are English only. Have a native
       speaker translate it; do not machine-translate legal text.
