@@ -228,6 +228,12 @@ describe('symptom journal and doctor summary', () => {
     expect(res.summary?.id).toMatch(/^sym_/);
     const logs = await t.store.symptoms.listForProfile(t.self.id, 10);
     expect(logs.map((l) => l.id)).toEqual([res.summary!.id]);
+    // Every follow-up question and its answer is kept with the entry.
+    const qa = (logs[0]?.data['summary'] as { qa?: { question: string; answer: string | null }[] })
+      .qa;
+    expect(qa?.length).toBeGreaterThan(0);
+    expect(qa?.length).toBeLessThanOrEqual(10);
+    expect(qa?.every((q) => q.question && q.answer === 'হ্যাঁ')).toBe(true);
     await t.h.app.close();
   });
 
@@ -283,6 +289,7 @@ describe('symptom journal and doctor summary', () => {
     expect(res.summary.id).toBe(journal.summary!.id);
     expect(res.summary.currentMedicines).toEqual(['Napa 500mg']);
     expect(res.summary.recentPrescriptions).toEqual(['Napa 500mg (২২ নভেম্বর)']);
+    expect(res.summary.qa).toEqual(journal.summary!.qa);
 
     const other = await t.h.api(t.user, 'POST', '/summaries/doctor', {
       profileId: t.self.id,

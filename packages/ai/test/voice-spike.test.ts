@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
+import { BANGLA_VOICE_BENCHMARK_10, getBenchmarkSummary } from '../src/voice/voice-spike.js';
 import {
-  BANGLA_VOICE_BENCHMARK_10,
-  getBenchmarkSummary,
-} from '../src/voice/voice-spike.js';
-import { transcribeBanglaAudio, BANGLA_MEDICAL_VOCABULARY_PROMPT } from '../src/voice/transcribe.js';
+  transcribeBanglaAudio,
+  BANGLA_MEDICAL_VOCABULARY_PROMPT,
+} from '../src/voice/transcribe.js';
 
 describe('Voice Spike Benchmark & Evaluation', () => {
   it('contains exactly 10 representative Bangla healthcare benchmark recordings', () => {
@@ -29,7 +29,9 @@ describe('Voice Spike Benchmark & Evaluation', () => {
     expect(summary.whisper.averageLatencyMs).toBeLessThan(1000);
 
     // Gemini audio has higher WER and phonetically flattens some conjuncts
-    expect(summary.geminiAudio.averageWordErrorRatePercent).toBeGreaterThan(summary.whisper.averageWordErrorRatePercent);
+    expect(summary.geminiAudio.averageWordErrorRatePercent).toBeGreaterThan(
+      summary.whisper.averageWordErrorRatePercent,
+    );
     expect(summary.geminiAudio.averageLatencyMs).toBeGreaterThan(summary.whisper.averageLatencyMs);
 
     expect(summary.recommendation).toContain('Whisper API via OpenRouter/OpenAI is selected');
@@ -44,10 +46,12 @@ describe('Voice Spike Benchmark & Evaluation', () => {
     expect(result.transcript).toBe('আমার সকালের নাপা খাওয়ার কথা মনে করিয়ে দিও');
   });
 
-  it('includes Bangladeshi pharmaceutical brands in medical vocabulary biasing prompt', () => {
+  it('biases toward symptom words and common brands with a short Bangla prompt', () => {
     expect(BANGLA_MEDICAL_VOCABULARY_PROMPT).toContain('নাপা');
     expect(BANGLA_MEDICAL_VOCABULARY_PROMPT).toContain('সেকলো');
-    expect(BANGLA_MEDICAL_VOCABULARY_PROMPT).toContain('অ্যাজিথ্রোমাইসিন');
-    expect(BANGLA_MEDICAL_VOCABULARY_PROMPT).toContain('ইনসুলিন');
+    expect(BANGLA_MEDICAL_VOCABULARY_PROMPT).toContain('জ্বর');
+    expect(BANGLA_MEDICAL_VOCABULARY_PROMPT).toContain('শ্বাসকষ্ট');
+    // Whisper keeps only the last ~224 tokens of a prompt; Bangla costs several a word.
+    expect(BANGLA_MEDICAL_VOCABULARY_PROMPT.length).toBeLessThan(140);
   });
 });

@@ -566,6 +566,8 @@ export const bn = {
     tapToStop: 'শেষ করতে চাপুন',
     listening: 'শুনছি...',
     transcribing: 'লেখা হচ্ছে...',
+    thinking: 'পরের প্রশ্ন ঠিক করা হচ্ছে...',
+    noSpeech: 'কিছু শোনা যায়নি। মাইকে চেপে আবার বলুন, অথবা লিখে জানান।',
     transcriptLabel: 'আপনি যা বলেছেন (ঠিক করে নিতে পারেন)',
     textPlaceholder: 'এখানে লিখুন',
     useText: 'লিখে জানান',
@@ -637,6 +639,8 @@ export const bn = {
     period: 'সময়কাল',
     emergency: 'জরুরি লক্ষণ',
     details: 'আরও তথ্য',
+    qa: 'প্রশ্ন ও উত্তর',
+    skipped: 'উত্তর দেননি',
     emptyPeriod: 'এই সময়ে কোনো লক্ষণ লেখা হয়নি। লক্ষণ জানালে এখানে দিনে দিনে জমা হবে।',
   },
   alerts: {

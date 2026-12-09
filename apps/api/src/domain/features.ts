@@ -171,9 +171,7 @@ export function createFeatureService(deps: FeatureDeps) {
     if (!(await deps.useScan(userId)).allowed) {
       throw new DomainError('PAYMENT_REQUIRED', 402, { message: 'SCAN' });
     }
-    const result = await callAi('scanPrescription', () =>
-      processPrescriptionIntake(dataUri(file)),
-    );
+    const result = await callAi('scanPrescription', () => processPrescriptionIntake(dataUri(file)));
     const now = deps.now();
     const id = newId('pre');
     const items: PrescriptionItemRecord[] = result.extractedItems.map((it, i) => ({
@@ -316,8 +314,9 @@ export function createFeatureService(deps: FeatureDeps) {
   // ---------------------------------------------------------------- symptoms and summary
 
   /**
-   * POST /symptoms/journal: C's journal asks up to six follow-ups, with the red-flag guard first.
-   * A finished journal and any red flag are kept in symptom_logs; the summary id is that row's.
+   * POST /symptoms/journal: after the complaint, the AI asks up to ten follow-ups a doctor would ask
+   * for it, with the red-flag guard first on every turn. A finished journal (every question and
+   * answer included) and any red flag are kept in symptom_logs; the summary id is that row's.
    */
   async function journal(userId: string, body: JournalBody): Promise<JournalResponse> {
     await domain.access(userId, body.profileId, true);
@@ -410,6 +409,7 @@ export function createFeatureService(deps: FeatureDeps) {
       currentMedicines: current,
       recentPrescriptions: recent,
       createdAt: toDhakaIso(deps.now().getTime()),
+      ...(from.qa?.length ? { qa: from.qa } : {}),
     });
     return { summary };
   }

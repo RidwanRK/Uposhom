@@ -13,28 +13,46 @@ import { Screen } from '../src/components/Screen';
 import { Text } from '../src/components/Text';
 import { TextField } from '../src/components/TextField';
 import { useActiveProfile } from '../src/hooks/queries';
-import { useVoiceRecorder } from '../src/hooks/useVoiceRecorder';
+import { micStartMessage, speechErrorMessage, useSpeechInput } from '../src/hooks/useSpeechInput';
 import { useT } from '../src/i18n';
 import { errorMessage } from '../src/utils/errors';
 import { answerScheduleQuestion } from '../src/utils/scheduleAnswer';
 import { openAppSettings } from '../src/utils/permissions';
 
-type Phase = 'idle' | 'recording' | 'transcribing' | 'ask' | 'asking' | 'answer';
+type Phase = 'idle' | 'ask' | 'asking' | 'answer';
 
 /**
- * Screen 9: voice schedule query. Record, then show the editable transcript, then show the answer.
+ * Screen 9: voice schedule query. Speak (the phone's Bangla recogniser, words shown live, or the server
+ * when the phone has none), then the editable transcript, then the answer.
  * Nothing is acted on before the person sees the transcript. A voice query is read-only: it never marks a
  * dose or changes a schedule. The answer is read aloud with Android text-to-speech.
  */
 export default function Voice() {
   const t = useT();
   const { profile } = useActiveProfile();
-  const { recording, start, stop } = useVoiceRecorder();
   const [phase, setPhase] = useState<Phase>('idle');
   const [text, setText] = useState('');
   const [answer, setAnswer] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [micBlocked, setMicBlocked] = useState(false);
+  const speech = useSpeechInput({
+    onText: (heard) => {
+      setText((prev) => (prev.trim() ? `${prev.trim()} ${heard}` : heard));
+      setPhase('ask');
+    },
+    onError: (err) => {
+      setError(speechErrorMessage(err, t));
+      setPhase('ask');
+    },
+  });
+  const recording = speech.listening;
+  const transcribing = speech.transcribing;
+  const shownText =
+    recording && speech.interim
+      ? text.trim()
+        ? `${text.trim()} ${speech.interim}`
+        : speech.interim
+      : text;
 
   useEffect(() => () => void Speech.stop(), []);
 
@@ -50,33 +68,10 @@ export default function Voice() {
 
   const toggleMic = async () => {
     setError(null);
-    if (!recording) {
-      const r = await start();
-      setMicBlocked(r === 'blocked');
-      if (r === 'ok') setPhase('recording');
-      else
-        setError(
-          r === 'blocked'
-            ? t('symptoms.micBlocked')
-            : r === 'denied'
-              ? t('symptoms.micDenied')
-              : t('common.errorGeneric'),
-        );
-      return;
-    }
-    setPhase('transcribing');
-    const file = await stop();
-    if (!file) {
-      setPhase('ask');
-      return setError(t('common.errorGeneric'));
-    }
-    try {
-      const r = await api.voice.transcribe(file);
-      setText(r.transcript);
-    } catch (e) {
-      setError(errorMessage(e, t));
-    }
-    setPhase('ask');
+    const r = await speech.toggle();
+    if (r !== 'stopped') setMicBlocked(r === 'blocked');
+    const msg = micStartMessage(r, t);
+    if (msg) setError(msg);
   };
 
   const ask = async (q: string) => {
@@ -124,7 +119,7 @@ export default function Voice() {
               label={t('voice.ask')}
               size="lg"
               icon="send"
-              disabled={!text.trim()}
+              disabled={!text.trim() || recording || transcribing}
               onPress={() => void ask(text)}
             />
           ) : phase === 'answer' ? (
@@ -140,14 +135,14 @@ export default function Voice() {
 
         <MicOrb
           active={recording}
-          busy={phase === 'transcribing' || phase === 'asking'}
+          busy={transcribing || phase === 'asking'}
           onPress={toggleMic}
           label={recording ? t('symptoms.tapToStop') : t('symptoms.tapToSpeak')}
         />
         <Text variant="bodyLarge" style={{ textAlign: 'center' }} accessibilityLiveRegion="polite">
-          {phase === 'recording'
+          {recording
             ? t('symptoms.listening')
-            : phase === 'transcribing'
+            : transcribing
               ? t('symptoms.transcribing')
               : phase === 'asking'
                 ? t('common.loading')
@@ -172,7 +167,8 @@ export default function Voice() {
             </View>
             <TextField
               label={t('symptoms.transcriptLabel')}
-              value={text}
+              value={shownText}
+              editable={!recording && !transcribing}
               onChangeText={setText}
               placeholder={t('symptoms.textPlaceholder')}
             />

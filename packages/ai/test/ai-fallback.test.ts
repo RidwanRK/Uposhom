@@ -28,7 +28,7 @@ vi.mock('../src/client.js', () => ({
 
 import { extractReportVision } from '../src/vision/report-vault.js';
 import { runTriageRouter } from '../src/agents/router.js';
-import { transcribeBanglaAudio } from '../src/voice/transcribe.js';
+import { keepConfidentSegments, transcribeBanglaAudio } from '../src/voice/transcribe.js';
 
 describe('Report OCR, Live Router Fallback, and Audio Retry Behavior', () => {
   const originalEnv = { ...process.env };
@@ -140,7 +140,7 @@ describe('Report OCR, Live Router Fallback, and Audio Retry Behavior', () => {
     expect(result.transcript).toBe('আমার সকালের নাপা খাওয়ার কথা মনে করিয়ে দিও');
   });
 
-  it('routes audio to Groq whisper-large-v3-turbo when GROQ_API_KEY is set', async () => {
+  it('routes audio to Groq whisper-large-v3 when GROQ_API_KEY is set', async () => {
     process.env.GROQ_API_KEY = 'gsk_test_groq_key';
     createGroqTranscriptionMock.mockResolvedValueOnce({
       text: 'আমার সকালের নাপা খাওয়ার কথা মনে করিয়ে দিও',
@@ -148,13 +148,14 @@ describe('Report OCR, Live Router Fallback, and Audio Retry Behavior', () => {
 
     const result = await transcribeBanglaAudio(Buffer.from([1, 2, 3]));
     expect(createGroqTranscriptionMock).toHaveBeenCalledTimes(1);
-    expect(createGroqTranscriptionMock.mock.calls[0]?.[0]?.model).toBe('whisper-large-v3-turbo');
+    expect(createGroqTranscriptionMock.mock.calls[0]?.[0]?.model).toBe('whisper-large-v3');
     expect(createGroqTranscriptionMock.mock.calls[0]?.[0]?.language).toBe('bn');
+    expect(createGroqTranscriptionMock.mock.calls[0]?.[0]?.response_format).toBe('verbose_json');
     expect(createCompletionMock).not.toHaveBeenCalled();
     expect(result.transcript).toBe('আমার সকালের নাপা খাওয়ার কথা মনে করিয়ে দিও');
   });
 
-  it('falls back from Groq whisper-large-v3-turbo to whisper-large-v3 on error', async () => {
+  it('falls back from Groq whisper-large-v3 to whisper-large-v3-turbo on error', async () => {
     process.env.GROQ_API_KEY = 'gsk_test_groq_key';
     createGroqTranscriptionMock
       .mockRejectedValueOnce(Object.assign(new Error('429 Rate limit reached'), { status: 429 }))
@@ -164,8 +165,27 @@ describe('Report OCR, Live Router Fallback, and Audio Retry Behavior', () => {
 
     const result = await transcribeBanglaAudio(Buffer.from([1, 2, 3]));
     expect(createGroqTranscriptionMock).toHaveBeenCalledTimes(2);
-    expect(createGroqTranscriptionMock.mock.calls[0]?.[0]?.model).toBe('whisper-large-v3-turbo');
-    expect(createGroqTranscriptionMock.mock.calls[1]?.[0]?.model).toBe('whisper-large-v3');
+    expect(createGroqTranscriptionMock.mock.calls[0]?.[0]?.model).toBe('whisper-large-v3');
+    expect(createGroqTranscriptionMock.mock.calls[1]?.[0]?.model).toBe('whisper-large-v3-turbo');
     expect(result.transcript).toBe('পরবর্তী প্রেসারের ওষুধ কখন খাব?');
+  });
+});
+
+describe('Whisper segment filter', () => {
+  it('drops segments invented from silence or looping, and sign-offs heard in noise', () => {
+    const text = keepConfidentSegments('ignored', [
+      { text: ' দুই দিন ধরে জ্বর', avg_logprob: -0.3, no_speech_prob: 0.05, compression_ratio: 1.2 },
+      { text: ' সাবস্ক্রাইব করুন', avg_logprob: -1.4, no_speech_prob: 0.8, compression_ratio: 1.1 },
+      {
+        text: ' ব্যথা ব্যথা ব্যথা ব্যথা',
+        avg_logprob: -0.5,
+        no_speech_prob: 0.1,
+        compression_ratio: 3.1,
+      },
+      { text: ' আর কাশি।', avg_logprob: -0.4, no_speech_prob: 0.1, compression_ratio: 1.3 },
+    ]);
+    expect(text).toBe('দুই দিন ধরে জ্বর আর কাশি।');
+    expect(keepConfidentSegments('ধন্যবাদ।')).toBe('');
+    expect(keepConfidentSegments('মাথা ব্যথা, ধন্যবাদ')).toBe('মাথা ব্যথা, ধন্যবাদ');
   });
 });

@@ -32,15 +32,15 @@ describe('OpenRouter & Groq Model Configuration via Environment Variables', () =
     expect(AI_CONFIG.models.agentsFallback).toBe('nvidia/nemotron-3.5-super-vl:free');
     expect(AI_CONFIG.models.audioSTT).toBe('nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free');
     expect(AI_CONFIG.groqBaseUrl).toBe('https://api.groq.com/openai/v1');
-    expect(AI_CONFIG.models.groqAudioPrimary).toBe('whisper-large-v3-turbo');
-    expect(AI_CONFIG.models.groqAudioFallback).toBe('whisper-large-v3');
+    expect(AI_CONFIG.models.groqAudioPrimary).toBe('whisper-large-v3');
+    expect(AI_CONFIG.models.groqAudioFallback).toBe('whisper-large-v3-turbo');
   });
 
   it('controls Groq Whisper primary and fallback models via env vars', () => {
-    process.env.GROQ_MODEL_AUDIO = 'whisper-large-v3';
-    process.env.GROQ_MODEL_AUDIO_FALLBACK = 'whisper-large-v3-turbo';
-    expect(AI_CONFIG.models.groqAudioPrimary).toBe('whisper-large-v3');
-    expect(AI_CONFIG.models.groqAudioFallback).toBe('whisper-large-v3-turbo');
+    process.env.GROQ_MODEL_AUDIO = 'whisper-large-v3-turbo';
+    process.env.GROQ_MODEL_AUDIO_FALLBACK = 'distil-whisper-large-v3-en';
+    expect(AI_CONFIG.models.groqAudioPrimary).toBe('whisper-large-v3-turbo');
+    expect(AI_CONFIG.models.groqAudioFallback).toBe('distil-whisper-large-v3-en');
   });
 
   it('controls audio STT model via OPENROUTER_MODEL_AUDIO', () => {

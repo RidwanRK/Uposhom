@@ -28,6 +28,16 @@ export type SummaryEntry = z.infer<typeof summaryEntry>;
 export const summaryDays = z.union([z.literal(7), z.literal(30)]);
 export type SummaryDays = z.infer<typeof summaryDays>;
 
+/** At most this many follow-up questions after the complaint. */
+export const MAX_JOURNAL_QUESTIONS = 10;
+
+/** One follow-up question and the person's answer, in their own words. `null`: they skipped it. */
+export const journalQa = z.object({
+  question: z.string(),
+  answer: z.string().nullable(),
+});
+export type JournalQa = z.infer<typeof journalQa>;
+
 export const doctorSummary = z.object({
   id: z.string().optional(),
   symptoms: z.string(),
@@ -39,6 +49,8 @@ export const doctorSummary = z.object({
   currentMedicines: z.array(z.string()),
   recentPrescriptions: z.array(z.string()),
   createdAt: z.string().optional(),
+  /** Every follow-up question asked in this journal, in order, with the answer as given. */
+  qa: z.array(journalQa).optional(),
   /** Present when the summary covers a period: every entry in it, oldest first. */
   period: z.object({ from: z.string(), to: z.string(), days: summaryDays }).optional(),
   entries: z.array(summaryEntry).optional(),
@@ -51,7 +63,11 @@ export const journalResponse = z.object({
   emergencyDial: z.string().optional(),
   collectedSlots: z.record(z.string(), z.string()).optional(),
   doctorSummaryReady: z.boolean(),
-  /** Proposed: next short Bangla follow-up question (max six) and progress. */
+  /**
+   * The next short Bangla follow-up question (at most MAX_JOURNAL_QUESTIONS), chosen for this
+   * complaint. questionTotal is the current estimate of how many there will be: it can change as
+   * the answers come in.
+   */
   sessionId: z.string().optional(),
   nextQuestion: z.string().nullable().optional(),
   questionIndex: z.number().optional(),

@@ -91,6 +91,19 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       { locationWhenInUsePermission: 'কাছের ফার্মেসি দেখাতে আনুমানিক অবস্থান দরকার।' },
     ],
     ['expo-audio', { microphonePermission: 'বাংলায় কথা বলে জানাতে মাইক্রোফোন দরকার।' }],
+    // The phone's own Bangla speech recogniser for the symptom and voice screens (useSpeechInput).
+    // These are the recognition services the app may see: the Google app, and on-device Android
+    // System Intelligence on newer phones. Without either, voice falls back to the server.
+    [
+      'expo-speech-recognition',
+      {
+        microphonePermission: 'বাংলায় কথা বলে জানাতে মাইক্রোফোন দরকার।',
+        androidSpeechServicePackages: [
+          'com.google.android.googlequicksearchbox',
+          'com.google.android.as',
+        ],
+      },
+    ],
     [
       'expo-build-properties',
       {

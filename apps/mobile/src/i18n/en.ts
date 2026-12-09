@@ -569,6 +569,8 @@ export const en: Dictionary<typeof bn> = {
     tapToStop: 'Tap to finish',
     listening: 'Listening...',
     transcribing: 'Writing it down...',
+    thinking: 'Choosing the next question...',
+    noSpeech: 'Nothing was heard. Tap the mic and speak again, or type instead.',
     transcriptLabel: 'What you said (you can correct it)',
     textPlaceholder: 'Type here',
     useText: 'Type instead',
@@ -640,6 +642,8 @@ export const en: Dictionary<typeof bn> = {
     period: 'Period',
     emergency: 'Emergency sign',
     details: 'Details',
+    qa: 'Questions and answers',
+    skipped: 'Not answered',
     emptyPeriod: 'No symptoms recorded in this period. Entries you make collect here day by day.',
   },
   alerts: {
