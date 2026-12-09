@@ -6,6 +6,8 @@
  * Demo accounts (sign-in takes any email and any password, with no code step; the emailed code for
  * sign-up, reset and step-up is always 123456; data resets on reload):
  *   sign in with any email     Family account, Free tier, one profile
+ *   an email starting "empty"  the same with no medicines yet (empty@x.com): the first-run Home
+ *   an email starting "ended"  a past prescription but no medicines now: Home between courses
  *   sign up with any email     new Family or Pharmacy account, Free tier, one profile
  *   demo@uposhom.app           demo admin: Premium, 3 profiles, alerts, agent traces
  * Premium asks for a mobile number; Applink's SMS code is always 12345. Number endings:
@@ -560,8 +562,9 @@ function ensureWorld(email: string, accountType?: 'INDIVIDUAL' | 'PHARMACY'): Wo
     myRole: 'ADMIN',
     links: [{ id: nid('lnk'), userId, name: 'আমি', role: 'ADMIN' }],
   });
-  if (w.role === 'FAMILY_ADMIN') {
-    w.doses.push(...seedDoses(selfId, 'self', now));
+  const start = email.toLowerCase();
+  if (w.role === 'FAMILY_ADMIN' && !start.startsWith('empty')) {
+    if (!start.startsWith('ended')) w.doses.push(...seedDoses(selfId, 'self', now));
     // One confirmed prescription to attach to an order without scanning first.
     w.prescriptions.push({
       id: nid('pre_confirmed'),

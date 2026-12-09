@@ -125,7 +125,7 @@ export default function Checkout() {
   });
 
   const prescriptions = useQuery({
-    queryKey: ['orderPrescriptions'],
+    queryKey: qk.prescriptions,
     queryFn: () => api.orders.prescriptions(),
   });
 

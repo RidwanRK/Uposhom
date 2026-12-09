@@ -39,6 +39,8 @@ const P_GAP = 0.25;
 
 const PAD = 16;
 const ARC_H = 170;
+/** With no stops there are no node labels under the arc to make room for: only the arc and a caption. */
+const ARC_H_EMPTY = 112;
 const Y_END = 92; // the arc's two low ends
 const Y_PEAK = 56; // its top, leaving room for the sun above it
 const NODE = 50;
@@ -141,6 +143,7 @@ export function DayArc({
   /** A medicine tapped in the sheet, for its full card (snooze, skip). */
   onOpen: (dose: Dose) => void;
 }) {
+  const t = useT();
   const lang = useLang();
   const [cardW, setCardW] = useState(0);
   const width = Math.max(0, cardW - PAD * 2);
@@ -171,6 +174,8 @@ export function DayArc({
   const sunP = P_MIN + dayFraction(now) * (P_MAX - P_MIN);
   const xOf = (p: number) => p * width;
   const yOf = (p: number) => Y_END - (Y_END - Y_PEAK) * Math.sin(Math.PI * p);
+  const empty = slots.length === 0;
+  const arcH = empty ? ARC_H_EMPTY : ARC_H;
   const crowded = slots.some((s) => Math.abs(xOf(s.p) - xOf(sunP)) < NODE_NEXT);
   const path = (from: number, to: number) => {
     const n = 48;
@@ -219,10 +224,10 @@ export function DayArc({
         </Text>
       ) : null}
 
-      <View style={{ height: ARC_H }}>
+      <View style={{ height: arcH }}>
         {width > 0 ? (
           <>
-            <Svg width={width} height={ARC_H} style={StyleSheet.absoluteFill}>
+            <Svg width={width} height={arcH} style={StyleSheet.absoluteFill}>
               {/* The whole day, dotted; the part already gone, solid. */}
               <Path
                 d={path(0, 1)}
@@ -246,6 +251,26 @@ export function DayArc({
               y={Math.max(16, yOf(sunP) - (crowded ? SUN_LIFT_CLEAR : SUN_LIFT))}
               sky={sky}
             />
+
+            {/* An empty path says what it is for, instead of being a dotted line to nowhere. */}
+            {empty ? (
+              <View style={styles.emptyCaptionWrap} pointerEvents="none">
+                <View
+                  style={[
+                    styles.emptyCaption,
+                    {
+                      backgroundColor: sky.darkTop
+                        ? 'rgba(255,255,255,0.16)'
+                        : 'rgba(255,255,255,0.7)',
+                    },
+                  ]}
+                >
+                  <Text variant="labelSmall" style={{ color: ink }} numberOfLines={2}>
+                    {t('home.emptyArc')}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
 
             {slots.map((s) => (
               <ArcStop
@@ -655,6 +680,13 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  emptyCaptionWrap: { position: 'absolute', left: 0, right: 0, top: 72, alignItems: 'center' },
+  emptyCaption: {
+    maxWidth: '78%',
+    borderRadius: radius.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
   /** White text on a dark sky keeps its edge over a passing cloud. */
   glow: {
     textShadowColor: 'rgba(10,18,48,0.45)',
