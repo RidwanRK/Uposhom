@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApplinkTransportError } from '@uposhom/applink-client';
 import { subscriptionStatusResponse } from '@uposhom/shared';
+import { billingFromEnv } from '../src/billing/config.js';
 import { applinkError, fakeApplink, harness, ok, OTHER, settle, SUB } from './platform.js';
 
 const WORDING = 'I agree to pay 30 BDT every month. Renews automatically. Cancel any time.';
@@ -670,6 +671,58 @@ describe('Premium number: asked at subscription, bound on verify', () => {
     const res = await verifyCode(h, user, CODE, '01959979376');
     expect(res.statusCode).toBe(409);
     expect(res.json().error.code).toBe('PHONE_IN_USE');
+    await h.app.close();
+  });
+
+  it('returns the configured plan and amount on INACTIVE accounts before any subscription exists', async () => {
+    const h = await harness({
+      billing: billingFromEnv({ PLAN_PHARMACY_AMOUNT: '199.00', PLAN_FAMILY_CIRCLE_AMOUNT: '45.00' }),
+    });
+    const pharmacy = (await h.stores.users.createAccount({
+      email: 'shop@example.com',
+      accountType: 'PHARMACY',
+      name: 'Shanti Pharmacy',
+      passwordHash: 'scrypt$x',
+    }))!;
+    const family = await emailAccount(h, 'family@example.com');
+
+    const shopStatus = subscriptionStatusResponse.parse(
+      (await h.api(pharmacy, 'GET', '/billing/subscription/status')).json(),
+    );
+    expect(shopStatus).toEqual({
+      status: 'INACTIVE',
+      plan: 'PHARMACY',
+      amount: '199.00',
+      currency: 'BDT',
+      lastConfirmedAt: null,
+    });
+
+    const familyStatus = subscriptionStatusResponse.parse(
+      (await h.api(family, 'GET', '/billing/subscription/status')).json(),
+    );
+    expect(familyStatus).toEqual({
+      status: 'INACTIVE',
+      plan: 'FAMILY_CIRCLE',
+      amount: '45.00',
+      currency: 'BDT',
+      lastConfirmedAt: null,
+    });
+
+    // A pharmacy whose number was already REGISTERED without a plan request also sees its price.
+    const registeredShop = await h.addUser('tel:8801744444444', {
+      msisdn: '8801744444444',
+      accountType: 'PHARMACY',
+    });
+    const regStatus = subscriptionStatusResponse.parse(
+      (await h.api(registeredShop, 'GET', '/billing/subscription/status')).json(),
+    );
+    expect(regStatus).toMatchObject({
+      status: 'INACTIVE',
+      plan: 'PHARMACY',
+      amount: '199.00',
+      currency: 'BDT',
+    });
+
     await h.app.close();
   });
 });
