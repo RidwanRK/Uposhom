@@ -722,7 +722,30 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
       for (const [token, d] of devices) if (d.userId === userId) devices.delete(token);
       for (const [k, n] of notices) if (n.userId === userId) notices.delete(k);
       settings.delete(userId);
-      for (const p of pharmacies.values()) if (p.ownerUserId === userId) p.ownerUserId = null;
+      const openStatuses = new Set<OrderRecord['status']>([
+        'REQUESTED',
+        'AWAITING_CUSTOMER',
+        'ACCEPTED',
+        'OUT_FOR_DELIVERY',
+        'READY_FOR_PICKUP',
+      ]);
+      const now = new Date();
+      for (const p of pharmacies.values()) {
+        if (p.ownerUserId !== userId) continue;
+        p.ownerUserId = null;
+        p.phone = null;
+        // Cancel open orders at the deleted store so customers are not stuck holding open slots forever.
+        for (const o of orders.values()) {
+          if (o.pharmacyId === p.id && openStatuses.has(o.status)) {
+            Object.assign(o, {
+              status: 'CANCELLED',
+              closeReason: 'STORE_CLOSED',
+              closedAt: now,
+              expiresAt: null,
+            });
+          }
+        }
+      }
       // The pharmacy keeps the order (what was sold), not who bought it or where they live.
       for (const o of orders.values()) {
         if (o.customerUserId !== userId) continue;

@@ -1240,6 +1240,39 @@ export function createPostgresDomainStore(db: Db): DomainStore {
         }
         await tx.delete(links).where(eq(links.userId, userId));
         await tx.delete(deviceTokens).where(eq(deviceTokens.userId, userId));
+        // If this user owned a pharmacy, cancel its open orders so customers aren't stuck holding
+        // open slots forever, and clear the store's contact phone along with ownerUserId.
+        const ownedShops = await tx
+          .select({ id: pharmacies.id })
+          .from(pharmacies)
+          .where(eq(pharmacies.ownerUserId, userId));
+        if (ownedShops.length) {
+          const shopIds = ownedShops.map((s) => s.id);
+          await tx
+            .update(pharmacyOrders)
+            .set({
+              status: 'CANCELLED',
+              closeReason: 'STORE_CLOSED',
+              closedAt: new Date(),
+              expiresAt: null,
+            })
+            .where(
+              and(
+                inArray(pharmacyOrders.pharmacyId, shopIds),
+                inArray(pharmacyOrders.status, [
+                  'REQUESTED',
+                  'AWAITING_CUSTOMER',
+                  'ACCEPTED',
+                  'OUT_FOR_DELIVERY',
+                  'READY_FOR_PICKUP',
+                ]),
+              ),
+            );
+          await tx
+            .update(pharmacies)
+            .set({ ownerUserId: null, phone: null })
+            .where(inArray(pharmacies.id, shopIds));
+        }
         // The pharmacy keeps the order (what was sold), not who bought it or where they live.
         await tx
           .update(pharmacyOrders)
