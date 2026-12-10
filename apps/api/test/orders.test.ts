@@ -807,4 +807,28 @@ describe('the dashboard', () => {
 
     await t.h.app.close();
   });
+
+  it('enforces the 5-attempt handover code lockout atomically under concurrent wrong guesses', async () => {
+    const t = await setup();
+    const o = customerOrder.parse((await t.place()).json());
+    await t.asStore(`POST /pharmacies/me/orders/${o.id}/respond`, {
+      items: [
+        { drugId: NAPA, available: true },
+        { drugId: SECLO, available: true },
+      ],
+    });
+    await t.asStore(`POST /pharmacies/me/orders/${o.id}/dispatch`);
+
+    const wrong = o.handoverCode === '0000' ? '9999' : '0000';
+    const results = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        t.asStore(`POST /pharmacies/me/orders/${o.id}/complete`, { code: wrong }),
+      ),
+    );
+    const statuses = results.map((r) => r.statusCode).sort((a, b) => a - b);
+    expect(statuses.filter((s) => s === 400)).toHaveLength(5);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(3);
+
+    await t.h.app.close();
+  });
 });
