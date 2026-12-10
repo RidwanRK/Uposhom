@@ -595,4 +595,47 @@ describe('the dashboard', () => {
     );
     await t.h.app.close();
   });
+
+  it('handles brand-new pharmacy first-login requests sequentially and concurrently without 404 or 500', async () => {
+    const store = createMemoryDomainStore();
+    const h = await domainHarness({ store });
+    const freshOwner = await h.addUser('tel:8801755555555', {
+      msisdn: '8801755555555',
+      accountType: 'PHARMACY',
+    });
+
+    // Simulate Dashboard mounting before GET /pharmacies/me has ever created the store row:
+    // dashboard, orders, and /pharmacies/me all fire in parallel.
+    const [dashRes, ordersRes, meRes] = await Promise.all([
+      h.api(freshOwner, 'GET', '/pharmacies/me/dashboard'),
+      h.api(freshOwner, 'GET', '/pharmacies/me/orders'),
+      h.api(freshOwner, 'GET', '/pharmacies/me'),
+    ]);
+
+    expect(dashRes.statusCode).toBe(200);
+    expect(ordersRes.statusCode).toBe(200);
+    expect(meRes.statusCode).toBe(200);
+    expect(pharmacyDashboard.parse(dashRes.json())).toMatchObject({
+      received: 0,
+      completed: 0,
+      waiting: 0,
+      inProgress: 0,
+    });
+    expect(pharmacyOrdersResponse.parse(ordersRes.json()).orders).toEqual([]);
+    expect(myPharmacyResponse.parse(meRes.json()).profile.name).toBe('');
+    expect((await store.pharmacies.list()).filter((p) => p.ownerUserId === freshOwner.id)).toHaveLength(
+      1,
+    );
+
+    // Also verify a brand-new owner calling dashboard alone (never calling /pharmacies/me) gets 200.
+    const secondOwner = await h.addUser('tel:8801766666666', {
+      msisdn: '8801766666666',
+      accountType: 'PHARMACY',
+    });
+    const soloDash = await h.api(secondOwner, 'GET', '/pharmacies/me/dashboard');
+    expect(soloDash.statusCode).toBe(200);
+    expect(pharmacyDashboard.parse(soloDash.json()).received).toBe(0);
+
+    await h.app.close();
+  });
 });
