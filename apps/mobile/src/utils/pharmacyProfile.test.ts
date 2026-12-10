@@ -3,6 +3,7 @@ import type { StoreProfile } from '@uposhom/shared';
 import {
   EMPTY_PROFILE_DRAFT,
   draftFromProfile,
+  setupActionTarget,
   syncProfileDraft,
   toProfilePayload,
 } from './pharmacyProfile';
@@ -75,5 +76,36 @@ describe('pharmacy store profile draft sync', () => {
       lat: 23.81,
       lng: 90.36,
     });
+  });
+
+  it('routes Dashboard Setup CTA to Stock when only the 5-medicine stock check is missing', () => {
+    const stockItem = (id: string, status: 'IN_STOCK' | 'OUT_OF_STOCK') => ({
+      drugId: id,
+      nameEn: id,
+      nameBn: id,
+      strength: '10mg',
+      status,
+    });
+
+    // Missing profile field -> profile
+    expect(
+      setupActionTarget({ profile: { ...SERVER_PROFILE, lat: null }, stock: [] }),
+    ).toEqual({ route: '/(pharmacy)/profile', isStockOnly: false });
+
+    // Profile complete, <5 in-stock medicines -> stock
+    expect(
+      setupActionTarget({
+        profile: SERVER_PROFILE,
+        stock: [stockItem('a', 'IN_STOCK'), stockItem('b', 'OUT_OF_STOCK')],
+      }),
+    ).toEqual({ route: '/(pharmacy)/stock', isStockOnly: true });
+
+    // Profile complete + 5 in-stock medicines -> null (setup complete)
+    expect(
+      setupActionTarget({
+        profile: SERVER_PROFILE,
+        stock: ['a', 'b', 'c', 'd', 'e'].map((id) => stockItem(id, 'IN_STOCK')),
+      }),
+    ).toBeNull();
   });
 });
