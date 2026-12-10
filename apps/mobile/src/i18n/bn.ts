@@ -1091,6 +1091,7 @@ export const bn = {
     attemptsLeft: 'কোডটি সঠিক নয়। আর {{n}} বার চেষ্টা করা যাবে।',
     attemptsLeftOne: 'কোডটি সঠিক নয়। আর {{n}} বার চেষ্টা করা যাবে।',
     failed: 'ডেলিভারি হয়নি',
+    failedPickup: 'পিকআপ হয়নি',
     failTitle: 'কী হয়েছে?',
     failReason: {
       CUSTOMER_UNREACHABLE: 'গ্রাহককে পাওয়া যায়নি',

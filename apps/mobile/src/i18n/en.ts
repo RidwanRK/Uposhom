@@ -1098,6 +1098,7 @@ export const en: Dictionary<typeof bn> = {
     attemptsLeft: 'That code is not right. {{n}} tries left.',
     attemptsLeftOne: 'That code is not right. {{n}} try left.',
     failed: 'Delivery failed',
+    failedPickup: 'Pickup not completed',
     failTitle: 'What happened?',
     failReason: {
       CUSTOMER_UNREACHABLE: 'Could not reach the customer',

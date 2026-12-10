@@ -50,3 +50,31 @@ export function minutesLeft(iso: string | null, now: number = Date.now()): numbe
   if (!iso) return null;
   return Math.max(0, Math.ceil((new Date(iso).getTime() - now) / 60_000));
 }
+
+/**
+ * Totals shown on the pharmacy order detail screen. While the store is marking availability on a
+ * REQUESTED order, totals follow the toggles; if 0 medicines are available, delivery fee & total
+ * drop to 0 so the store never sees a misleading delivery-fee-only total.
+ */
+export function pharmacyOrderTotals(
+  order: {
+    status: OrderStatus;
+    items: Array<{ drugId: string; lineTotal: number }>;
+    itemsTotal: number;
+    deliveryFee: number;
+  },
+  have: Record<string, boolean>,
+): { haveCount: number; itemsTotal: number; deliveryFee: number; total: number } {
+  const requested = order.status === 'REQUESTED';
+  const haveCount = order.items.filter((i) => have[i.drugId] ?? true).length;
+  const itemsTotal = requested
+    ? Math.round(
+        order.items
+          .filter((i) => have[i.drugId] ?? true)
+          .reduce((s, i) => s + i.lineTotal, 0) * 100,
+      ) / 100
+    : order.itemsTotal;
+  const deliveryFee = requested && haveCount === 0 ? 0 : order.deliveryFee;
+  const total = Math.round((itemsTotal + deliveryFee) * 100) / 100;
+  return { haveCount, itemsTotal, deliveryFee, total };
+}
