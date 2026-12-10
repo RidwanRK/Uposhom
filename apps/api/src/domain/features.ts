@@ -107,6 +107,50 @@ const toDrugBrand = (d: DgdaDrugRecord): DrugBrand => ({
 
 export const DHAKA_CENTER = { lat: 23.8103, lng: 90.4125 };
 
+/**
+ * Finds the owner's pharmacy row or lazily creates an empty one, keeping partner/priority flags
+ * aligned with the owner's current Subscription. Safe under concurrent first-login requests
+ * (e.g. GET /pharmacies/me and GET /pharmacies/me/dashboard running in parallel).
+ */
+export async function ensurePharmacyStore(
+  store: DomainStore,
+  userId: string,
+  premium: boolean,
+  now: Date,
+): Promise<PharmacyRecord> {
+  const found = await store.pharmacies.findByOwner(userId);
+  if (found) {
+    if (found.isPartner !== premium || found.priorityListing !== premium) {
+      const updated: PharmacyRecord = { ...found, isPartner: premium, priorityListing: premium };
+      await store.pharmacies.save(updated);
+      return updated;
+    }
+    return found;
+  }
+  const created: PharmacyRecord = {
+    id: newId('phm'),
+    ownerUserId: userId,
+    name: '',
+    address: null,
+    lat: null,
+    lng: null,
+    phone: null,
+    openingHours: null,
+    isPartner: premium,
+    priorityListing: premium,
+    createdAt: now,
+  };
+  try {
+    await store.pharmacies.save(created);
+    return created;
+  } catch (err) {
+    // Another concurrent first-login request created the row first; re-read instead of failing 500.
+    const raced = await store.pharmacies.findByOwner(userId);
+    if (raced) return raced;
+    throw err;
+  }
+}
+
 /** Great-circle distance in km. */
 export function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const rad = (x: number) => (x * Math.PI) / 180;
@@ -822,27 +866,7 @@ export function createFeatureService(deps: FeatureDeps) {
 
   /** The owner's store, made on first use. Partner and priority follow the store's Subscription. */
   async function ownStore(userId: string): Promise<PharmacyRecord> {
-    const premium = await deps.isPremium(userId);
-    const found = await store.pharmacies.findByOwner(userId);
-    const p: PharmacyRecord = found
-      ? { ...found, isPartner: premium, priorityListing: premium }
-      : {
-          id: newId('phm'),
-          ownerUserId: userId,
-          name: '',
-          address: null,
-          lat: null,
-          lng: null,
-          phone: null,
-          openingHours: null,
-          isPartner: premium,
-          priorityListing: premium,
-          createdAt: deps.now(),
-        };
-    if (!found || found.isPartner !== premium || found.priorityListing !== premium) {
-      await store.pharmacies.save(p);
-    }
-    return p;
+    return ensurePharmacyStore(store, userId, await deps.isPremium(userId), deps.now());
   }
 
   async function myPharmacy(userId: string): Promise<MyPharmacyResponse> {

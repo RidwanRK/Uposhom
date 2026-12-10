@@ -23,7 +23,7 @@ import type {
   QuoteStore,
 } from '@uposhom/shared';
 import { DomainError } from './errors.js';
-import { km } from './features.js';
+import { ensurePharmacyStore, km } from './features.js';
 import type {
   DomainStore,
   OrderItemRecord,
@@ -457,9 +457,7 @@ export function createOrderService(deps: OrderDeps) {
 
   async function ownStore(userId: string): Promise<PharmacyRecord> {
     if ((await deps.accountType(userId)) !== 'PHARMACY') throw new DomainError('FORBIDDEN', 403);
-    const p = await store.pharmacies.findByOwner(userId);
-    if (!p) throw new DomainError('NOT_FOUND', 404);
-    return p;
+    return ensurePharmacyStore(store, userId, await deps.isPremium(userId), deps.now());
   }
 
   async function storeOrder(userId: string, id: string) {
