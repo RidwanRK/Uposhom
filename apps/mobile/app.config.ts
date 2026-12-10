@@ -132,5 +132,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // Our own backend only. Mock mode serves seeded synthetic data until the live endpoints land.
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? '',
     useMock: process.env.EXPO_PUBLIC_USE_MOCK ?? '',
+    // Required by expo-notifications getExpoPushTokenAsync() in live mode (src/notifications/push.ts).
+    eas: {
+      projectId: process.env.EAS_PROJECT_ID || process.env.EXPO_PUBLIC_EAS_PROJECT_ID || '',
+    },
   },
 });
