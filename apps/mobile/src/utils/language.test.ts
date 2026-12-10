@@ -74,6 +74,13 @@ describe('counts and filled-in lists', () => {
       expect(trList('premium.perks', vars).filter((p) => p.includes('{{'))).toEqual([]);
     }
   });
+
+  it('pharmacy.pinDone prompts the owner to save in both languages', async () => {
+    await changeLanguage('en');
+    expect(tr('pharmacy.pinDone').toLowerCase()).toContain('save');
+    await changeLanguage('bn');
+    expect(tr('pharmacy.pinDone')).toContain('সংরক্ষণ');
+  });
 });
 
 describe('formatting follows the app language', () => {
