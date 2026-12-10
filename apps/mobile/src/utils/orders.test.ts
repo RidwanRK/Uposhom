@@ -8,6 +8,7 @@ import {
   segmentOf,
   statusTone,
   taka,
+  validateCheckoutForm,
 } from './orders';
 
 describe('order helpers', () => {
@@ -87,5 +88,40 @@ describe('order helpers', () => {
     expect(canStartOrderFromStore({ indicativePrice: 0 }, 0)).toBe(false);
     expect(canStartOrderFromStore({ indicativePrice: 12 }, 0)).toBe(true);
     expect(canStartOrderFromStore(null, 1)).toBe(true);
+  });
+
+  it('validates checkout contact and delivery fields including Bangla mobile digits', () => {
+    expect(
+      validateCheckoutForm({
+        name: 'Rahim',
+        phone: '০১৭১২৩৪৫৬৭৮',
+        address: 'Road 7, Mirpur 11',
+        delivery: true,
+      }),
+    ).toEqual({
+      nameMissing: false,
+      phoneInvalid: false,
+      addressMissing: false,
+      isValid: true,
+    });
+
+    expect(
+      validateCheckoutForm({ name: ' ', phone: '01234', address: '', delivery: true }),
+    ).toEqual({
+      nameMissing: true,
+      phoneInvalid: true,
+      addressMissing: true,
+      isValid: false,
+    });
+
+    // Pickup does not require a delivery address
+    expect(
+      validateCheckoutForm({ name: 'Rahim', phone: '+8801712345678', address: '', delivery: false }),
+    ).toEqual({
+      nameMissing: false,
+      phoneInvalid: false,
+      addressMissing: false,
+      isValid: true,
+    });
   });
 });
