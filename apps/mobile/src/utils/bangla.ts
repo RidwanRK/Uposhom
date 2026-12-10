@@ -68,3 +68,8 @@ export function formatMoneyBn(amount: number | string, decimals = 2): string {
 export function formatPercentBn(n: number): string {
   return `${toBn(Math.round(n))}%`;
 }
+
+/** Appends a parenthetical English hint in Bangla mode without duplicating it in English mode. */
+export function bilingualLabel(translated: string, englishHint: string): string {
+  return getLang() === 'en' ? translated : `${translated} (${englishHint})`;
+}

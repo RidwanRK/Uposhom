@@ -25,7 +25,7 @@ import { tCount, useLang, useT } from '../../src/i18n';
 import { defaultQty, useCart } from '../../src/store/cart';
 import { useSession } from '../../src/store/session';
 import { colors } from '../../src/theme/colors';
-import { toBn } from '../../src/utils/bangla';
+import { bilingualLabel, toBn } from '../../src/utils/bangla';
 import { relativeAgoBn } from '../../src/utils/dates';
 import { formAndStrengthBn, medicineNames, savingPercent } from '../../src/utils/drug';
 import { formatMoneyBn } from '../../src/utils/bangla';
@@ -363,7 +363,7 @@ function PharmacyCard({ p, drug }: { p: NearbyPharmacy; drug: DrugBrand | null }
             <Badge
               tone="primary"
               icon="check-decagram"
-              label={`${t('explore.partner')} (Partner)`}
+              label={bilingualLabel(t('explore.partner'), 'Partner')}
             />
           ) : null}
         </View>
@@ -378,7 +378,11 @@ function PharmacyCard({ p, drug }: { p: NearbyPharmacy; drug: DrugBrand | null }
       {p.stockStatus ? (
         <View style={{ gap: 4 }}>
           {p.stockStatus === 'IN_STOCK' ? (
-            <Badge tone="green" icon="check-circle" label={`${t('explore.inStock')} (In Stock)`} />
+            <Badge
+              tone="green"
+              icon="check-circle"
+              label={bilingualLabel(t('explore.inStock'), 'In Stock')}
+            />
           ) : (
             <Badge tone="red" icon="close-circle" label={t('explore.outOfStock')} />
           )}
