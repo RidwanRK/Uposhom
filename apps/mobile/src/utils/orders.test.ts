@@ -3,6 +3,7 @@ import { setCurrentLang } from '../i18n/lang';
 import {
   canStartOrderFromStore,
   EXPLORE_RADIUS_KM,
+  formatTabBadge,
   minutesLeft,
   orderLinesEqual,
   pharmacyOrderTotals,
@@ -138,5 +139,15 @@ describe('order helpers', () => {
         ],
       ),
     ).toBe(false);
+  });
+
+  it('formats tab badge counts in the app language and caps at 9+', () => {
+    expect(formatTabBadge(0)).toBeNull();
+    expect(formatTabBadge(undefined)).toBeNull();
+    expect(formatTabBadge(3)).toBe('৩');
+    expect(formatTabBadge(12)).toBe('৯+');
+    setCurrentLang('en');
+    expect(formatTabBadge(3)).toBe('3');
+    expect(formatTabBadge(12)).toBe('9+');
   });
 });
