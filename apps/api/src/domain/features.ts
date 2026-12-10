@@ -107,6 +107,11 @@ const toDrugBrand = (d: DgdaDrugRecord): DrugBrand => ({
 
 export const DHAKA_CENTER = { lat: 23.8103, lng: 90.4125 };
 
+/** Approximate bounding box of Bangladesh, used only to detect abroad emulator GPS coordinates. */
+export function isInBangladesh(p: { lat: number; lng: number }): boolean {
+  return p.lat >= 20.5 && p.lat <= 26.7 && p.lng >= 88.0 && p.lng <= 92.7;
+}
+
 /**
  * Finds the owner's pharmacy row or lazily creates an empty one, keeping partner/priority flags
  * aligned with the owner's current Subscription. Safe under concurrent first-login requests
@@ -768,8 +773,9 @@ export function createFeatureService(deps: FeatureDeps) {
       q.lat !== undefined && q.lng !== undefined && Number.isFinite(q.lat) && Number.isFinite(q.lng)
         ? { lat: q.lat, lng: q.lng }
         : DHAKA_CENTER;
-    // An emulator reports a location abroad: search from central Dhaka instead, as the mock does.
-    if (km(origin, DHAKA_CENTER) > 60) origin = DHAKA_CENTER;
+    // An emulator reports a location abroad: fall back to central Dhaka, while keeping every city
+    // inside Bangladesh (Chattogram, Sylhet, Rajshahi, Khulna, Rangpur, etc.).
+    if (!isInBangladesh(origin)) origin = DHAKA_CENTER;
     const radius = q.radiusKm && q.radiusKm > 0 ? Math.min(q.radiusKm, 50) : 3;
     const area = q.area?.trim().toLowerCase() ?? '';
 
