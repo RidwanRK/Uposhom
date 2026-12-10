@@ -1,4 +1,4 @@
-import type { StoreProfile } from '@uposhom/shared';
+import type { MyPharmacyResponse, StoreProfile } from '@uposhom/shared';
 import { toLatinDigits } from './bangla';
 
 export interface ProfileDraft {
@@ -52,4 +52,27 @@ export function toProfilePayload(draft: ProfileDraft): StoreProfile {
     lat: draft.pin?.lat ?? null,
     lng: draft.pin?.lng ?? null,
   };
+}
+
+/**
+ * Decides where the Dashboard Setup CTA should route: to Profile when any store detail is missing,
+ * or directly to Stock when the profile is complete and only the 5-medicine stock check remains.
+ */
+export function setupActionTarget(
+  me: MyPharmacyResponse,
+): { route: '/(pharmacy)/profile' | '/(pharmacy)/stock'; isStockOnly: boolean } | null {
+  const p = me.profile;
+  const profileComplete =
+    !!p.name.trim() &&
+    !!p.address.trim() &&
+    !!p.phone.trim() &&
+    p.lat != null &&
+    p.lng != null &&
+    !!p.openingHours.trim();
+  const stockComplete = me.stock.filter((s) => s.status === 'IN_STOCK').length >= 5;
+  if (profileComplete && stockComplete) return null;
+  if (profileComplete && !stockComplete) {
+    return { route: '/(pharmacy)/stock', isStockOnly: true };
+  }
+  return { route: '/(pharmacy)/profile', isStockOnly: false };
 }
