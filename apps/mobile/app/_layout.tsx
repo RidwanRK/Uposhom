@@ -25,6 +25,7 @@ import { getNotifee } from '../src/notifications/notifee';
 import { registerPushToken } from '../src/notifications/push';
 import { useSession } from '../src/store/session';
 import { settingsHydrated, useSettings } from '../src/store/settings';
+import { isPharmacyRouteAllowed } from '../src/utils/routeGuards';
 import { colors } from '../src/theme/colors';
 import { fontFiles } from '../src/theme/fontFiles';
 
@@ -125,6 +126,7 @@ export default function RootLayout() {
 
   useAuthGate(ready);
   useMemberGate(ready);
+  usePharmacyGate(ready);
 
   if (!ready) return null;
 
@@ -189,4 +191,19 @@ function useMemberGate(ready: boolean) {
     if (first === '(tabs)' && (second === undefined || MEMBER_ALLOWED_TABS.has(second))) return;
     router.replace('/(tabs)');
   }, [ready, member, token, segments]);
+}
+
+/**
+ * A Pharmacy account (role PHARMACY_OWNER) is sent back to its Dashboard from any family-only
+ * screen, whether reached by a deep link, notification or back stack.
+ */
+function usePharmacyGate(ready: boolean) {
+  const pharmacy = useSession((s) => s.user?.role === 'PHARMACY_OWNER');
+  const token = useSession((s) => s.accessToken);
+  const segments = useSegments() as string[];
+  useEffect(() => {
+    if (!ready || !pharmacy || !token) return;
+    if (isPharmacyRouteAllowed(segments)) return;
+    router.replace('/(pharmacy)/dashboard');
+  }, [ready, pharmacy, token, segments]);
 }

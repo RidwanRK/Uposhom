@@ -121,4 +121,32 @@ describe('mock pharmacy orders', () => {
     expect((await call('GET', '/pharmacies/me/orders', family)).status).toBe(403);
     expect((await call('GET', '/pharmacies/me/dashboard', family)).status).toBe(403);
   });
+
+  it('decodes URL-encoded non-ASCII drug IDs when updating stock', async () => {
+    const token = await pharmacyToken('encoded-stock@example.com');
+    const drugId = 'dgda-min痛-10';
+    const res = await call('PUT', `/pharmacies/me/stock/${encodeURIComponent(drugId)}`, token, {
+      status: 'IN_STOCK',
+    });
+    expect(res.status).toBe(200);
+    const me = await call('GET', '/pharmacies/me', token);
+    expect(me.json.stock).toContainEqual(expect.objectContaining({ drugId, status: 'IN_STOCK' }));
+  });
+
+  it('matches area searches case-insensitively in mock mode', async () => {
+    const token = await pharmacyToken('area-case@example.com');
+    await call('PUT', '/pharmacies/me/profile', token, {
+      name: 'Uttara Care Pharmacy',
+      address: 'Sector 7, Uttara, Dhaka',
+      phone: '01700001111',
+      openingHours: '9am - 11pm',
+      lat: 23.8759,
+      lng: 90.3795,
+    });
+    const res = await call('GET', '/pharmacies', token, undefined, { area: 'uTtArA' });
+    expect(res.status).toBe(200);
+    expect(res.json.pharmacies).toContainEqual(
+      expect.objectContaining({ name: 'Uttara Care Pharmacy' }),
+    );
+  });
 });

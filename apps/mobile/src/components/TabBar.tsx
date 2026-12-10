@@ -13,6 +13,8 @@ import Animated, {
 import { colors } from '../theme/colors';
 import { motion } from '../theme/motion';
 import { MIN_TOUCH, elevation, radius } from '../theme/spacing';
+import { formatTabBadge } from '../utils/orders';
+import { shouldHideTabBar } from '../utils/routeGuards';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 
@@ -54,6 +56,9 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
     opacity: w.value ? 1 : 0,
   }));
 
+  const activeOptions = descriptors[activeKey]?.options as { tabBarHidden?: boolean } | undefined;
+  if (shouldHideTabBar(activeOptions)) return null;
+
   return (
     <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 10) + 4 }]}>
       <View style={styles.bar} accessibilityRole="tablist">
@@ -66,13 +71,16 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
           const label = options?.title ?? route.name;
           const icon = ((options as { tabBarIconName?: IconName } | undefined)?.tabBarIconName ??
             'circle') as IconName;
+          const badge = formatTabBadge(
+            (options as { tabBarBadgeCount?: number } | undefined)?.tabBarBadgeCount,
+          );
           const fg = focused ? colors.onPrimaryContainer : colors.surfaceContainerHighest;
           return (
             <Pressable
               key={route.key}
               accessibilityRole="tab"
               accessibilityState={{ selected: focused }}
-              accessibilityLabel={label}
+              accessibilityLabel={badge ? `${label} (${badge})` : label}
               onLayout={(e) => {
                 const { x: lx, width } = e.nativeEvent.layout;
                 setLayouts((prev) =>
@@ -92,7 +100,16 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
               }}
               style={styles.item}
             >
-              <Icon name={focused ? filled(icon) : icon} size={24} color={fg} />
+              <View style={styles.iconBox}>
+                <Icon name={focused ? filled(icon) : icon} size={24} color={fg} />
+                {badge ? (
+                  <View style={styles.badge}>
+                    <Text variant="labelSmall" style={styles.badgeText}>
+                      {badge}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
               <Text variant="labelSmall" numberOfLines={1} style={{ color: fg }}>
                 {label}
               </Text>
@@ -131,4 +148,18 @@ const styles = StyleSheet.create({
     gap: 2,
     paddingHorizontal: 4,
   },
+  iconBox: { position: 'relative', alignItems: 'center', justifyContent: 'center' },
+  badge: {
+    position: 'absolute',
+    top: -4,
+    right: -12,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    paddingHorizontal: 4,
+    backgroundColor: colors.tertiary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: { color: colors.onPrimary, fontSize: 10, lineHeight: 12 },
 });

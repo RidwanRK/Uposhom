@@ -202,6 +202,7 @@ export const en: Dictionary<typeof bn> = {
       title: 'A few permissions are needed',
       notifications: 'Notifications',
       notificationsWhy: 'To remind you when it is time for a medicine.',
+      notificationsWhyPharmacy: 'To alert you when a new order arrives.',
       camera: 'Camera',
       cameraWhy: 'To take photos of prescriptions.',
       microphone: 'Microphone',
@@ -849,6 +850,8 @@ export const en: Dictionary<typeof bn> = {
     },
     stockTitle: 'My stock',
     stockSearch: 'Search medicines',
+    stockAll: 'All',
+    clearSearch: 'Clear search',
     inStock: 'In stock',
     outOfStock: 'Out of stock',
     updated: 'Updated: {{when}}',
@@ -869,7 +872,7 @@ export const en: Dictionary<typeof bn> = {
     hours: 'Opening hours',
     pin: 'Location pin',
     pinSet: 'Set the store location on the map',
-    pinDone: 'Location set',
+    pinDone: 'Location selected. Tap Save below to update your store.',
     pinChange: 'Change location on the map',
     pinMapTitle: 'Store location',
     pinMissing:
@@ -888,6 +891,7 @@ export const en: Dictionary<typeof bn> = {
     add: 'Add to order',
     orderOnline: 'Order online from this store',
     added: 'Added to your order',
+    cartFull: 'You can add up to 20 medicines in one order.',
     cartBar: '{{n}} medicines in your order · Continue',
     cartBarOne: '{{n}} medicine in your order · Continue',
     myOrders: 'My orders',
@@ -917,6 +921,9 @@ export const en: Dictionary<typeof bn> = {
     prescriptionHint: "If attached, the pharmacy sees the prescription's medicine list.",
     findStores: 'See stores and prices',
     noStores: 'No nearby store can take this order. Try "Pick up at the store".',
+    storeUnavailable:
+      'The store you chose cannot deliver to this address. Try "Pick up at the store" or choose another store below.',
+    addressRequired: 'Enter your delivery address.',
     hasAll: 'Has all the medicines',
     hasSome: '{{n}} of {{total}} in stock',
     stockUnknown: 'No stock information',
@@ -955,6 +962,8 @@ export const en: Dictionary<typeof bn> = {
       done: 'Received',
     },
     codeTitle: 'Your code',
+    expiresIn: '{{min}} min left',
+    expiringSoon: 'Expiring soon',
     codeBody:
       'Tell the pharmacy this code when you get the medicines. The order is not complete without it.',
     waitingStore:
@@ -1097,6 +1106,7 @@ export const en: Dictionary<typeof bn> = {
     attemptsLeft: 'That code is not right. {{n}} tries left.',
     attemptsLeftOne: 'That code is not right. {{n}} try left.',
     failed: 'Delivery failed',
+    failedPickup: 'Pickup not completed',
     failTitle: 'What happened?',
     failReason: {
       CUSTOMER_UNREACHABLE: 'Could not reach the customer',

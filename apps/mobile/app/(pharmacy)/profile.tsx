@@ -13,6 +13,12 @@ import { useNotify } from '../../src/components/Toast';
 import { qk } from '../../src/hooks/queries';
 import { useT } from '../../src/i18n';
 import { errorMessage } from '../../src/utils/errors';
+import {
+  EMPTY_PROFILE_DRAFT,
+  syncProfileDraft,
+  toProfilePayload,
+  type ProfileDraft,
+} from '../../src/utils/pharmacyProfile';
 
 /** Pharmacy tab 3: store name, address, location pin, phone and opening hours. */
 export default function StoreProfile() {
@@ -22,39 +28,28 @@ export default function StoreProfile() {
     queryKey: qk.pharmacyMe,
     queryFn: () => api.pharmacies.me(),
   });
-  const [name, setName] = useState('');
-  const [address, setAddress] = useState('');
-  const [phone, setPhone] = useState('');
-  const [hours, setHours] = useState('');
-  const [pin, setPin] = useState<{ lat: number; lng: number } | null>(null);
+  const [draft, setDraft] = useState<ProfileDraft>(EMPTY_PROFILE_DRAFT);
+  const [dirty, setDirty] = useState(false);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const notify = useNotify();
 
   useEffect(() => {
-    const p = data?.profile;
-    if (!p) return;
-    setName(p.name);
-    setAddress(p.address);
-    setPhone(p.phone);
-    setHours(p.openingHours);
-    if (p.lat != null && p.lng != null) setPin({ lat: p.lat, lng: p.lng });
-  }, [data]);
+    setDraft((prev) => syncProfileDraft(prev, dirty, data?.profile));
+  }, [data, dirty]);
 
+  const patch = (next: Partial<ProfileDraft>) => {
+    setDirty(true);
+    setDraft((prev) => ({ ...prev, ...next }));
+  };
 
   const save = async () => {
     setBusy(true);
     setMessage(null);
     try {
-      await api.pharmacies.updateProfile({
-        name: name.trim(),
-        address: address.trim(),
-        phone: phone.trim(),
-        openingHours: hours.trim(),
-        lat: pin?.lat ?? null,
-        lng: pin?.lng ?? null,
-      });
+      await api.pharmacies.updateProfile(toProfilePayload(draft));
+      setDirty(false);
       await qc.invalidateQueries({ queryKey: qk.pharmacyMe });
       notify(t('pharmacy.saved'));
     } catch (e) {
@@ -76,7 +71,7 @@ export default function StoreProfile() {
               size="lg"
               icon="content-save-outline"
               loading={busy}
-              disabled={!name.trim()}
+              disabled={!draft.name.trim()}
               onPress={save}
             />
           ) : undefined
@@ -84,43 +79,51 @@ export default function StoreProfile() {
       >
         {isLoading ? <Loading label={t('common.loading')} /> : null}
         {isError && !data ? <ErrorState error={error} onRetry={() => void refetch()} /> : null}
-        {message ? <Banner icon="information-outline" tone="mint" text={message} /> : null}
+        {message ? <Banner icon="information-outline" text={message} /> : null}
         {data ? (
           <>
-            <TextField label={t('pharmacy.storeName')} value={name} onChangeText={setName} />
+            <TextField
+              label={t('pharmacy.storeName')}
+              value={draft.name}
+              onChangeText={(name) => patch({ name })}
+            />
             <TextField
               label={t('pharmacy.address')}
-              value={address}
-              onChangeText={setAddress}
+              value={draft.address}
+              onChangeText={(address) => patch({ address })}
               multiline
             />
             <TextField
               label={t('pharmacy.phone')}
-              value={phone}
-              onChangeText={setPhone}
+              value={draft.phone}
+              onChangeText={(phone) => patch({ phone })}
               keyboardType="phone-pad"
             />
-            <TextField label={t('pharmacy.hours')} value={hours} onChangeText={setHours} />
+            <TextField
+              label={t('pharmacy.hours')}
+              value={draft.hours}
+              onChangeText={(hours) => patch({ hours })}
+            />
             <Text variant="titleMedium">{t('pharmacy.pin')}</Text>
             {/* Placed by hand on the map: the owner may not be standing in the shop. */}
             <Button
-              label={pin ? t('pharmacy.pinChange') : t('pharmacy.pinSet')}
-              icon={pin ? 'check-circle-outline' : 'map-marker-outline'}
+              label={draft.pin ? t('pharmacy.pinChange') : t('pharmacy.pinSet')}
+              icon={draft.pin ? 'check-circle-outline' : 'map-marker-outline'}
               variant="secondary"
               onPress={() => setPicking(true)}
             />
             <MapPicker
               visible={picking}
-              initial={pin}
+              initial={draft.pin}
               title={t('pharmacy.pinMapTitle')}
               onClose={() => setPicking(false)}
-              onConfirm={(p) => {
-                setPin(p);
+              onConfirm={(pin) => {
+                patch({ pin });
                 setPicking(false);
                 setMessage(t('pharmacy.pinDone'));
               }}
             />
-            {pin ? null : <Text variant="caption">{t('pharmacy.pinMissing')}</Text>}
+            {draft.pin ? null : <Text variant="caption">{t('pharmacy.pinMissing')}</Text>}
           </>
         ) : null}
         <Button

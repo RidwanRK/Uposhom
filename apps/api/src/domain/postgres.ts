@@ -1043,6 +1043,26 @@ export function createPostgresDomainStore(db: Db): DomainStore {
             .limit(limit),
         );
       },
+      async listOpenForPharmacy(pharmacyId) {
+        return withItems(
+          await db
+            .select()
+            .from(pharmacyOrders)
+            .where(
+              and(
+                eq(pharmacyOrders.pharmacyId, pharmacyId),
+                inArray(pharmacyOrders.status, [
+                  'REQUESTED',
+                  'AWAITING_CUSTOMER',
+                  'ACCEPTED',
+                  'OUT_FOR_DELIVERY',
+                  'READY_FOR_PICKUP',
+                ]),
+              ),
+            )
+            .orderBy(desc(pharmacyOrders.createdAt), desc(pharmacyOrders.id)),
+        );
+      },
       async update(id, from, patch, availability) {
         return db.transaction(async (tx) => {
           const [r] = await tx
@@ -1064,6 +1084,20 @@ export function createPostgresDomainStore(db: Db): DomainStore {
           }
           return toOrder(r);
         });
+      },
+      async incrementCodeAttempts(id, from, maxAttempts) {
+        const [r] = await db
+          .update(pharmacyOrders)
+          .set({ codeAttempts: sql`${pharmacyOrders.codeAttempts} + 1` })
+          .where(
+            and(
+              eq(pharmacyOrders.id, id),
+              inArray(pharmacyOrders.status, from),
+              lt(pharmacyOrders.codeAttempts, maxAttempts),
+            ),
+          )
+          .returning({ codeAttempts: pharmacyOrders.codeAttempts });
+        return r ? r.codeAttempts : null;
       },
       async listExpired(now) {
         const rows = await db
@@ -1206,6 +1240,39 @@ export function createPostgresDomainStore(db: Db): DomainStore {
         }
         await tx.delete(links).where(eq(links.userId, userId));
         await tx.delete(deviceTokens).where(eq(deviceTokens.userId, userId));
+        // If this user owned a pharmacy, cancel its open orders so customers aren't stuck holding
+        // open slots forever, and clear the store's contact phone along with ownerUserId.
+        const ownedShops = await tx
+          .select({ id: pharmacies.id })
+          .from(pharmacies)
+          .where(eq(pharmacies.ownerUserId, userId));
+        if (ownedShops.length) {
+          const shopIds = ownedShops.map((s) => s.id);
+          await tx
+            .update(pharmacyOrders)
+            .set({
+              status: 'CANCELLED',
+              closeReason: 'STORE_CLOSED',
+              closedAt: new Date(),
+              expiresAt: null,
+            })
+            .where(
+              and(
+                inArray(pharmacyOrders.pharmacyId, shopIds),
+                inArray(pharmacyOrders.status, [
+                  'REQUESTED',
+                  'AWAITING_CUSTOMER',
+                  'ACCEPTED',
+                  'OUT_FOR_DELIVERY',
+                  'READY_FOR_PICKUP',
+                ]),
+              ),
+            );
+          await tx
+            .update(pharmacies)
+            .set({ ownerUserId: null, phone: null })
+            .where(inArray(pharmacies.id, shopIds));
+        }
         // The pharmacy keeps the order (what was sold), not who bought it or where they live.
         await tx
           .update(pharmacyOrders)

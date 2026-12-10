@@ -753,6 +753,80 @@ describe('pharmacies', () => {
     ]);
     await t.h.app.close();
   });
+
+  it('normalizes Bangla digits in store phone numbers to Latin digits', async () => {
+    const t = await setup();
+    const owner = await t.h.addUser('tel:8801788888888', {
+      msisdn: '8801788888888',
+      accountType: 'PHARMACY',
+    });
+    const put = await t.h.api(owner, 'PUT', '/pharmacies/me/profile', {
+      name: 'Bangla Digit Pharmacy',
+      address: 'Mirpur 10',
+      phone: '০১৭৮৮৮৮৮৮৮৮',
+      openingHours: '9am - 11pm',
+    });
+    expect(put.statusCode).toBe(200);
+    const me = myPharmacyResponse.parse((await t.h.api(owner, 'GET', '/pharmacies/me')).json());
+    expect(me.profile.phone).toBe('01788888888');
+    // Also verify URL-encoded non-ASCII drug IDs in stock updates succeed end-to-end.
+    const nonAsciiId = 'dgda-min痛-10';
+    const stockRes = await t.h.api(
+      owner,
+      'PUT',
+      `/pharmacies/me/stock/${encodeURIComponent(nonAsciiId)}`,
+      { status: 'IN_STOCK' },
+    );
+    expect(stockRes.statusCode).toBe(200);
+    const updated = myPharmacyResponse.parse((await t.h.api(owner, 'GET', '/pharmacies/me')).json());
+    expect(updated.stock).toContainEqual(
+      expect.objectContaining({ drugId: nonAsciiId, status: 'IN_STOCK' }),
+    );
+    await t.h.app.close();
+  });
+
+  it('finds pharmacies in cities outside Dhaka (e.g. Chattogram) while falling back to Dhaka for abroad emulators', async () => {
+    const t = await setup();
+    const ctgOwner = await t.h.addUser('tel:8801799990001', {
+      msisdn: '8801799990001',
+      accountType: 'PHARMACY',
+    });
+    const dhakaOwner = await t.h.addUser('tel:8801799990002', {
+      msisdn: '8801799990002',
+      accountType: 'PHARMACY',
+    });
+    // Chattogram (GEC Circle: ~215 km from Dhaka)
+    await t.h.api(ctgOwner, 'PUT', '/pharmacies/me/profile', {
+      name: 'Chattogram Pharma',
+      address: 'GEC Circle, Chattogram',
+      phone: '01799990001',
+      openingHours: '9am - 11pm',
+      lat: 22.3591,
+      lng: 91.8215,
+    });
+    // Central Dhaka
+    await t.h.api(dhakaOwner, 'PUT', '/pharmacies/me/profile', {
+      name: 'Dhaka Central Pharma',
+      address: 'Gulshan, Dhaka',
+      phone: '01799990002',
+      openingHours: '9am - 11pm',
+      lat: 23.8103,
+      lng: 90.4125,
+    });
+
+    const ctg = pharmaciesResponse.parse(
+      (await t.h.api(t.user, 'GET', '/pharmacies?lat=22.36&lng=91.82&radiusKm=5')).json(),
+    );
+    expect(ctg.pharmacies.map((p) => p.name)).toEqual(['Chattogram Pharma']);
+
+    // Abroad emulator (Mountain View, CA) still falls back to central Dhaka
+    const abroad = pharmaciesResponse.parse(
+      (await t.h.api(t.user, 'GET', '/pharmacies?lat=37.422&lng=-122.084&radiusKm=5')).json(),
+    );
+    expect(abroad.pharmacies.map((p) => p.name)).toEqual(['Dhaka Central Pharma']);
+
+    await t.h.app.close();
+  });
 });
 
 describe('account settings', () => {

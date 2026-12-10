@@ -595,4 +595,275 @@ describe('the dashboard', () => {
     );
     await t.h.app.close();
   });
+
+  it('handles brand-new pharmacy first-login requests sequentially and concurrently without 404 or 500', async () => {
+    const store = createMemoryDomainStore();
+    const h = await domainHarness({ store });
+    const freshOwner = await h.addUser('tel:8801755555555', {
+      msisdn: '8801755555555',
+      accountType: 'PHARMACY',
+    });
+
+    // Simulate Dashboard mounting before GET /pharmacies/me has ever created the store row:
+    // dashboard, orders, and /pharmacies/me all fire in parallel.
+    const [dashRes, ordersRes, meRes] = await Promise.all([
+      h.api(freshOwner, 'GET', '/pharmacies/me/dashboard'),
+      h.api(freshOwner, 'GET', '/pharmacies/me/orders'),
+      h.api(freshOwner, 'GET', '/pharmacies/me'),
+    ]);
+
+    expect(dashRes.statusCode).toBe(200);
+    expect(ordersRes.statusCode).toBe(200);
+    expect(meRes.statusCode).toBe(200);
+    expect(pharmacyDashboard.parse(dashRes.json())).toMatchObject({
+      received: 0,
+      completed: 0,
+      waiting: 0,
+      inProgress: 0,
+    });
+    expect(pharmacyOrdersResponse.parse(ordersRes.json()).orders).toEqual([]);
+    expect(myPharmacyResponse.parse(meRes.json()).profile.name).toBe('');
+    expect((await store.pharmacies.list()).filter((p) => p.ownerUserId === freshOwner.id)).toHaveLength(
+      1,
+    );
+
+    // Also verify a brand-new owner calling dashboard alone (never calling /pharmacies/me) gets 200.
+    const secondOwner = await h.addUser('tel:8801766666666', {
+      msisdn: '8801766666666',
+      accountType: 'PHARMACY',
+    });
+    const soloDash = await h.api(secondOwner, 'GET', '/pharmacies/me/dashboard');
+    expect(soloDash.statusCode).toBe(200);
+    expect(pharmacyDashboard.parse(soloDash.json()).received).toBe(0);
+
+    await h.app.close();
+  });
+
+  it('does not inflate shown or missedDemand when a customer adjusts quantities in checkout', async () => {
+    const t = await setup();
+    vi.spyOn(t.h.app.services.subscriptions, 'isPremium').mockResolvedValue(true);
+
+    // Simulate tapping + multiple times on quantity within 5 minutes
+    for (const qty of [10, 11, 12, 13, 14]) {
+      const res = await t.h.api(t.customer, 'POST', '/orders/quote', {
+        items: [
+          { drugId: NAPA, qty },
+          { drugId: SECLO, qty: 20 },
+        ],
+        fulfilment: 'DELIVERY',
+        ...HOME,
+      });
+      expect(res.statusCode).toBe(200);
+    }
+
+    const first = pharmacyDashboard.parse(
+      (await t.h.api(t.owner, 'GET', '/pharmacies/me/dashboard')).json(),
+    );
+    expect(first.shown).toBe(1);
+    expect(first.missedDemand).toEqual([expect.objectContaining({ drugId: SECLO, times: 1 })]);
+
+    // After 5 minutes, a fresh quote counts again
+    t.h.clock.now = new Date(t.h.clock.now.getTime() + 6 * MIN);
+    await t.h.api(t.customer, 'POST', '/orders/quote', {
+      items: ITEMS,
+      fulfilment: 'DELIVERY',
+      ...HOME,
+    });
+    const second = pharmacyDashboard.parse(
+      (await t.h.api(t.owner, 'GET', '/pharmacies/me/dashboard')).json(),
+    );
+    expect(second.shown).toBe(2);
+    expect(second.missedDemand).toEqual([expect.objectContaining({ drugId: SECLO, times: 2 })]);
+
+    await t.h.app.close();
+  });
+
+  it('does not penalize acceptanceRate for still-pending REQUESTED orders', async () => {
+    const t = await setup();
+    const a = customerOrder.parse((await t.place()).json());
+
+    // Brand-new REQUESTED order only: acceptanceRate is null, not 0%.
+    const before = pharmacyDashboard.parse(
+      (await t.h.api(t.owner, 'GET', '/pharmacies/me/dashboard')).json(),
+    );
+    expect(before.received).toBe(1);
+    expect(before.waiting).toBe(1);
+    expect(before.acceptanceRate).toBeNull();
+
+    // Accept the first order -> 100%, then a second REQUESTED order arrives -> still 100%.
+    await t.asStore(`POST /pharmacies/me/orders/${a.id}/respond`, {
+      items: [
+        { drugId: NAPA, available: true },
+        { drugId: SECLO, available: true },
+      ],
+    });
+    await t.place();
+
+    const after = pharmacyDashboard.parse(
+      (await t.h.api(t.owner, 'GET', '/pharmacies/me/dashboard')).json(),
+    );
+    expect(after.received).toBe(2);
+    expect(after.waiting).toBe(1);
+    expect(after.inProgress).toBe(1);
+    expect(after.acceptanceRate).toBe(100);
+
+    await t.h.app.close();
+  });
+
+  it('keeps older open orders visible on dashboard and order list even past 50 closed orders', async () => {
+    const t = await setup();
+    const older = customerOrder.parse((await t.place()).json());
+    await t.asStore(`POST /pharmacies/me/orders/${older.id}/respond`, {
+      items: [
+        { drugId: NAPA, available: true },
+        { drugId: SECLO, available: true },
+      ],
+    });
+
+    // Seed 52 newer DELIVERED orders directly in the store so the older ACCEPTED order is past limit=50.
+    const baseTime = t.h.clock.now.getTime();
+    for (let i = 1; i <= 52; i++) {
+      const at = new Date(baseTime + i * 1000);
+      const id = `ord_closed_${String(i).padStart(3, '0')}`;
+      await t.store.orders.create(
+        {
+          id,
+          code: `C${String(i).padStart(5, '0')}`,
+          pharmacyId: t.pharmacyId,
+          customerUserId: t.customer.id,
+          prescriptionId: null,
+          fulfilment: 'PICKUP',
+          status: 'COLLECTED',
+          itemsTotalPaisa: 1200,
+          deliveryFeePaisa: 0,
+          distanceKm: null,
+          contactName: 'Rahim',
+          contactPhoneEnc: null,
+          address: null,
+          lat: null,
+          lng: null,
+          note: null,
+          handoverCode: '1234',
+          codeAttempts: 0,
+          closeReason: null,
+          createdAt: at,
+          expiresAt: null,
+          remindedAt: null,
+          respondedAt: at,
+          dispatchedAt: at,
+          closedAt: at,
+        },
+        [],
+      );
+    }
+
+    const dash = pharmacyDashboard.parse(
+      (await t.h.api(t.owner, 'GET', '/pharmacies/me/dashboard')).json(),
+    );
+    expect(dash.inProgress).toBe(1);
+    expect(dash.waiting).toBe(0);
+
+    const list = pharmacyOrdersResponse.parse(
+      (await t.h.api(t.owner, 'GET', '/pharmacies/me/orders')).json(),
+    );
+    expect(list.orders.some((o) => o.id === older.id && o.status === 'ACCEPTED')).toBe(true);
+
+    await t.h.app.close();
+  });
+
+  it('rejects respond and approve once expiresAt has passed even before the sweep runs', async () => {
+    const t = await setup();
+
+    // 1) REQUESTED order past 30 minutes: pharmacy cannot accept it even if sweep has not run.
+    const a = customerOrder.parse((await t.place()).json());
+    t.h.clock.now = new Date(t.h.clock.now.getTime() + 31 * MIN);
+    const lateRespond = await t.asStore(`POST /pharmacies/me/orders/${a.id}/respond`, {
+      items: [
+        { drugId: NAPA, available: true },
+        { drugId: SECLO, available: true },
+      ],
+    });
+    expect(lateRespond.statusCode).toBe(409);
+    expect(lateRespond.json().error.code).toBe('ORDER_STATE');
+    expect(customerOrder.parse((await t.h.api(t.customer, 'GET', `/orders/${a.id}`)).json()).status).toBe(
+      'EXPIRED',
+    );
+
+    // 2) AWAITING_CUSTOMER order past 2 hours: customer cannot approve it even if sweep has not run.
+    const b = customerOrder.parse((await t.place()).json());
+    await t.asStore(`POST /pharmacies/me/orders/${b.id}/respond`, {
+      items: [
+        { drugId: NAPA, available: true },
+        { drugId: SECLO, available: false },
+      ],
+    });
+    t.h.clock.now = new Date(t.h.clock.now.getTime() + 121 * MIN);
+    const lateApprove = await t.h.api(t.customer, 'POST', `/orders/${b.id}/approve`);
+    expect(lateApprove.statusCode).toBe(409);
+    expect(lateApprove.json().error.code).toBe('ORDER_STATE');
+    expect(customerOrder.parse((await t.h.api(t.customer, 'GET', `/orders/${b.id}`)).json()).status).toBe(
+      'EXPIRED',
+    );
+
+    await t.h.app.close();
+  });
+
+  it('enforces the 5-attempt handover code lockout atomically under concurrent wrong guesses', async () => {
+    const t = await setup();
+    const o = customerOrder.parse((await t.place()).json());
+    await t.asStore(`POST /pharmacies/me/orders/${o.id}/respond`, {
+      items: [
+        { drugId: NAPA, available: true },
+        { drugId: SECLO, available: true },
+      ],
+    });
+    await t.asStore(`POST /pharmacies/me/orders/${o.id}/dispatch`);
+
+    const wrong = o.handoverCode === '0000' ? '9999' : '0000';
+    const results = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        t.asStore(`POST /pharmacies/me/orders/${o.id}/complete`, { code: wrong }),
+      ),
+    );
+    const statuses = results.map((r) => r.statusCode).sort((a, b) => a - b);
+    expect(statuses.filter((s) => s === 400)).toHaveLength(5);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(3);
+
+    await t.h.app.close();
+  });
+
+  it('still returns 201 when push/SMS notification enqueue fails after the order commits', async () => {
+    const t = await setup();
+    vi.spyOn(t.h.queue, 'send').mockRejectedValue(new Error('queue temporarily down'));
+
+    const res = await t.place();
+    expect(res.statusCode).toBe(201);
+    const created = customerOrder.parse(res.json());
+    expect(created.status).toBe('REQUESTED');
+
+    await t.h.app.close();
+  });
+
+  it('cancels open orders and clears store phone when a pharmacy owner erases their account', async () => {
+    const t = await setup();
+    const o = customerOrder.parse((await t.place()).json());
+    await t.asStore(`POST /pharmacies/me/orders/${o.id}/respond`, {
+      items: [
+        { drugId: NAPA, available: true },
+        { drugId: SECLO, available: true },
+      ],
+    });
+    await t.asStore(`POST /pharmacies/me/orders/${o.id}/dispatch`);
+
+    await t.h.app.domain.eraseUser(t.owner.id);
+
+    const view = customerOrder.parse(
+      (await t.h.api(t.customer, 'GET', `/orders/${o.id}`)).json(),
+    );
+    expect(view.status).toBe('CANCELLED');
+    expect(view.closeReason).toBe('STORE_CLOSED');
+    expect(view.pharmacy.phone).toBe('');
+
+    await t.h.app.close();
+  });
 });

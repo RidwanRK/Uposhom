@@ -1737,12 +1737,17 @@ function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
 // Only stores of Pharmacy accounts made in this session are listed (no demo pharmacies). The mock
 // always searches from Dhanmondi, where a new store's pin starts.
 route('GET', '/pharmacies', true, (req) => {
-  const area = String(req.query.area ?? '').trim();
+  const area = String(req.query.area ?? '')
+    .trim()
+    .toLowerCase();
   const drugId = req.query.drugId as string | undefined;
   const radius = Number(req.query.radiusKm ?? 3);
   let list = orderStores().map((st) => ({ st, d: km(DHAKA_CENTER, st) }));
-  if (area) list = list.filter(({ st }) => st.address.includes(area) || st.name.includes(area));
-  else list = list.filter(({ d }) => d <= radius);
+  if (area) {
+    list = list.filter(
+      ({ st }) => st.address.toLowerCase().includes(area) || st.name.toLowerCase().includes(area),
+    );
+  } else list = list.filter(({ d }) => d <= radius);
   list.sort((a, b) => Number(b.st.isPartner) - Number(a.st.isPartner) || a.d - b.d);
   return ok({
     pharmacies: list.map(({ st, d }) => {
@@ -1784,7 +1789,8 @@ route('GET', '/pharmacies/me', true, (_r, _p, w) => {
 });
 route('PUT', '/pharmacies/me/stock/:id', true, (req, [id], w) => {
   const { status } = bodyOf<{ status: StockStatus }>(req);
-  w.stock.set(id ?? '', { status, updatedAt: new Date().toISOString() });
+  const drugId = decodeURIComponent(id ?? '');
+  w.stock.set(drugId, { status, updatedAt: new Date().toISOString() });
   return ok({ success: true });
 });
 route('PUT', '/pharmacies/me/profile', true, (req, _p, w) => {
@@ -1815,6 +1821,7 @@ route('GET', '/pharmacies/me/dashboard', true, (req, _p, w) => {
   const done = inRange.filter((o) => DONE.includes(o.status));
   const answered = inRange.filter((o) => o.respondedAt);
   const accepted = answered.filter((o) => o.status !== 'DECLINED');
+  const decided = inRange.filter((o) => o.status !== 'REQUESTED');
   const replies = answered.map(
     (o) => (new Date(o.respondedAt!).getTime() - new Date(o.createdAt).getTime()) / MIN,
   );
@@ -1867,7 +1874,7 @@ route('GET', '/pharmacies/me/dashboard', true, (req, _p, w) => {
     completed: done.length,
     missed: inRange.filter((o) => o.status === 'EXPIRED' && !o.respondedAt).length,
     declined: inRange.filter((o) => o.status === 'DECLINED').length,
-    acceptanceRate: inRange.length ? Math.round((accepted.length / inRange.length) * 100) : null,
+    acceptanceRate: decided.length ? Math.round((accepted.length / decided.length) * 100) : null,
     avgResponseMinutes: replies.length
       ? Math.round(replies.reduce((a, b) => a + b, 0) / replies.length)
       : null,

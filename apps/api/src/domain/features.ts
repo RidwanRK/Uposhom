@@ -107,6 +107,55 @@ const toDrugBrand = (d: DgdaDrugRecord): DrugBrand => ({
 
 export const DHAKA_CENTER = { lat: 23.8103, lng: 90.4125 };
 
+/** Approximate bounding box of Bangladesh, used only to detect abroad emulator GPS coordinates. */
+export function isInBangladesh(p: { lat: number; lng: number }): boolean {
+  return p.lat >= 20.5 && p.lat <= 26.7 && p.lng >= 88.0 && p.lng <= 92.7;
+}
+
+/**
+ * Finds the owner's pharmacy row or lazily creates an empty one, keeping partner/priority flags
+ * aligned with the owner's current Subscription. Safe under concurrent first-login requests
+ * (e.g. GET /pharmacies/me and GET /pharmacies/me/dashboard running in parallel).
+ */
+export async function ensurePharmacyStore(
+  store: DomainStore,
+  userId: string,
+  premium: boolean,
+  now: Date,
+): Promise<PharmacyRecord> {
+  const found = await store.pharmacies.findByOwner(userId);
+  if (found) {
+    if (found.isPartner !== premium || found.priorityListing !== premium) {
+      const updated: PharmacyRecord = { ...found, isPartner: premium, priorityListing: premium };
+      await store.pharmacies.save(updated);
+      return updated;
+    }
+    return found;
+  }
+  const created: PharmacyRecord = {
+    id: newId('phm'),
+    ownerUserId: userId,
+    name: '',
+    address: null,
+    lat: null,
+    lng: null,
+    phone: null,
+    openingHours: null,
+    isPartner: premium,
+    priorityListing: premium,
+    createdAt: now,
+  };
+  try {
+    await store.pharmacies.save(created);
+    return created;
+  } catch (err) {
+    // Another concurrent first-login request created the row first; re-read instead of failing 500.
+    const raced = await store.pharmacies.findByOwner(userId);
+    if (raced) return raced;
+    throw err;
+  }
+}
+
 /** Great-circle distance in km. */
 export function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const rad = (x: number) => (x * Math.PI) / 180;
@@ -724,8 +773,9 @@ export function createFeatureService(deps: FeatureDeps) {
       q.lat !== undefined && q.lng !== undefined && Number.isFinite(q.lat) && Number.isFinite(q.lng)
         ? { lat: q.lat, lng: q.lng }
         : DHAKA_CENTER;
-    // An emulator reports a location abroad: search from central Dhaka instead, as the mock does.
-    if (km(origin, DHAKA_CENTER) > 60) origin = DHAKA_CENTER;
+    // An emulator reports a location abroad: fall back to central Dhaka, while keeping every city
+    // inside Bangladesh (Chattogram, Sylhet, Rajshahi, Khulna, Rangpur, etc.).
+    if (!isInBangladesh(origin)) origin = DHAKA_CENTER;
     const radius = q.radiusKm && q.radiusKm > 0 ? Math.min(q.radiusKm, 50) : 3;
     const area = q.area?.trim().toLowerCase() ?? '';
 
@@ -822,27 +872,7 @@ export function createFeatureService(deps: FeatureDeps) {
 
   /** The owner's store, made on first use. Partner and priority follow the store's Subscription. */
   async function ownStore(userId: string): Promise<PharmacyRecord> {
-    const premium = await deps.isPremium(userId);
-    const found = await store.pharmacies.findByOwner(userId);
-    const p: PharmacyRecord = found
-      ? { ...found, isPartner: premium, priorityListing: premium }
-      : {
-          id: newId('phm'),
-          ownerUserId: userId,
-          name: '',
-          address: null,
-          lat: null,
-          lng: null,
-          phone: null,
-          openingHours: null,
-          isPartner: premium,
-          priorityListing: premium,
-          createdAt: deps.now(),
-        };
-    if (!found || found.isPartner !== premium || found.priorityListing !== premium) {
-      await store.pharmacies.save(p);
-    }
-    return p;
+    return ensurePharmacyStore(store, userId, await deps.isPremium(userId), deps.now());
   }
 
   async function myPharmacy(userId: string): Promise<MyPharmacyResponse> {
@@ -877,13 +907,17 @@ export function createFeatureService(deps: FeatureDeps) {
     };
   }
 
+  const toLatinDigits = (s: string) =>
+    s.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
+
   async function updatePharmacyProfile(
     userId: string,
     body: StoreProfile,
   ): Promise<{ success: boolean }> {
     await requireOwner(userId);
     const name = body.name.trim();
-    if (!name || name.length > 100 || body.address.length > 300 || body.phone.length > 30) {
+    const phone = toLatinDigits(body.phone).trim();
+    if (!name || name.length > 100 || body.address.length > 300 || phone.length > 30) {
       throw new DomainError('INVALID_INPUT', 400);
     }
     const lat = body.lat ?? null;
@@ -896,7 +930,7 @@ export function createFeatureService(deps: FeatureDeps) {
       ...p,
       name,
       address: body.address.trim(),
-      phone: body.phone.trim(),
+      phone,
       openingHours: body.openingHours.trim().slice(0, 100),
       lat,
       lng,

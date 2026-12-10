@@ -403,7 +403,7 @@ export const api = {
     setStock: (drugId: string, status: StockStatus) =>
       request({
         method: 'PUT',
-        path: `/pharmacies/me/stock/${drugId}`,
+        path: `/pharmacies/me/stock/${encodeURIComponent(drugId)}`,
         body: { status },
         schema: okResponse,
       }),

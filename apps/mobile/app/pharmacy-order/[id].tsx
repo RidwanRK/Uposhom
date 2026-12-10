@@ -20,10 +20,10 @@ import { qk, useNow } from '../../src/hooks/queries';
 import { tCount, useT } from '../../src/i18n';
 import { colors } from '../../src/theme/colors';
 import { MIN_TOUCH, radius } from '../../src/theme/spacing';
-import { toBn } from '../../src/utils/bangla';
+import { toBn, toLatinDigits } from '../../src/utils/bangla';
 import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
 import { errorMessage } from '../../src/utils/errors';
-import { minutesLeft, statusTone, taka } from '../../src/utils/orders';
+import { minutesLeft, pharmacyOrderTotals, statusTone, taka } from '../../src/utils/orders';
 
 const DECLINE: DeclineReason[] = ['OUT_OF_STOCK', 'CLOSED', 'TOO_FAR', 'OTHER'];
 const FAIL: FailReason[] = ['CUSTOMER_UNREACHABLE', 'CUSTOMER_REFUSED', 'NO_SHOW', 'OTHER'];
@@ -54,6 +54,15 @@ export default function PharmacyOrderDetail() {
     queryFn: () => api.pharmacyOrders.get(orderId),
     refetchInterval: 30_000,
   });
+
+  // Reset local availability toggles whenever the viewed order changes.
+  useEffect(() => {
+    setHave({});
+    setSheet(null);
+    setCode('');
+    setCodeError(null);
+    setMessage(null);
+  }, [orderId]);
 
   // Every medicine starts as "have it": the owner only taps the ones the store lacks.
   useEffect(() => {
@@ -110,12 +119,7 @@ export default function PharmacyOrderDetail() {
   const o = data;
   const delivery = o.fulfilment === 'DELIVERY';
   const requested = o.status === 'REQUESTED';
-  const haveCount = o.items.filter((i) => have[i.drugId] ?? true).length;
-  // While answering, totals follow the choices; afterwards they are the server's.
-  const itemsTotal = requested
-    ? o.items.filter((i) => have[i.drugId] ?? true).reduce((s, i) => s + i.lineTotal, 0)
-    : o.itemsTotal;
-  const total = Math.round((itemsTotal + o.deliveryFee) * 100) / 100;
+  const { haveCount, itemsTotal, deliveryFee, total } = pharmacyOrderTotals(o, have);
   const left = requested ? minutesLeft(o.expiresAt, now) : null;
   const closed = ![
     'REQUESTED',
@@ -151,6 +155,8 @@ export default function PharmacyOrderDetail() {
       />
       <Button label={t('orders.decline')} variant="ghost" onPress={() => setSheet('decline')} />
     </>
+  ) : o.status === 'AWAITING_CUSTOMER' ? (
+    <Button label={t('orders.decline')} variant="ghost" onPress={() => setSheet('decline')} />
   ) : o.status === 'ACCEPTED' ? (
     <>
       <Button
@@ -170,7 +176,11 @@ export default function PharmacyOrderDetail() {
         icon="numeric"
         onPress={() => setSheet('code')}
       />
-      <Button label={t('orders.failed')} variant="ghost" onPress={() => setSheet('fail')} />
+      <Button
+        label={delivery ? t('orders.failed') : t('orders.failedPickup')}
+        variant="ghost"
+        onPress={() => setSheet('fail')}
+      />
     </>
   ) : undefined;
 
@@ -219,7 +229,7 @@ export default function PharmacyOrderDetail() {
               {o.contactPhone ? <Text variant="bodyLarge">{toBn(o.contactPhone)}</Text> : null}
               {o.address ? <Text variant="bodyLarge">{o.address}</Text> : null}
               {o.distanceKm !== null ? (
-                <Text variant="caption">{`${toBn(o.distanceKm)} km`}</Text>
+                <Text variant="caption">{t('order.km', { n: toBn(o.distanceKm) })}</Text>
               ) : null}
               <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
                 {o.contactPhone && !closed ? (
@@ -228,7 +238,11 @@ export default function PharmacyOrderDetail() {
                     icon="phone"
                     variant="secondary"
                     fullWidth={false}
-                    onPress={() => void Linking.openURL(`tel:${o.contactPhone}`)}
+                    onPress={() =>
+                      void Linking.openURL(
+                        `tel:${toLatinDigits(o.contactPhone!).replace(/\s+/g, '')}`,
+                      )
+                    }
                   />
                 ) : null}
                 {delivery && o.lat !== null && o.lng !== null && !closed ? (
@@ -328,7 +342,7 @@ export default function PharmacyOrderDetail() {
 
         <Card style={{ gap: 8 }}>
           <Row label={t('orders.itemsTotal')} value={taka(itemsTotal)} />
-          {delivery ? <Row label={t('orders.deliveryFee')} value={taka(o.deliveryFee)} /> : null}
+          {delivery ? <Row label={t('orders.deliveryFee')} value={taka(deliveryFee)} /> : null}
           <View style={{ height: 1, backgroundColor: colors.outline }} />
           <Row label={t('orders.total')} value={taka(total)} strong />
           {!closed && haveCount > 0 ? (
