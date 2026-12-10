@@ -79,7 +79,7 @@ export default function StoreProfile() {
       >
         {isLoading ? <Loading label={t('common.loading')} /> : null}
         {isError && !data ? <ErrorState error={error} onRetry={() => void refetch()} /> : null}
-        {message ? <Banner icon="information-outline" tone="mint" text={message} /> : null}
+        {message ? <Banner icon="information-outline" text={message} /> : null}
         {data ? (
           <>
             <TextField

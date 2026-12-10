@@ -870,7 +870,7 @@ export const en: Dictionary<typeof bn> = {
     hours: 'Opening hours',
     pin: 'Location pin',
     pinSet: 'Set the store location on the map',
-    pinDone: 'Location set',
+    pinDone: 'Location selected. Tap Save below to update your store.',
     pinChange: 'Change location on the map',
     pinMapTitle: 'Store location',
     pinMissing:
