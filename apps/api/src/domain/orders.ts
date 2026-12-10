@@ -678,6 +678,8 @@ export function createOrderService(deps: OrderDeps) {
     const done = rows.filter((r) => DONE.includes(r.order.status));
     const answered = rows.filter((r) => r.order.respondedAt !== null);
     const accepted = answered.filter((r) => r.order.status !== 'DECLINED');
+    // Still-pending REQUESTED orders haven't been decided yet; don't penalize acceptanceRate for them.
+    const decided = rows.filter((r) => r.order.status !== 'REQUESTED');
     const responseMinutes = answered.map(
       (r) => (r.order.respondedAt!.getTime() - r.order.createdAt.getTime()) / MIN,
     );
@@ -748,7 +750,7 @@ export function createOrderService(deps: OrderDeps) {
       missed: rows.filter((r) => r.order.status === 'EXPIRED' && r.order.respondedAt === null)
         .length,
       declined: rows.filter((r) => r.order.status === 'DECLINED').length,
-      acceptanceRate: rows.length ? Math.round((accepted.length / rows.length) * 100) : null,
+      acceptanceRate: decided.length ? Math.round((accepted.length / decided.length) * 100) : null,
       avgResponseMinutes: responseMinutes.length
         ? Math.round(responseMinutes.reduce((a, b) => a + b, 0) / responseMinutes.length)
         : null,
