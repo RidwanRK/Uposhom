@@ -446,9 +446,22 @@ export function createOrderService(deps: OrderDeps) {
     return customerView(order, items, await store.pharmacies.findById(order.pharmacyId));
   }
 
+  /** If an order has already passed expiresAt before the 5-minute sweep ran, expire it now and throw ORDER_STATE. */
+  async function refuseIfExpired(order: OrderRecord, now: Date): Promise<void> {
+    if (!order.expiresAt || order.expiresAt.getTime() > now.getTime()) return;
+    await store.orders.update(order.id, [order.status], {
+      status: 'EXPIRED',
+      closeReason: order.status === 'REQUESTED' ? 'NO_RESPONSE' : 'NO_APPROVAL',
+      closedAt: now,
+      expiresAt: null,
+    });
+    throw new DomainError('ORDER_STATE', 409);
+  }
+
   /** POST /orders/:id/approve: the customer takes the smaller order. */
   async function approve(userId: string, id: string): Promise<CustomerOrder> {
     const { order } = await customerOrder(userId, id);
+    if (order.status === 'AWAITING_CUSTOMER') await refuseIfExpired(order, deps.now());
     const next = await transition(order.id, ['AWAITING_CUSTOMER'], {
       status: 'ACCEPTED',
       expiresAt: null,
@@ -542,6 +555,7 @@ export function createOrderService(deps: OrderDeps) {
       }
     }
     const now = deps.now();
+    if (order.status === 'REQUESTED') await refuseIfExpired(order, now);
     const have = items.filter((i) => byDrug.get(i.drugBrandId));
     const availability = items.map((i) => ({
       drugBrandId: i.drugBrandId,
