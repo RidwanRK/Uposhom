@@ -769,6 +769,19 @@ describe('pharmacies', () => {
     expect(put.statusCode).toBe(200);
     const me = myPharmacyResponse.parse((await t.h.api(owner, 'GET', '/pharmacies/me')).json());
     expect(me.profile.phone).toBe('01788888888');
+    // Also verify URL-encoded non-ASCII drug IDs in stock updates succeed end-to-end.
+    const nonAsciiId = 'dgda-min痛-10';
+    const stockRes = await t.h.api(
+      owner,
+      'PUT',
+      `/pharmacies/me/stock/${encodeURIComponent(nonAsciiId)}`,
+      { status: 'IN_STOCK' },
+    );
+    expect(stockRes.statusCode).toBe(200);
+    const updated = myPharmacyResponse.parse((await t.h.api(owner, 'GET', '/pharmacies/me')).json());
+    expect(updated.stock).toContainEqual(
+      expect.objectContaining({ drugId: nonAsciiId, status: 'IN_STOCK' }),
+    );
     await t.h.app.close();
   });
 });

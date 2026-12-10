@@ -121,4 +121,15 @@ describe('mock pharmacy orders', () => {
     expect((await call('GET', '/pharmacies/me/orders', family)).status).toBe(403);
     expect((await call('GET', '/pharmacies/me/dashboard', family)).status).toBe(403);
   });
+
+  it('decodes URL-encoded non-ASCII drug IDs when updating stock', async () => {
+    const token = await pharmacyToken('encoded-stock@example.com');
+    const drugId = 'dgda-min痛-10';
+    const res = await call('PUT', `/pharmacies/me/stock/${encodeURIComponent(drugId)}`, token, {
+      status: 'IN_STOCK',
+    });
+    expect(res.status).toBe(200);
+    const me = await call('GET', '/pharmacies/me', token);
+    expect(me.json.stock).toContainEqual(expect.objectContaining({ drugId, status: 'IN_STOCK' }));
+  });
 });
