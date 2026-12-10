@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPharmacyRouteAllowed } from './routeGuards';
+import { isPharmacyRouteAllowed, shouldHideTabBar } from './routeGuards';
 
 describe('isPharmacyRouteAllowed', () => {
   it('allows pharmacy tabs, order detail, settings, legal, auth and admin traces', () => {
@@ -27,5 +27,11 @@ describe('isPharmacyRouteAllowed', () => {
     expect(isPharmacyRouteAllowed(['symptoms'])).toBe(false);
     expect(isPharmacyRouteAllowed(['family'])).toBe(false);
     expect(isPharmacyRouteAllowed(['premium'])).toBe(false);
+  });
+
+  it('hides TabBar when the active tab has tabBarHidden=true', () => {
+    expect(shouldHideTabBar({ tabBarHidden: true })).toBe(true);
+    expect(shouldHideTabBar({ tabBarHidden: false })).toBe(false);
+    expect(shouldHideTabBar(undefined)).toBe(false);
   });
 });
