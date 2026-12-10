@@ -843,4 +843,27 @@ describe('the dashboard', () => {
 
     await t.h.app.close();
   });
+
+  it('cancels open orders and clears store phone when a pharmacy owner erases their account', async () => {
+    const t = await setup();
+    const o = customerOrder.parse((await t.place()).json());
+    await t.asStore(`POST /pharmacies/me/orders/${o.id}/respond`, {
+      items: [
+        { drugId: NAPA, available: true },
+        { drugId: SECLO, available: true },
+      ],
+    });
+    await t.asStore(`POST /pharmacies/me/orders/${o.id}/dispatch`);
+
+    await t.h.app.domain.eraseUser(t.owner.id);
+
+    const view = customerOrder.parse(
+      (await t.h.api(t.customer, 'GET', `/orders/${o.id}`)).json(),
+    );
+    expect(view.status).toBe('CANCELLED');
+    expect(view.closeReason).toBe('STORE_CLOSED');
+    expect(view.pharmacy.phone).toBe('');
+
+    await t.h.app.close();
+  });
 });
