@@ -498,9 +498,21 @@ export function createOrderService(deps: OrderDeps) {
 
   async function listForStore(userId: string): Promise<{ orders: PharmacyOrder[] }> {
     const pharmacy = await ownStore(userId);
-    const rows = await store.orders.listForPharmacy(pharmacy.id, ORDER_RULES.listLimit);
+    // Always include every open order even if >50 closed orders exist, merged newest-first.
+    const [openRows, recentRows] = await Promise.all([
+      store.orders.listOpenForPharmacy(pharmacy.id),
+      store.orders.listForPharmacy(pharmacy.id, ORDER_RULES.listLimit),
+    ]);
+    const byId = new Map<string, (typeof openRows)[number]>();
+    for (const r of openRows) byId.set(r.order.id, r);
+    for (const r of recentRows) if (!byId.has(r.order.id)) byId.set(r.order.id, r);
+    const merged = [...byId.values()].sort(
+      (a, b) =>
+        b.order.createdAt.getTime() - a.order.createdAt.getTime() ||
+        b.order.id.localeCompare(a.order.id),
+    );
     const out: PharmacyOrder[] = [];
-    for (const { order, items } of rows) out.push(await pharmacyView(order, items));
+    for (const { order, items } of merged) out.push(await pharmacyView(order, items));
     return { orders: out };
   }
 
@@ -737,7 +749,7 @@ export function createOrderService(deps: OrderDeps) {
         .slice(0, 5);
     }
 
-    const open = await store.orders.listForPharmacy(pharmacy.id, ORDER_RULES.listLimit);
+    const open = await store.orders.listOpenForPharmacy(pharmacy.id);
     return {
       days,
       partner,

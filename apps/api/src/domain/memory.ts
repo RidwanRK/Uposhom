@@ -621,6 +621,19 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
       async listForPharmacy(pharmacyId, limit) {
         return newestOrders((o) => o.pharmacyId === pharmacyId, limit);
       },
+      async listOpenForPharmacy(pharmacyId) {
+        const openStatuses = new Set<OrderRecord['status']>([
+          'REQUESTED',
+          'AWAITING_CUSTOMER',
+          'ACCEPTED',
+          'OUT_FOR_DELIVERY',
+          'READY_FOR_PICKUP',
+        ]);
+        return newestOrders(
+          (o) => o.pharmacyId === pharmacyId && openStatuses.has(o.status),
+          Number.POSITIVE_INFINITY,
+        );
+      },
       async update(id, from, patch, availability) {
         const order = orders.get(id);
         if (!order || !from.includes(order.status)) return null;

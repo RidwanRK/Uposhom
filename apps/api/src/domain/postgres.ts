@@ -1043,6 +1043,26 @@ export function createPostgresDomainStore(db: Db): DomainStore {
             .limit(limit),
         );
       },
+      async listOpenForPharmacy(pharmacyId) {
+        return withItems(
+          await db
+            .select()
+            .from(pharmacyOrders)
+            .where(
+              and(
+                eq(pharmacyOrders.pharmacyId, pharmacyId),
+                inArray(pharmacyOrders.status, [
+                  'REQUESTED',
+                  'AWAITING_CUSTOMER',
+                  'ACCEPTED',
+                  'OUT_FOR_DELIVERY',
+                  'READY_FOR_PICKUP',
+                ]),
+              ),
+            )
+            .orderBy(desc(pharmacyOrders.createdAt), desc(pharmacyOrders.id)),
+        );
+      },
       async update(id, from, patch, availability) {
         return db.transaction(async (tx) => {
           const [r] = await tx

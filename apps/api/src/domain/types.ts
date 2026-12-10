@@ -611,6 +611,10 @@ export interface DomainStore {
       pharmacyId: string,
       limit: number,
     ): Promise<Array<{ order: OrderRecord; items: OrderItemRecord[] }>>;
+    /** All open (non-closed) orders for the pharmacy, newest first, uncapped. */
+    listOpenForPharmacy(
+      pharmacyId: string,
+    ): Promise<Array<{ order: OrderRecord; items: OrderItemRecord[] }>>;
     /**
      * Compare-and-set: applies the patch only while the order is in one of `from`. Returns the
      * updated order, or null when it is not (another request or the sweep got there first).
