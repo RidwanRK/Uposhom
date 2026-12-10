@@ -138,7 +138,7 @@ function scheduleItem(
   }
   const meal: MealRelation = chosen !== 'NONE' ? chosen : (parsed.mealRelation ?? 'NONE');
 
-  const plan: Array<{ slot: Exclude<Slot, 'STAT'>; quantity: number }> =
+  let plan: Array<{ slot: Exclude<Slot, 'STAT'>; quantity: number }> =
     parsed.kind === 'BEDTIME'
       ? [{ slot: 'BEDTIME', quantity: parsed.quantity }]
       : parsed.quantities
@@ -147,6 +147,19 @@ function scheduleItem(
             quantity,
           }))
           .filter((s) => s.quantity > 0);
+
+  // Timed by sleep rather than a meal: the one dose of the day moves to bedtime or to waking.
+  if (meal === 'BEFORE_SLEEP' || meal === 'AFTER_WAKING') {
+    if (plan.length !== 1) {
+      reasons.push('TIMING_ONCE_A_DAY');
+    } else if (parsed.kind === 'BEDTIME' && meal === 'AFTER_WAKING') {
+      reasons.push('MEAL_RELATION_CONFLICT');
+    } else {
+      plan = [
+        { slot: meal === 'BEFORE_SLEEP' ? 'BEDTIME' : 'MORNING', quantity: plan[0]!.quantity },
+      ];
+    }
+  }
 
   if (plan.some((s) => s.quantity > ctx.config.maxQuantityPerSlot)) reasons.push('BAD_QUANTITY');
 

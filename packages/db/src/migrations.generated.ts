@@ -34,4 +34,8 @@ export const DOMAIN_MIGRATIONS: Migration[] = [
     id: '0007_pharmacy_daily_stats',
     sql: 'CREATE TABLE "pharmacy_daily_stats" (\n\t"pharmacy_id" text NOT NULL,\n\t"day" date NOT NULL,\n\t"drug_brand_id" text DEFAULT \'\' NOT NULL,\n\t"shown" integer DEFAULT 0 NOT NULL,\n\t"missed" integer DEFAULT 0 NOT NULL,\n\tCONSTRAINT "pharmacy_daily_stats_pharmacy_id_day_drug_brand_id_pk" PRIMARY KEY("pharmacy_id","day","drug_brand_id")\n);\n--> statement-breakpoint\nALTER TABLE "pharmacy_daily_stats" ADD CONSTRAINT "pharmacy_daily_stats_pharmacy_id_pharmacies_id_fk" FOREIGN KEY ("pharmacy_id") REFERENCES "pharmacies"("id") ON DELETE cascade ON UPDATE no action;',
   },
+  {
+    id: '0008_meal_sleep_timings',
+    sql: "ALTER TABLE \"dose_events\" DROP CONSTRAINT \"dose_events_meal\";--> statement-breakpoint\nALTER TABLE \"prescription_items\" DROP CONSTRAINT \"prescription_items_meal\";--> statement-breakpoint\nALTER TABLE \"dose_events\" ADD CONSTRAINT \"dose_events_meal\" CHECK (meal_relation IN ('AC', 'PC', 'WITH_MEAL', 'NONE', 'BEFORE_SLEEP', 'AFTER_WAKING'));--> statement-breakpoint\nALTER TABLE \"prescription_items\" ADD CONSTRAINT \"prescription_items_meal\" CHECK (meal_relation IN ('AC', 'PC', 'WITH_MEAL', 'NONE', 'BEFORE_SLEEP', 'AFTER_WAKING'));",
+  },
 ];

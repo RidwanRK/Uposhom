@@ -1,7 +1,7 @@
-import { requestRecordingPermissionsAsync } from 'expo-audio';
+import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from 'expo-audio';
 import { Camera } from 'expo-camera';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { Button } from '../../src/components/Button';
 import { type IconName } from '../../src/components/Icon';
@@ -9,7 +9,10 @@ import { Halo } from '../../src/components/Misc';
 import { Screen } from '../../src/components/Screen';
 import { Text } from '../../src/components/Text';
 import { useT } from '../../src/i18n';
-import { requestNotificationPermission } from '../../src/notifications/reminders';
+import {
+  getReminderHealth,
+  requestNotificationPermission,
+} from '../../src/notifications/reminders';
 import { colors, type TintName } from '../../src/theme/colors';
 import { toBn } from '../../src/utils/bangla';
 import { openAppSettings } from '../../src/utils/permissions';
@@ -36,21 +39,60 @@ const WHY = {
   microphone: 'auth.permissions.microphoneWhy',
 } as const;
 
+/** The permissions this phone has already given, so they are never asked for again. */
+async function alreadyGranted(): Promise<Set<Step['key']>> {
+  const have = new Set<Step['key']>();
+  const checks: Array<[Step['key'], () => Promise<boolean>]> = [
+    ['notifications', async () => (await getReminderHealth()).notifications],
+    ['camera', async () => (await Camera.getCameraPermissionsAsync()).granted],
+    ['microphone', async () => (await getRecordingPermissionsAsync()).granted],
+  ];
+  await Promise.all(
+    checks.map(async ([key, check]) => {
+      if (await check().catch(() => false)) have.add(key);
+    }),
+  );
+  return have;
+}
+
+/** How long the "Allowed" tick shows before the next step opens by itself. */
+const ADVANCE_MS = 600;
+
 /**
  * Sign-up step 4: permissions, one at a time with a plain-Bangla reason (design.md 6.11).
  * Location is asked later, only when the pharmacy search needs it. Battery setup (Screen 17) follows.
+ * A permission the phone already has is not shown, and once "Allow" is granted the next step opens
+ * by itself: no second "Continue" tap.
  */
 export default function Permissions() {
   const t = useT();
+  const [steps, setSteps] = useState<Step[] | null>(null);
   const [i, setI] = useState(0);
   const [granted, setGranted] = useState<Record<string, boolean>>({});
   // Denied for good ("don't ask again"): only Settings can turn it on now.
   const [blocked, setBlocked] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
-  const step = STEPS[i] as Step;
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void alreadyGranted().then((have) => {
+      if (!alive) return;
+      const left = STEPS.filter((s) => !have.has(s.key));
+      if (left.length === 0) router.replace('/battery-setup?first=1');
+      else setSteps(left);
+    });
+    return () => {
+      alive = false;
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, []);
+
+  if (!steps) return null;
+  const step = steps[i] as Step;
 
   const next = () => {
-    if (i + 1 < STEPS.length) setI(i + 1);
+    if (i + 1 < steps.length) setI(i + 1);
     else router.replace('/battery-setup?first=1');
   };
 
@@ -71,6 +113,7 @@ export default function Permissions() {
       }
       setGranted((g) => ({ ...g, [step.key]: ok }));
       setBlocked((b) => ({ ...b, [step.key]: !ok && !canAskAgain }));
+      if (ok) timer.current = setTimeout(next, ADVANCE_MS);
     } catch {
       setGranted((g) => ({ ...g, [step.key]: false }));
     } finally {
@@ -84,9 +127,7 @@ export default function Permissions() {
     <Screen
       contentStyle={{ gap: 22, paddingTop: 32, alignItems: 'stretch' }}
       footer={
-        done ? (
-          <Button label={t('auth.permissions.continue')} size="lg" onPress={next} />
-        ) : (
+        done ? null : (
           <>
             {blocked[step.key] ? (
               <Button
@@ -113,7 +154,7 @@ export default function Permissions() {
           style={{ flexDirection: 'row', gap: 6 }}
           importantForAccessibility="no-hide-descendants"
         >
-          {STEPS.map((s, n) => (
+          {steps.map((s, n) => (
             <View
               key={s.key}
               style={{
@@ -126,7 +167,7 @@ export default function Permissions() {
           ))}
         </View>
         <Text variant="caption">
-          {t('auth.permissions.stepOf', { n: toBn(i + 1), total: toBn(STEPS.length) })}
+          {t('auth.permissions.stepOf', { n: toBn(i + 1), total: toBn(steps.length) })}
         </Text>
       </View>
       <View style={{ alignItems: 'center', gap: 16 }}>

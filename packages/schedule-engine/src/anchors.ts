@@ -17,6 +17,8 @@ export const DEFAULT_OFFSETS: MealOffsets = {
   PC: 30, // after meals: half an hour after
   WITH_MEAL: 0,
   NONE: 0,
+  BEFORE_SLEEP: 0, // timed by bedtimeAfterNight instead
+  AFTER_WAKING: -60, // on waking: an hour before the morning meal
   bedtimeAfterNight: 60, // HS: an hour after the night meal
 };
 

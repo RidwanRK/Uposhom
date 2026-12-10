@@ -29,6 +29,7 @@ import { IconTile } from './Misc';
 import { usePop } from './Motion';
 import { Text } from './Text';
 import { Divider } from './ui/divider';
+import { mealLabel as mealText } from '../utils/meal';
 
 interface Props {
   dose: Dose;
@@ -122,16 +123,9 @@ export function DoseCard({ dose, canAct, overdue, now, onTaken, onSnooze, onSkip
   const names = medicineNames(dose.medicine, dose.medicineBn);
   const name = names.primary;
   const mealLabel =
-    dose.mealRelation === 'AC'
-      ? t('dose.mealAC')
-      : dose.mealRelation === 'PC'
-        ? t('dose.mealPC')
-        : dose.mealRelation === 'WITH_MEAL'
-          ? t('dose.mealWith')
-          : // The server's instructions text is Bangla; English shows the plain label instead.
-            lang === 'bn'
-            ? dose.instructions
-            : t('dose.mealNone');
+    mealText(t, dose.mealRelation) ??
+    // The server's instructions text is Bangla; English shows the plain label instead.
+    (lang === 'bn' ? dose.instructions : t('dose.mealNone'));
   const badge = formAndStrengthBn(dose.form, dose.strength ?? dose.medicine.replace(/^[^\d]*/, ''));
   const taken = dose.status === 'TAKEN' || dose.status === 'TAKEN_LATE';
   const borderColor = overdue

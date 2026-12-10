@@ -5,8 +5,12 @@
  * so the same input always gives the same dose events.
  */
 
-/** How a dose relates to the meal at its slot. Same values as `mealRelation` in @uposhom/shared. */
-export type MealRelation = 'AC' | 'PC' | 'WITH_MEAL' | 'NONE';
+/**
+ * How a dose relates to the meal at its slot. Same values as `mealRelation` in @uposhom/shared.
+ * BEFORE_SLEEP and AFTER_WAKING time the dose by sleep instead of a meal: once a day, at bedtime or
+ * on waking.
+ */
+export type MealRelation = 'AC' | 'PC' | 'WITH_MEAL' | 'NONE' | 'BEFORE_SLEEP' | 'AFTER_WAKING';
 
 /** A slot in the day a dose can belong to. */
 export type Slot = 'MORNING' | 'NOON' | 'EVENING' | 'NIGHT' | 'BEDTIME' | 'STAT';
@@ -25,6 +29,10 @@ export interface MealOffsets {
   PC: number;
   WITH_MEAL: number;
   NONE: number;
+  /** Unused: a BEFORE_SLEEP dose goes in the BEDTIME slot, timed by `bedtimeAfterNight`. */
+  BEFORE_SLEEP: number;
+  /** Minutes from the morning meal for a dose taken on waking (negative: before breakfast). */
+  AFTER_WAKING: number;
   /** Minutes after the night meal that count as bedtime (HS). */
   bedtimeAfterNight: number;
 }
@@ -99,6 +107,8 @@ export type ParsedPattern =
 export type ManualReason =
   | PatternProblem
   | 'MEAL_RELATION_CONFLICT'
+  /** Before sleep and after waking are once a day; the pattern asks for more doses. */
+  | 'TIMING_ONCE_A_DAY'
   | 'MISSING_DURATION'
   | 'BAD_DURATION'
   | 'BAD_PILL_COUNT'

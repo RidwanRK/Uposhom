@@ -108,6 +108,60 @@ describe('Report OCR, Live Router Fallback, and Audio Retry Behavior', () => {
     expect(result.reply).toBe('পর্যাপ্ত পানি পান করা শরীরের জন্য উপকারী।');
   });
 
+  it('tells the model today’s doses and the app language for a free question', async () => {
+    createCompletionMock.mockResolvedValueOnce({
+      choices: [{ message: { content: 'Take Napa after food.' } }],
+    });
+
+    const result = await runTriageRouter('Should I take Napa before or after food?', {
+      useLiveModel: true,
+      lang: 'en',
+      doseFetcher: {
+        getTodayDoses: async () => [
+          {
+            id: 'd1',
+            brandName: 'Napa',
+            dosageStrength: '500mg',
+            dueTimeDhaka: '20:30',
+            mealRelation: 'PC',
+            isCritical: false,
+            status: 'SCHEDULED',
+          },
+        ],
+        getNextDose: async () => null,
+      },
+    });
+
+    const system = createCompletionMock.mock.calls[0]?.[0]?.messages?.[0]?.content as string;
+    expect(system).toContain('concise English');
+    expect(system).toContain('- Napa 500mg, 8:30 PM, after food (pending)');
+    expect(system).toContain('answer only from this list');
+    expect(result.toolCalls.map((t) => t.name)).toEqual(['getTodayDoses']);
+    expect(result.reply).toBe('Take Napa after food.');
+  });
+
+  it('still answers a free question when the schedule cannot be read', async () => {
+    createCompletionMock.mockResolvedValueOnce({
+      choices: [{ message: { content: 'এখন আপনার ওষুধের তালিকা দেখতে পাচ্ছি না।' } }],
+    });
+
+    const result = await runTriageRouter('নাপা কি খাবারের আগে খাব?', {
+      useLiveModel: true,
+      doseFetcher: {
+        getTodayDoses: async () => {
+          throw new Error('database unavailable');
+        },
+        getNextDose: async () => null,
+      },
+    });
+
+    const system = createCompletionMock.mock.calls[0]?.[0]?.messages?.[0]?.content as string;
+    expect(system).toContain('concise Bangla');
+    expect(system).toContain("cannot see the person's medicine schedule");
+    expect(result.toolCalls).toEqual([]);
+    expect(result.reply).toBe('এখন আপনার ওষুধের তালিকা দেখতে পাচ্ছি না।');
+  });
+
   it('does not retry 3x when free multimodal audio hits 402 balance limit', async () => {
     createCompletionMock.mockRejectedValueOnce(
       Object.assign(new Error('402 This request requires at least $0.50 in balance for audio.'), {

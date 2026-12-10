@@ -152,6 +152,12 @@ export function formatMealRelationInBangla(relation: string): string {
       return 'খাবার পর (ভরা পেটে)';
     case 'WITH_MEAL':
       return 'খাবারের সাথে';
+    case 'BEFORE_SLEEP':
+      return 'রাতে ঘুমানোর আগে';
+    case 'AFTER_WAKING':
+      return 'সকালে ঘুম থেকে উঠে';
+    case 'NONE':
+      return 'খাবারের সাথে সম্পর্ক নেই, যেকোনো সময়';
     default:
       return 'চিকিৎসকের নির্দেশিত নিয়মে';
   }
@@ -193,9 +199,7 @@ export function generateDeterministicExplanation(
   }
 
   const itemCards = cards || buildExplainerItemCards(items);
-  const lines: string[] = [
-    'আপনার প্রেসক্রিপশনের অনুমোদিত ওষুধসমূহের সেবনবিধি নিচে দেওয়া হলো:\n',
-  ];
+  const lines: string[] = ['আপনার প্রেসক্রিপশনের অনুমোদিত ওষুধসমূহের সেবনবিধি নিচে দেওয়া হলো:\n'];
 
   itemCards.forEach((card, index) => {
     const criticalTag = card.isCritical ? ' [জরুরি ওষুধ]' : '';

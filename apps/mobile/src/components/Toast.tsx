@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme/colors';
 import { elevation, radius } from '../theme/spacing';
 import { Icon, type IconName } from './Icon';
@@ -8,26 +9,37 @@ import { Toast, useToast } from './ui/toast';
 
 type Tone = 'success' | 'info' | 'error';
 
-const TONES: Record<Tone, { bg: string; fg: string; icon: IconName }> = {
-  success: { bg: colors.onBackground, fg: colors.surfaceContainerLowest, icon: 'check-circle' },
-  info: { bg: colors.onBackground, fg: colors.surfaceContainerLowest, icon: 'information' },
-  error: { bg: colors.emergency, fg: colors.onEmergency, icon: 'alert-circle' },
-};
-
-/** The icon carries the state on the dark snackbar (design.md undo snackbar). */
-const ICON_FG: Record<Tone, string> = {
-  success: colors.takenSoft,
-  info: colors.tintSun,
-  error: colors.onEmergency,
+/**
+ * Light card, coloured edge and a filled round icon: the tick reads as "done" at a glance, and the
+ * words beside it say what was done.
+ */
+const TONES: Record<Tone, { edge: string; well: string; icon: IconName; iconFg: string }> = {
+  success: { edge: colors.taken, well: colors.taken, icon: 'check-bold', iconFg: colors.onTaken },
+  info: {
+    edge: colors.primary,
+    well: colors.tintMint,
+    icon: 'information-variant',
+    iconFg: colors.primary,
+  },
+  error: {
+    edge: colors.emergency,
+    well: colors.emergency,
+    icon: 'alert',
+    iconFg: colors.onEmergency,
+  },
 };
 
 /**
  * A short message that slides in at the top and goes away by itself ("Saved", "Sent"), built on
  * gluestack-ui Toast. Screen readers announce it. Use it for results the person does not have to act
  * on; anything they must read or fix stays on the screen as a Banner.
+ *
+ * The text shrinks to fit (flexShrink) rather than flex: 1. The toast sizes to its content, so a
+ * flex: 1 text had no width to grow into and vanished, leaving a dark pill with only a tick.
  */
 export function useNotify() {
   const toast = useToast();
+  const insets = useSafeAreaInsets();
   return useCallback(
     (text: string, tone: Tone = 'success') => {
       const c = TONES[tone];
@@ -38,19 +50,39 @@ export function useNotify() {
           <Toast
             nativeID={`toast-${id}`}
             style={{
-              backgroundColor: c.bg,
-              borderRadius: radius.pill,
-              marginHorizontal: 20,
-              paddingVertical: 12,
-              paddingHorizontal: 18,
+              marginTop: insets.top + 8,
+              marginHorizontal: 16,
+              maxWidth: 480,
+              alignSelf: 'center',
+              backgroundColor: colors.surfaceContainerLowest,
+              borderRadius: radius.lg,
+              borderWidth: 1,
+              borderColor: colors.outlineVariant,
+              borderLeftWidth: 5,
+              borderLeftColor: c.edge,
+              paddingVertical: 10,
+              paddingLeft: 12,
+              paddingRight: 16,
               ...elevation.raised,
             }}
           >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Icon name={c.icon} size={24} color={ICON_FG[tone]} />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 16,
+                  backgroundColor: c.well,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Icon name={c.icon} size={20} color={c.iconFg} />
+              </View>
               <Text
-                variant="bodyMedium"
-                style={{ color: c.fg, flex: 1, fontWeight: '600' }}
+                variant="bodyLarge"
+                color="onSurface"
+                style={{ flexShrink: 1, fontWeight: '600' }}
                 accessibilityLiveRegion="polite"
               >
                 {text}
@@ -60,6 +92,6 @@ export function useNotify() {
         ),
       });
     },
-    [toast],
+    [toast, insets.top],
   );
 }

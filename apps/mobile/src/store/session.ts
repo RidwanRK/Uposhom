@@ -184,20 +184,16 @@ export const useSession = create<SessionState>((set, get) => ({
 
   clear: async () => {
     useCart.getState().reset();
-    await Promise.all([
-      store.del(KEYS.access),
-      store.del(KEYS.refresh),
-      store.del(KEYS.user),
-      store.del('uposhom.onboarded'),
-    ]);
+    await Promise.all([store.del(KEYS.access), store.del(KEYS.refresh), store.del(KEYS.user)]);
     set({
       accessToken: null,
       refreshToken: null,
       user: null,
-      onboarded: false,
       pendingAccountType: null,
       pendingAuth: null,
       // deviceTokens and savedAccount stay: signing back in on this phone needs no emailed code.
+      // `onboarded` stays too: permissions and battery settings belong to the phone, not the account,
+      // so signing in again never walks through them a second time.
     });
   },
 }));

@@ -73,6 +73,48 @@ describe('times', () => {
     expect(events[0]!.slot).toBe('BEDTIME');
   });
 
+  it('before sleep moves a once-a-day dose to bedtime, whichever slot the pattern named', () => {
+    for (const pattern of ['0+0+1', '1+0+0', 'OD', 'HS']) {
+      const { events, items } = run([
+        { key: 'x', pattern, mealRelation: 'BEFORE_SLEEP', durationDays: 2 },
+      ]);
+      expect(items[0]!.status, pattern).toBe('SCHEDULED');
+      expect(events.map((e) => [e.slot, e.dueAt.slice(11, 16), e.mealRelation])).toEqual([
+        ['BEDTIME', '22:00', 'BEFORE_SLEEP'],
+        ['BEDTIME', '22:00', 'BEFORE_SLEEP'],
+      ]);
+    }
+  });
+
+  it('after waking is an hour before the morning meal', () => {
+    const { events } = run([
+      { key: 'x', pattern: '1+0+0', mealRelation: 'AFTER_WAKING', durationDays: 1 },
+    ]);
+    expect(events.map((e) => [e.slot, e.dueAt.slice(11, 16)])).toEqual([['MORNING', '07:00']]);
+  });
+
+  it('asks for a fix when a sleep timing meets more than one dose a day, or HS meets waking', () => {
+    const twice = run([
+      { key: 'x', pattern: '1+0+1', mealRelation: 'BEFORE_SLEEP', durationDays: 1 },
+    ]).items[0]!;
+    expect(twice).toEqual({
+      key: 'x',
+      status: 'NEEDS_MANUAL_INPUT',
+      reasons: ['TIMING_ONCE_A_DAY'],
+    });
+    const hs = run([{ key: 'x', pattern: 'HS', mealRelation: 'AFTER_WAKING', durationDays: 1 }])
+      .items[0]!;
+    expect(hs).toEqual({
+      key: 'x',
+      status: 'NEEDS_MANUAL_INPUT',
+      reasons: ['MEAL_RELATION_CONFLICT'],
+    });
+    const pc = run([
+      { key: 'x', pattern: '0+0+1 PC', mealRelation: 'BEFORE_SLEEP', durationDays: 1 },
+    ]).items[0]!;
+    expect(pc.status).toBe('NEEDS_MANUAL_INPUT');
+  });
+
   it('follows the profile meal times and config offsets', () => {
     const { events } = run([{ key: 'x', pattern: '1+0+0 AC', durationDays: 1 }], {
       anchors: { morning: '07:15', noon: '12:00', evening: '17:00', night: '22:00' },

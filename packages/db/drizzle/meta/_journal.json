@@ -57,6 +57,13 @@
       "when": 1796548893892,
       "tag": "0007_pharmacy_daily_stats",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796911342339,
+      "tag": "0008_meal_sleep_timings",
+      "breakpoints": true
     }
   ]
 }

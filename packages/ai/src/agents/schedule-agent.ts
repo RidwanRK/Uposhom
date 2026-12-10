@@ -15,11 +15,14 @@ import { createOpenRouterAgentModel } from '../client.js';
 export interface DoseEventInfo {
   id: string;
   brandName: string;
+  /** Empty when the prescription gave none. */
   dosageStrength: string;
+  /** 'HH:mm' (24h, Asia/Dhaka) from the API; the sample fetcher passes a worded time. */
   dueTimeDhaka: string;
+  /** a meal code (AC, PC, WITH_MEAL, NONE, BEFORE_SLEEP, AFTER_WAKING) from the API; the sample fetcher passes Bangla words. */
   mealRelation: string;
   isCritical: boolean;
-  status: 'SCHEDULED' | 'TAKEN' | 'MISSED' | 'SNOOZED';
+  status: 'SCHEDULED' | 'TAKEN' | 'MISSED' | 'SKIPPED' | 'SNOOZED';
 }
 
 export type DoseFetcher = {
@@ -79,7 +82,8 @@ export const SCHEDULE_AGENT_INSTRUCTIONS = `
 export function createScheduleAgent(fetcher: DoseFetcher = mockDoseFetcher): Agent {
   const getTodayDosesTool = tool({
     name: 'getTodayDoses',
-    description: 'আজকের নির্ধারিত ওষুধের তালিকা আনুন (Fetch today scheduled medication doses for a profile)',
+    description:
+      'আজকের নির্ধারিত ওষুধের তালিকা আনুন (Fetch today scheduled medication doses for a profile)',
     parameters: z.object({
       profileId: z.string().describe('রোগীর প্রোফাইল আইডি (Profile ID)'),
     }),

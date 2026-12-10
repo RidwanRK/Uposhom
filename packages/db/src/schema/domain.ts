@@ -38,7 +38,14 @@ const inList = (column: string, values: readonly string[]) =>
 export const CIRCLE_TIERS = ['FREE', 'PREMIUM'] as const;
 export const LINK_ROLES = ['ADMIN', 'CAREGIVER', 'VIEWER'] as const;
 export const PRESCRIPTION_STATUSES = ['DRAFT', 'CONFIRMED', 'CANCELLED'] as const;
-export const MEAL_RELATIONS = ['AC', 'PC', 'WITH_MEAL', 'NONE'] as const;
+export const MEAL_RELATIONS = [
+  'AC',
+  'PC',
+  'WITH_MEAL',
+  'NONE',
+  'BEFORE_SLEEP',
+  'AFTER_WAKING',
+] as const;
 export const DOSE_SLOTS = ['MORNING', 'NOON', 'EVENING', 'NIGHT', 'BEDTIME', 'STAT'] as const;
 export const DOSE_STATUSES = [
   'SCHEDULED',
