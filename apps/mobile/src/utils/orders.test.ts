@@ -4,6 +4,7 @@ import {
   canStartOrderFromStore,
   EXPLORE_RADIUS_KM,
   minutesLeft,
+  orderLinesEqual,
   pharmacyOrderTotals,
   segmentOf,
   statusTone,
@@ -123,5 +124,19 @@ describe('order helpers', () => {
       addressMissing: false,
       isValid: true,
     });
+  });
+
+  it('detects when checkout lines differ from debounced quoteLines', () => {
+    expect(orderLinesEqual([{ drugId: 'a', qty: 10 }], [{ drugId: 'a', qty: 10 }])).toBe(true);
+    expect(orderLinesEqual([{ drugId: 'a', qty: 11 }], [{ drugId: 'a', qty: 10 }])).toBe(false);
+    expect(
+      orderLinesEqual(
+        [{ drugId: 'a', qty: 10 }],
+        [
+          { drugId: 'a', qty: 10 },
+          { drugId: 'b', qty: 5 },
+        ],
+      ),
+    ).toBe(false);
   });
 });
