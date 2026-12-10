@@ -35,7 +35,13 @@ import { toBn, toLatinDigits } from '../../src/utils/bangla';
 import { formatShortDateBn } from '../../src/utils/dates';
 import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
 import { errorMessage } from '../../src/utils/errors';
-import { orderLinesEqual, taka, validateCheckoutForm } from '../../src/utils/orders';
+import {
+  orderLinesEqual,
+  orderStoresForCheckout,
+  pickDefaultStore,
+  taka,
+  validateCheckoutForm,
+} from '../../src/utils/orders';
 
 /**
  * Ordering, on one screen: the medicines (quantities can change), delivery or pickup, contact
@@ -61,8 +67,10 @@ export default function Checkout() {
   const [note, setNote] = useState('');
   const [prescriptionId, setPrescriptionId] = useState<string | null>(null);
   // A store chosen in Explore ("Order online from this store") comes first until changed.
-  const params = useLocalSearchParams<{ store?: string }>();
+  // When retrying after a decline/expiry, `exclude` deprioritizes the store that couldn't take it.
+  const params = useLocalSearchParams<{ store?: string; exclude?: string }>();
   const requestedStoreId = typeof params.store === 'string' ? params.store : null;
+  const excludeStoreId = typeof params.exclude === 'string' ? params.exclude : null;
   const [storeId, setStoreId] = useState<string | null>(requestedStoreId);
   const [touched, setTouched] = useState<{ name?: boolean; phone?: boolean; address?: boolean }>({});
   const [message, setMessage] = useState<string | null>(null);
@@ -135,9 +143,12 @@ export default function Checkout() {
     queryFn: () => api.orders.prescriptions(),
   });
 
-  const stores = quote.data?.stores ?? [];
-  // The best store is chosen until the customer picks another.
-  const chosen: QuoteStore | undefined = stores.find((s) => s.pharmacyId === storeId) ?? stores[0];
+  const stores = useMemo(
+    () => orderStoresForCheckout(quote.data?.stores ?? [], excludeStoreId),
+    [quote.data?.stores, excludeStoreId],
+  );
+  // The best non-excluded store is chosen until the customer picks another.
+  const chosen: QuoteStore | undefined = pickDefaultStore(stores, storeId, excludeStoreId);
   const requestedStoreMissing =
     !!quote.data &&
     !!requestedStoreId &&

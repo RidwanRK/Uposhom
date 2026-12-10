@@ -77,6 +77,35 @@ export interface CheckoutValidation {
   isValid: boolean;
 }
 
+/** Moves a previously declined/unanswered store to the bottom of Checkout's store list. */
+export function orderStoresForCheckout<T extends { pharmacyId: string }>(
+  stores: readonly T[],
+  excludeId: string | null,
+): T[] {
+  if (!excludeId) return [...stores];
+  return [
+    ...stores.filter((s) => s.pharmacyId !== excludeId),
+    ...stores.filter((s) => s.pharmacyId === excludeId),
+  ];
+}
+
+/** Picks the explicitly selected store, or the first non-excluded store (falling back to the first). */
+export function pickDefaultStore<T extends { pharmacyId: string }>(
+  stores: readonly T[],
+  selectedId: string | null,
+  excludeId: string | null,
+): T | undefined {
+  if (selectedId) {
+    const exact = stores.find((s) => s.pharmacyId === selectedId);
+    if (exact) return exact;
+  }
+  if (excludeId) {
+    const other = stores.find((s) => s.pharmacyId !== excludeId);
+    if (other) return other;
+  }
+  return stores[0];
+}
+
 /** True when two checkout item lists have identical drugIds and quantities in order. */
 export function orderLinesEqual(
   a: ReadonlyArray<{ drugId: string; qty: number }>,

@@ -98,7 +98,7 @@ export default function OrderDetail() {
         qty: i.qty,
       })),
     );
-    router.push('/order/checkout');
+    router.push({ pathname: '/order/checkout', params: { exclude: o.pharmacy.id } });
   };
 
   const footer =
