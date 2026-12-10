@@ -14,7 +14,7 @@ import { Icon } from '../../src/components/Icon';
 import { Banner, ErrorState, Loading, SectionTitle } from '../../src/components/Misc';
 import { Screen } from '../../src/components/Screen';
 import { Text } from '../../src/components/Text';
-import { qk } from '../../src/hooks/queries';
+import { qk, useNow } from '../../src/hooks/queries';
 import { useT } from '../../src/i18n';
 import { useCart } from '../../src/store/cart';
 import { colors } from '../../src/theme/colors';
@@ -22,7 +22,7 @@ import { radius } from '../../src/theme/spacing';
 import { toBn, toLatinDigits } from '../../src/utils/bangla';
 import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
 import { errorMessage } from '../../src/utils/errors';
-import { statusTone, taka } from '../../src/utils/orders';
+import { minutesLeft, shouldShowHandoverCode, statusTone, taka } from '../../src/utils/orders';
 
 const OPEN: OrderStatus[] = [
   'REQUESTED',
@@ -40,6 +40,7 @@ const OPEN: OrderStatus[] = [
 export default function OrderDetail() {
   const t = useT();
   const qc = useQueryClient();
+  const now = useNow(30_000);
   const { id } = useLocalSearchParams<{ id: string }>();
   const orderId = String(id);
   const replaceCart = useCart((s) => s.replace);
@@ -82,6 +83,10 @@ export default function OrderDetail() {
   const o = data;
   const delivery = o.fulfilment === 'DELIVERY';
   const open = OPEN.includes(o.status);
+  const left =
+    o.status === 'REQUESTED' || o.status === 'AWAITING_CUSTOMER'
+      ? minutesLeft(o.expiresAt, now)
+      : null;
   const canCancel = ['REQUESTED', 'AWAITING_CUSTOMER', 'ACCEPTED'].includes(o.status);
   const retry = o.status === 'DECLINED' || o.status === 'EXPIRED';
 
@@ -141,6 +146,13 @@ export default function OrderDetail() {
             tone="gray"
             label={delivery ? t('order.delivery') : t('order.pickup')}
           />
+          {left !== null ? (
+            <Badge
+              icon="timer-sand"
+              tone={left <= 10 ? 'red' : 'amber'}
+              label={left > 0 ? t('order.expiresIn', { min: toBn(left) }) : t('order.expiringSoon')}
+            />
+          ) : null}
         </View>
 
         {open ? <Steps order={o} /> : null}
@@ -166,7 +178,7 @@ export default function OrderDetail() {
           />
         ) : null}
 
-        {o.handoverCode ? (
+        {o.handoverCode && shouldShowHandoverCode(o.status) ? (
           <Card style={{ gap: 8, alignItems: 'center' }} borderColor={colors.primary}>
             <Text variant="titleMedium">{t('order.codeTitle')}</Text>
             <View

@@ -962,6 +962,8 @@ export const en: Dictionary<typeof bn> = {
       done: 'Received',
     },
     codeTitle: 'Your code',
+    expiresIn: '{{min}} min left',
+    expiringSoon: 'Expiring soon',
     codeBody:
       'Tell the pharmacy this code when you get the medicines. The order is not complete without it.',
     waitingStore:

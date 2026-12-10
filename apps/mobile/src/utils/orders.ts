@@ -51,6 +51,11 @@ export function minutesLeft(iso: string | null, now: number = Date.now()): numbe
   return Math.max(0, Math.ceil((new Date(iso).getTime() - now) / 60_000));
 }
 
+/** True when the customer should see the 4-digit handover code (only once the pharmacy accepted). */
+export function shouldShowHandoverCode(status: OrderStatus): boolean {
+  return status === 'ACCEPTED' || status === 'OUT_FOR_DELIVERY' || status === 'READY_FOR_PICKUP';
+}
+
 /** Compact localized badge text for a tab icon (e.g. '৩' or '৯+'), or null when zero. */
 export function formatTabBadge(count: number | undefined): string | null {
   if (!count || count <= 0) return null;
