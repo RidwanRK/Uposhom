@@ -4,6 +4,7 @@ import {
   canStartOrderFromStore,
   EXPLORE_RADIUS_KM,
   formatTabBadge,
+  localBdMobile,
   minutesLeft,
   orderLinesEqual,
   orderStoresForCheckout,
@@ -176,5 +177,13 @@ describe('order helpers', () => {
     expect(shouldShowHandoverCode('READY_FOR_PICKUP')).toBe(true);
     expect(shouldShowHandoverCode('DELIVERED')).toBe(false);
     expect(shouldShowHandoverCode('CANCELLED')).toBe(false);
+  });
+
+  it('normalizes stored msisdn formats to local 01XXXXXXXXX without corrupting prefixes', () => {
+    expect(localBdMobile('8801712345678')).toBe('01712345678');
+    expect(localBdMobile('+8801712345678')).toBe('01712345678');
+    expect(localBdMobile('01712345678')).toBe('01712345678');
+    expect(localBdMobile('৮৮০১৭১২৩৪৫৬৭৮')).toBe('01712345678');
+    expect(localBdMobile(null)).toBe('');
   });
 });
