@@ -677,4 +677,36 @@ describe('the dashboard', () => {
 
     await t.h.app.close();
   });
+
+  it('does not penalize acceptanceRate for still-pending REQUESTED orders', async () => {
+    const t = await setup();
+    const a = customerOrder.parse((await t.place()).json());
+
+    // Brand-new REQUESTED order only: acceptanceRate is null, not 0%.
+    const before = pharmacyDashboard.parse(
+      (await t.h.api(t.owner, 'GET', '/pharmacies/me/dashboard')).json(),
+    );
+    expect(before.received).toBe(1);
+    expect(before.waiting).toBe(1);
+    expect(before.acceptanceRate).toBeNull();
+
+    // Accept the first order -> 100%, then a second REQUESTED order arrives -> still 100%.
+    await t.asStore(`POST /pharmacies/me/orders/${a.id}/respond`, {
+      items: [
+        { drugId: NAPA, available: true },
+        { drugId: SECLO, available: true },
+      ],
+    });
+    await t.place();
+
+    const after = pharmacyDashboard.parse(
+      (await t.h.api(t.owner, 'GET', '/pharmacies/me/dashboard')).json(),
+    );
+    expect(after.received).toBe(2);
+    expect(after.waiting).toBe(1);
+    expect(after.inProgress).toBe(1);
+    expect(after.acceptanceRate).toBe(100);
+
+    await t.h.app.close();
+  });
 });
