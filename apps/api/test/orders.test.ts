@@ -770,4 +770,41 @@ describe('the dashboard', () => {
 
     await t.h.app.close();
   });
+
+  it('rejects respond and approve once expiresAt has passed even before the sweep runs', async () => {
+    const t = await setup();
+
+    // 1) REQUESTED order past 30 minutes: pharmacy cannot accept it even if sweep has not run.
+    const a = customerOrder.parse((await t.place()).json());
+    t.h.clock.now = new Date(t.h.clock.now.getTime() + 31 * MIN);
+    const lateRespond = await t.asStore(`POST /pharmacies/me/orders/${a.id}/respond`, {
+      items: [
+        { drugId: NAPA, available: true },
+        { drugId: SECLO, available: true },
+      ],
+    });
+    expect(lateRespond.statusCode).toBe(409);
+    expect(lateRespond.json().error.code).toBe('ORDER_STATE');
+    expect(customerOrder.parse((await t.h.api(t.customer, 'GET', `/orders/${a.id}`)).json()).status).toBe(
+      'EXPIRED',
+    );
+
+    // 2) AWAITING_CUSTOMER order past 2 hours: customer cannot approve it even if sweep has not run.
+    const b = customerOrder.parse((await t.place()).json());
+    await t.asStore(`POST /pharmacies/me/orders/${b.id}/respond`, {
+      items: [
+        { drugId: NAPA, available: true },
+        { drugId: SECLO, available: false },
+      ],
+    });
+    t.h.clock.now = new Date(t.h.clock.now.getTime() + 121 * MIN);
+    const lateApprove = await t.h.api(t.customer, 'POST', `/orders/${b.id}/approve`);
+    expect(lateApprove.statusCode).toBe(409);
+    expect(lateApprove.json().error.code).toBe('ORDER_STATE');
+    expect(customerOrder.parse((await t.h.api(t.customer, 'GET', `/orders/${b.id}`)).json()).status).toBe(
+      'EXPIRED',
+    );
+
+    await t.h.app.close();
+  });
 });
