@@ -10,6 +10,7 @@ import {
   pharmacyOrderTotals,
   pickDefaultStore,
   segmentOf,
+  shouldShowHandoverCode,
   statusTone,
   taka,
   validateCheckoutForm,
@@ -165,5 +166,15 @@ describe('order helpers', () => {
     expect(pickDefaultStore([{ pharmacyId: 'declined_1' }], null, 'declined_1')?.pharmacyId).toBe(
       'declined_1',
     );
+  });
+
+  it('shows the handover code only after the pharmacy has accepted', () => {
+    expect(shouldShowHandoverCode('REQUESTED')).toBe(false);
+    expect(shouldShowHandoverCode('AWAITING_CUSTOMER')).toBe(false);
+    expect(shouldShowHandoverCode('ACCEPTED')).toBe(true);
+    expect(shouldShowHandoverCode('OUT_FOR_DELIVERY')).toBe(true);
+    expect(shouldShowHandoverCode('READY_FOR_PICKUP')).toBe(true);
+    expect(shouldShowHandoverCode('DELIVERED')).toBe(false);
+    expect(shouldShowHandoverCode('CANCELLED')).toBe(false);
   });
 });
