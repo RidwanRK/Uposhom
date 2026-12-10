@@ -1,0 +1,54 @@
+import type { StoreProfile } from '@uposhom/shared';
+
+export interface ProfileDraft {
+  name: string;
+  address: string;
+  phone: string;
+  hours: string;
+  pin: { lat: number; lng: number } | null;
+}
+
+export const EMPTY_PROFILE_DRAFT: ProfileDraft = {
+  name: '',
+  address: '',
+  phone: '',
+  hours: '',
+  pin: null,
+};
+
+/** Converts a server StoreProfile into local form state. */
+export function draftFromProfile(profile: StoreProfile): ProfileDraft {
+  return {
+    name: profile.name,
+    address: profile.address,
+    phone: profile.phone,
+    hours: profile.openingHours,
+    pin: profile.lat != null && profile.lng != null ? { lat: profile.lat, lng: profile.lng } : null,
+  };
+}
+
+/**
+ * Syncs server profile data into the form ONLY when the user has no unsaved edits (`!dirty`).
+ * Prevents background refetches (e.g. AppState resume invalidating queries) from wiping out
+ * fields the owner is currently editing or a map pin they just selected.
+ */
+export function syncProfileDraft(
+  current: ProfileDraft,
+  dirty: boolean,
+  serverProfile: StoreProfile | undefined,
+): ProfileDraft {
+  if (!serverProfile || dirty) return current;
+  return draftFromProfile(serverProfile);
+}
+
+/** Builds the PUT /pharmacies/me/profile request payload from local form state. */
+export function toProfilePayload(draft: ProfileDraft): StoreProfile {
+  return {
+    name: draft.name.trim(),
+    address: draft.address.trim(),
+    phone: draft.phone.trim(),
+    openingHours: draft.hours.trim(),
+    lat: draft.pin?.lat ?? null,
+    lng: draft.pin?.lng ?? null,
+  };
+}
