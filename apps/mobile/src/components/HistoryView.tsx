@@ -1,26 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { View } from 'react-native';
-import type { PatternCard, TimelineEntry } from '@uposhom/shared';
+import type { PatternCard } from '@uposhom/shared';
 import { api } from '../api/endpoints';
 import { qk, useEntitlements } from '../hooks/queries';
 import { useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { toBn } from '../utils/bangla';
-import { formatMonthKeyBn, formatShortDateBn } from '../utils/dates';
+import { formatMonthKeyBn } from '../utils/dates';
 import { Button } from './Button';
 import { Card } from './Card';
-import { Badge } from './Chip';
 import { Icon } from './Icon';
-import {
-  Banner,
-  Disclaimer,
-  EmptyState,
-  ErrorState,
-  IconTile,
-  Loading,
-  SectionTitle,
-} from './Misc';
+import { Banner, Disclaimer, ErrorState, Loading, SectionTitle } from './Misc';
+import { HistoryTimeline } from './HistoryTimeline';
 import { Text } from './Text';
 
 /**
@@ -39,12 +31,6 @@ export function HistoryView({ profileId }: { profileId: string | undefined }) {
 
   if (isLoading) return <Loading label={t('common.loading')} />;
   if (isError || !data) return <ErrorState error={error} onRetry={() => void refetch()} />;
-
-  const months = new Map<string, TimelineEntry[]>();
-  for (const e of data.timeline) {
-    const key = e.date.slice(0, 7);
-    months.set(key, [...(months.get(key) ?? []), e]);
-  }
 
   return (
     <View style={{ gap: 18 }}>
@@ -73,35 +59,7 @@ export function HistoryView({ profileId }: { profileId: string | undefined }) {
 
       <View style={{ gap: 12 }}>
         <SectionTitle>{t('insights.timeline')}</SectionTitle>
-        {data.timeline.length === 0 ? (
-          <EmptyState icon="history" title={t('insights.emptyTimeline')} />
-        ) : (
-          [...months.entries()].map(([key, entries]) => (
-            <View key={key} style={{ gap: 8 }}>
-              <Text variant="titleMedium" color="secondary">
-                {formatMonthKeyBn(key)}
-              </Text>
-              {entries.map((e) => (
-                <Card key={e.id} style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-                  <IconTile
-                    icon={e.kind === 'SYMPTOM' ? 'stethoscope' : 'pill'}
-                    tint={e.kind === 'SYMPTOM' ? 'rose' : 'mint'}
-                  />
-                  <View style={{ flex: 1, gap: 4 }}>
-                    <Text variant="titleMedium">{e.title}</Text>
-                    <Text variant="caption">
-                      {formatShortDateBn(`${e.date}T12:00:00+06:00`)} ·{' '}
-                      {e.kind === 'SYMPTOM' ? t('insights.kindSymptom') : t('insights.kindRx')}
-                    </Text>
-                    {e.therapeuticClass ? (
-                      <Badge label={e.therapeuticClass} tone="primary" />
-                    ) : null}
-                  </View>
-                </Card>
-              ))}
-            </View>
-          ))
-        )}
+        <HistoryTimeline entries={data.timeline} />
       </View>
 
       <Disclaimer text={t('insights.disclaimer')} />

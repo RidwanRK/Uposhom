@@ -8,6 +8,7 @@ import type { DraftItem } from '../store/draft';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH } from '../theme/spacing';
 import { toBn, toLatinDigits } from '../utils/bangla';
+import { formAndStrengthBn } from '../utils/drug';
 import {
   DURATION_STEPS,
   PATTERN_CHIPS,
@@ -20,7 +21,7 @@ import { Card } from './Card';
 import { Chip } from './Chip';
 import { Icon } from './Icon';
 import { Stepper } from './Misc';
-import { Segmented } from './Segmented';
+import { MEAL_CHOICES, isSleepTiming, mealChoiceLabel } from '../utils/meal';
 import { Switch56 } from './Switch56';
 import { Text } from './Text';
 import { TextField } from './TextField';
@@ -165,6 +166,7 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
                   backgroundColor: colors.tintMint,
                   borderRadius: 12,
                   paddingHorizontal: 12,
+                  paddingVertical: 8,
                   justifyContent: 'center',
                 }}
               >
@@ -172,9 +174,11 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
                   {d.nameEn}{' '}
                   <Text variant="bodyMedium">
                     {lang === 'bn' && d.nameBn !== d.nameEn ? `${d.nameBn} · ` : ''}
-                    {d.generic} {d.strength}
+                    {d.generic}
                   </Text>
                 </Text>
+                {/* The form tells apart medicines that share a name and strength (Napa tablet, Napa suppository). */}
+                <Text variant="caption">{formAndStrengthBn(d.form, d.strength)}</Text>
               </Pressable>
             ))}
           </View>
@@ -239,15 +243,22 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
 
       <View style={{ gap: 6 }}>
         <Text variant="titleMedium">{t('confirm.meal')}</Text>
-        <Segmented<MealRelation>
-          value={item.mealRelation}
-          onChange={(m) => onChange({ mealRelation: m })}
-          options={[
-            { value: 'AC', label: t('dose.mealAC') },
-            { value: 'PC', label: t('dose.mealPC') },
-            { value: 'WITH_MEAL', label: t('dose.mealWith') },
-          ]}
-        />
+        <View
+          accessibilityRole="radiogroup"
+          style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}
+        >
+          {MEAL_CHOICES.map((m: MealRelation) => (
+            <Chip
+              key={m}
+              label={mealChoiceLabel(t, m)}
+              selected={item.mealRelation === m}
+              onPress={() => onChange({ mealRelation: m })}
+            />
+          ))}
+        </View>
+        {isSleepTiming(item.mealRelation) ? (
+          <Text variant="caption">{t('confirm.mealOnceHint')}</Text>
+        ) : null}
       </View>
 
       <View style={{ gap: 6 }}>

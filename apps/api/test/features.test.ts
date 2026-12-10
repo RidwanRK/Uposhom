@@ -482,6 +482,56 @@ describe('voice', () => {
     ).toBe(400);
     await t.h.app.close();
   });
+
+  it('answers the app’s suggested questions from the schedule, in the app’s language', async () => {
+    const t = await setup();
+    await t.h.api(t.user, 'POST', '/prescriptions/new/confirm', {
+      profileId: t.self.id,
+      items: [
+        {
+          brandName: 'Seclo',
+          dosageStrength: '20mg',
+          form: 'Capsule',
+          parsedPattern: '0+0+1',
+          mealRelation: 'PC',
+          durationDays: 1,
+          isCritical: false,
+        },
+      ],
+    });
+    const ask = async (text: string, lang: string) =>
+      voiceQueryResponse.parse(
+        (
+          await t.h.api(
+            t.user,
+            'POST',
+            '/voice/query',
+            { profileId: t.self.id, text },
+            { 'accept-language': lang },
+          )
+        ).json(),
+      ).answerText;
+
+    const left = await ask('আজ কোন ওষুধ বাকি?', 'bn');
+    expect(left).toMatch(
+      /^আজ আর ১টি ওষুধ বাকি আছে:\n১\. Seclo 20mg, রাত [০-৯]{2}:[০-৯]{2}, খাবার পর$/,
+    );
+    expect(await ask('Which medicines are left today?', 'en-US,en;q=0.9')).toMatch(
+      /^1 more medicine left today:\n1\. Seclo 20mg, \d{1,2}:\d{2} PM, after food$/,
+    );
+
+    // Twenty minutes late and not yet answered, the dose is still the next one.
+    const [dose] = await t.store.doses.listForProfile(
+      t.self.id,
+      t.h.clock.now,
+      new Date(t.h.clock.now.getTime() + 86_400_000),
+    );
+    t.h.clock.now = new Date(dose!.dueAt.getTime() + 20 * 60_000);
+    expect(await ask('When is my next medicine?', 'en')).toMatch(
+      /^Your next medicine: Seclo 20mg, \d{1,2}:\d{2} PM, after food\.$/,
+    );
+    await t.h.app.close();
+  });
 });
 
 describe('insights', () => {
@@ -545,6 +595,18 @@ describe('generic medicine finder', () => {
     );
     expect(bangla.results.length).toBeGreaterThan(0);
     expect((await t.h.api(t.user, 'GET', '/drugs/search?q=')).json()).toEqual({ results: [] });
+
+    // The catalogue lists some medicines twice (Anol 50mg Tablet): each is offered once. The same
+    // name in another form (Napa Tablet, Napa Suppository) is a different medicine and stays.
+    for (const q of ['anol', 'aminophylline', 'napa']) {
+      const { results } = drugSearchResponse.parse(
+        (await t.h.api(t.user, 'GET', `/drugs/search?q=${q}`)).json(),
+      );
+      const keys = results.map((d) => `${d.nameEn}|${d.strength}|${d.form}`.toLowerCase());
+      expect(new Set(keys).size, q).toBe(keys.length);
+    }
+    const napa500 = latin.results.filter((d) => d.nameEn === 'Napa' && d.strength === '500mg');
+    expect(new Set(napa500.map((d) => d.form)).size).toBe(napa500.length);
 
     const alt = genericsResponse.parse(
       (await t.h.api(t.user, 'GET', '/drugs/generics?brand=Napa')).json(),

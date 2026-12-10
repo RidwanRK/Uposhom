@@ -68,11 +68,44 @@ export function createMultiAgentSystem(): MultiAgentSystem {
 }
 
 /**
+ * Schedule questions, in both app languages. The app's own suggested questions ("পরের ওষুধ কখন?",
+ * "আজ কোন ওষুধ বাকি?", "When is my next medicine?", "Which medicines are left today?") must all
+ * land here: anything else goes to a model that cannot see the doses. (`\b` only works next to Latin
+ * letters, so the Bangla patterns do without it.) Matched in NFC: য় and ড় arrive as one code point
+ * or two depending on the keyboard or recogniser.
+ */
+const SCHEDULE_PATTERNS: RegExp[] = [
+  /আজকের ওষুধ|আজকে কি ওষুধ|পরের ওষুধ|পরবর্তী ওষুধ|কখন ওষুধ|কখন খাব|ওষুধের সময়/,
+  /(ওষুধ|ঔষধ|ডোজ|আজ).*বাকি|বাকি.*(ওষুধ|ঔষধ|ডোজ)/,
+  /\bnext (dose|medicine|medication|pill|tablet)s?\b/i,
+  /\b(doses?|medicines?|medications?|pills?|tablets?)\b.*\b(left|remaining)\b/i,
+  /\b(left|remaining)\b.*\btoday\b/i,
+  /\btoday'?s? (doses?|medicines?|medications?|pills?|tablets?)\b/i,
+  /\b(doses?|medicines?|medications?|pills?|tablets?) (for )?today\b/i,
+  /\bschedule\b/i,
+].map((p) => new RegExp(p.source.normalize('NFC'), p.flags));
+
+/** Which schedule answer a schedule question wants: the next dose, what is left today, or all of today. */
+export type ScheduleQuestion = 'NEXT' | 'LEFT' | 'TODAY';
+
+export function classifyScheduleQuestion(inputText: string): ScheduleQuestion {
+  const text = inputText.normalize('NFC');
+  if (/পরের|পরবর্তী|\bnext\b/i.test(text)) return 'NEXT';
+  if (/বাকি|\b(left|remaining)\b/i.test(text)) return 'LEFT';
+  return 'TODAY';
+}
+
+/**
  * Deterministic router classifier for zero-latency triage routing.
  */
 export function classifyInboundIntent(inputText: string): {
   intent: 'EMERGENCY' | 'SCHEDULE' | 'GENERIC_FINDER' | 'SYMPTOM_JOURNAL' | 'GENERAL';
-  targetAgent: 'EmergencyAgent' | 'ScheduleQueryAgent' | 'GenericFinderAgent' | 'SymptomJournalAgent' | 'TriageAgent';
+  targetAgent:
+    | 'EmergencyAgent'
+    | 'ScheduleQueryAgent'
+    | 'GenericFinderAgent'
+    | 'SymptomJournalAgent'
+    | 'TriageAgent';
   redFlag?: RedFlagCheckResult;
 } {
   const redFlag = checkRedFlagKeywords(inputText);
@@ -84,22 +117,10 @@ export function classifyInboundIntent(inputText: string): {
     };
   }
 
-  const normalized = inputText.toLowerCase();
+  const text = inputText.normalize('NFC');
+  const normalized = text.toLowerCase();
 
-  // Schedule query keywords
-  const scheduleKeywords = [
-    'আজকের ওষুধ',
-    'পরের ওষুধ',
-    'কখন ওষুধ',
-    'কখন খাব',
-    'ওষুধের সময়',
-    'আজকে কি ওষুধ',
-    'next dose',
-    'today dose',
-    'schedule',
-    'কখন খাবো',
-  ];
-  if (scheduleKeywords.some((k) => normalized.includes(k))) {
+  if (SCHEDULE_PATTERNS.some((p) => p.test(text))) {
     return {
       intent: 'SCHEDULE',
       targetAgent: 'ScheduleQueryAgent',
@@ -118,7 +139,7 @@ export function classifyInboundIntent(inputText: string): {
     'generic',
     'substitute',
   ];
-  if (genericKeywords.some((k) => normalized.includes(k))) {
+  if (genericKeywords.some((k) => normalized.includes(k.normalize('NFC')))) {
     return {
       intent: 'GENERIC_FINDER',
       targetAgent: 'GenericFinderAgent',
@@ -142,7 +163,7 @@ export function classifyInboundIntent(inputText: string): {
     'headache',
     'vomit',
   ];
-  if (symptomKeywords.some((k) => normalized.includes(k))) {
+  if (symptomKeywords.some((k) => normalized.includes(k.normalize('NFC')))) {
     return {
       intent: 'SYMPTOM_JOURNAL',
       targetAgent: 'SymptomJournalAgent',

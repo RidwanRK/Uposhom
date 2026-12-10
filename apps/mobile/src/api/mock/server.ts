@@ -37,9 +37,10 @@ import type {
   StoreProfile,
 } from '@uposhom/shared';
 import { doseOpensAt, fallbackJournalQuestions, type PlannedQuestion } from '@uposhom/shared';
-import { dhakaDateKey, dhakaParts, formatTimeBn } from '../../utils/dates';
+import { dhakaDateKey, dhakaParts } from '../../utils/dates';
 import { checkRedFlag, EMERGENCY_MESSAGE } from '../../utils/redflag';
 import { toBn } from '../../utils/bangla';
+import { answerScheduleQuestion } from '../../utils/scheduleAnswer';
 import type { UploadFile } from '../client';
 import { BN_ALIASES, DRUGS, PATTERNS, REPORTS, TIMELINE, TRACES } from './seed';
 
@@ -160,7 +161,11 @@ function relationText(rel: MealRel): string {
       ? 'খাবার পর'
       : rel === 'WITH_MEAL'
         ? 'খাবারের সাথে'
-        : '';
+        : rel === 'BEFORE_SLEEP'
+          ? 'ঘুমানোর আগে'
+          : rel === 'AFTER_WAKING'
+            ? 'ঘুম থেকে উঠে'
+            : '';
 }
 type MealRel = ConfirmItem['mealRelation'];
 
@@ -1238,8 +1243,21 @@ route('POST', '/prescriptions/:id/confirm', true, async (req, _p, w) => {
     const courseDays = Math.min(Math.max(item.durationDays, 1), 14);
     slots.forEach((s, i) => {
       if (s === '0') return;
-      const anchor = profile.mealTimes[order[i] ?? 'morning'];
-      const shift = item.mealRelation === 'AC' ? -30 : item.mealRelation === 'PC' ? 30 : 0;
+      // Like the schedule engine: before sleep is an hour after the night meal, waking an hour
+      // before the morning one (the real server also refuses them for more than one dose a day).
+      const rel = item.mealRelation;
+      const slot = rel === 'BEFORE_SLEEP' ? 'night' : rel === 'AFTER_WAKING' ? 'morning' : order[i];
+      const anchor = profile.mealTimes[slot ?? 'morning'];
+      const shift =
+        rel === 'AC'
+          ? -30
+          : rel === 'PC'
+            ? 30
+            : rel === 'BEFORE_SLEEP'
+              ? 60
+              : rel === 'AFTER_WAKING'
+                ? -60
+                : 0;
       const hhmm = hhmmShift(anchor, shift);
       for (let off = 0; off < courseDays; off++) {
         const dose = makeDose(
@@ -1506,26 +1524,11 @@ route('POST', '/voice/query', true, async (req, _p, w) => {
   const { profileId, text } = bodyOf<{ profileId: string; text: string }>(req);
   await sleep(700);
   const now = Date.now();
-  const mine = w.doses
-    .filter((d) => d.profileId === profileId && dhakaDateKey(d.dueAt) === dhakaDateKey(now))
-    .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
-  const pending = mine.filter((d) => d.status === 'SCHEDULED' || d.status === 'SNOOZED');
-  const fmt = formatTimeBn;
-  if (/বাকি|আজ/.test(text)) {
-    if (pending.length === 0) return ok({ answerText: 'আজ আর কোনো ওষুধ বাকি নেই।' });
-    return ok({
-      answerText: `আজ আর ${toBn(pending.length)}টি ওষুধ বাকি আছে। ${pending.map((d) => `${fmt(d.dueAt)} ${d.medicineBn ?? d.medicine}`).join(', ')}।`,
-    });
-  }
-  const next = pending.find((d) => new Date(d.dueAt).getTime() >= now - 45 * MIN) ?? pending[0];
-  if (!next) return ok({ answerText: 'আজ আর কোনো ওষুধ বাকি নেই।' });
-  return ok({
-    answerText:
-      `পরের ওষুধ ${fmt(next.dueAt)}। ${next.medicineBn ?? next.medicine} ${next.instructions ?? ''}।`.replace(
-        /\s+/g,
-        ' ',
-      ),
-  });
+  const mine = w.doses.filter(
+    (d) => d.profileId === profileId && dhakaDateKey(d.dueAt) === dhakaDateKey(now),
+  );
+  // The phone's own schedule answer: Bangla and English questions, in the app's language.
+  return ok({ answerText: answerScheduleQuestion(mine, text, now) });
 });
 
 // ---- billing

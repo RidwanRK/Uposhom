@@ -85,6 +85,14 @@ export default function BatterySetup() {
     router.replace('/');
   };
 
+  // First run on a phone that is already set up (or cannot be): nothing to do here, so go on.
+  const allSet =
+    !!health &&
+    (!health.supported || (health.notifications && health.exactAlarms && health.batteryExempt));
+  useEffect(() => {
+    if (isFirst && allSet) void finish();
+  }, [isFirst, allSet]);
+
   return (
     <>
       <Header title={t('battery.title')} noBack={isFirst} />

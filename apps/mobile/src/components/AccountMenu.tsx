@@ -14,14 +14,12 @@ import { useCircle, usePremium } from '../hooks/queries';
 import { useT } from '../i18n';
 import { useSession } from '../store/session';
 import { toBn } from '../utils/bangla';
-import { colors, type TintName } from '../theme/colors';
+import { colors } from '../theme/colors';
 import { motion } from '../theme/motion';
-import { BORDER_WIDTH, MIN_TOUCH, elevation, radius } from '../theme/spacing';
-import { Button } from './Button';
-import { ContourLines } from './Decor';
+import { MIN_TOUCH, elevation, radius } from '../theme/spacing';
 import { Icon, type IconName } from './Icon';
 import { IconButton } from './IconButton';
-import { Avatar, IconTile } from './Misc';
+import { Avatar } from './Misc';
 import { PressableScale } from './Motion';
 import { PremiumBadge, PremiumCrown } from './PremiumBadge';
 import { Text } from './Text';
@@ -34,10 +32,10 @@ function localPhone(msisdn: string): string {
 }
 
 /**
- * The panel behind the ☰ button at the right of the family top bar, the pattern of Facebook's Menu
- * and Gmail's account panel: it slides in from the side the button is on, the account sits at the
- * top (with the Premium badge once the server says Premium), then the places to go. Back, the
- * backdrop and the close tile all shut it.
+ * The panel behind the ☰ button at the right of the family top bar, a navigation drawer as in Gmail
+ * or Google Drive: it slides in from the side the button is on, narrow enough that the app stays in
+ * view, with the account in a compact header (Premium badge, or a small upgrade chip) and then one
+ * line per place to go. Back, the backdrop and the close button all shut it.
  */
 export function AccountMenu({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const t = useT();
@@ -50,7 +48,8 @@ export function AccountMenu({ visible, onClose }: { visible: boolean; onClose: (
   // The account holder's own profile: SELF, else the first one the circle lists (theirs).
   const self = data?.profiles.find((p) => p.relationship === 'SELF') ?? data?.profiles[0];
 
-  const panelWidth = Math.min(width * 0.86, 380);
+  // A drawer, not a second screen: at most 300dp, and always at least 72dp of the app left showing.
+  const panelWidth = Math.min(width - 72, 300);
   const [mounted, setMounted] = useState(visible);
   const progress = useSharedValue(0);
 
@@ -108,208 +107,161 @@ export function AccountMenu({ visible, onClose }: { visible: boolean; onClose: (
         accessibilityViewIsModal
         accessibilityLabel={t('menu.title')}
       >
-        <View style={[styles.head, { paddingTop: insets.top + 12 }]}>
-          <ContourLines />
-          <View style={styles.headRow}>
-            <Text
-              variant="headlineMedium"
-              style={{ flex: 1, color: colors.onPrimary }}
-              accessibilityRole="header"
-            >
+        {/* The account, compact: who is signed in and their plan, as in Gmail's or Drive's drawer. */}
+        <View style={[styles.head, { paddingTop: insets.top + 8 }]}>
+          <View style={styles.headTop}>
+            <Text variant="titleMedium" style={styles.title} accessibilityRole="header">
               {t('menu.title')}
             </Text>
-            <IconButton tone="glass" icon="close" label={t('a11y.close')} onPress={onClose} />
+            <IconButton icon="close" label={t('a11y.close')} onPress={onClose} />
           </View>
-
-          {/* The account: who is signed in, and their plan. */}
-          <View style={styles.account}>
-            <View style={styles.accountRow}>
-              <View>
-                <Avatar
-                  emoji={self?.avatar}
-                  size={60}
-                  bg={colors.tintSky}
-                  border={premium ? colors.onTintSun : colors.outlineVariant}
-                />
-                {premium ? <PremiumCrown size={24} /> : null}
-              </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text variant="titleLarge" numberOfLines={2}>
-                  {name}
-                </Text>
-                {user?.email ? (
-                  <Text variant="bodyMedium" numberOfLines={1}>
-                    {user.email}
-                  </Text>
-                ) : null}
-                {user?.msisdn ? (
-                  <Text variant="monoSmall" numberOfLines={1}>
-                    {localPhone(user.msisdn)}
-                  </Text>
-                ) : null}
-              </View>
+          <View style={styles.accountRow}>
+            <View>
+              <Avatar
+                emoji={self?.avatar}
+                size={48}
+                bg={colors.tintSky}
+                border={premium ? colors.onTintSun : colors.outlineVariant}
+              />
+              {premium ? <PremiumCrown size={20} /> : null}
             </View>
-            {premium ? (
-              <PremiumBadge />
-            ) : (
-              <View style={{ gap: 8 }}>
-                <View style={styles.freePill}>
-                  <Text variant="labelSmall" style={{ color: colors.onSurfaceVariant }}>
-                    {t('menu.freePlan')}
-                  </Text>
-                </View>
-                <Text variant="caption">
-                  {t('menu.upgradeHint', { members: toBn(PROFILE_LIMITS.premium) })}
+            <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+              <Text variant="titleMedium" numberOfLines={1}>
+                {name}
+              </Text>
+              {user?.email ? (
+                <Text variant="caption" numberOfLines={1}>
+                  {user.email}
                 </Text>
-                <Button
-                  label={t('common.premiumTake')}
-                  icon="crown-outline"
-                  onPress={() => go('/premium')}
-                />
-              </View>
-            )}
+              ) : null}
+              {user?.msisdn ? (
+                <Text variant="caption" numberOfLines={1}>
+                  {localPhone(user.msisdn)}
+                </Text>
+              ) : null}
+            </View>
           </View>
+          {premium ? (
+            <View style={{ alignSelf: 'flex-start' }}>
+              <PremiumBadge />
+            </View>
+          ) : (
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityHint={t('menu.upgradeHint', { members: toBn(PROFILE_LIMITS.premium) })}
+              onPress={() => go('/premium')}
+              style={styles.upgrade}
+            >
+              <Text variant="labelSmall" style={{ color: colors.onSurfaceVariant }}>
+                {t('menu.freePlan')}
+              </Text>
+              <View style={styles.dot} />
+              <Icon name="crown-outline" size={16} color={colors.onTintSun} />
+              <Text variant="labelLarge" style={{ color: colors.onTintSun }}>
+                {t('common.premiumTake')}
+              </Text>
+            </PressableScale>
+          )}
         </View>
 
+        <Divider />
+
         <ScrollView
-          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 20 }]}
+          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 16 }]}
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.group}>
-            {self ? (
-              <>
-                <MenuRow
-                  icon="account-circle-outline"
-                  tint="sky"
-                  label={t('menu.profile')}
-                  sub={t('menu.profileSub')}
-                  onPress={() => go(`/profile/${self.id}`)}
-                />
-                <Divider style={ROW_INDENT} />
-              </>
-            ) : null}
+          {self ? (
             <MenuRow
-              icon="account-group-outline"
-              tint="peach"
-              label={t('menu.family')}
-              sub={t('menu.familySub')}
-              onPress={() => go('/family')}
+              icon="account-circle-outline"
+              label={t('menu.profile')}
+              onPress={() => go(`/profile/${self.id}`)}
             />
-            <Divider style={ROW_INDENT} />
-            <MenuRow
-              icon="cog-outline"
-              tint="mint"
-              label={t('menu.settings')}
-              sub={t('menu.settingsSub')}
-              onPress={() => go('/settings')}
-            />
-          </View>
+          ) : null}
+          <MenuRow
+            icon="account-group-outline"
+            label={t('menu.family')}
+            onPress={() => go('/family')}
+          />
+          <MenuRow
+            icon="clipboard-text-outline"
+            label={t('menu.orders')}
+            onPress={() => go('/orders')}
+          />
 
-          <View style={styles.group}>
-            <MenuRow
-              icon={premium ? 'crown' : 'crown-outline'}
-              tint="sun"
-              label={t('menu.premium')}
-              sub={premium ? t('menu.premiumSubOn') : t('menu.premiumSubOff')}
-              onPress={() => go('/premium')}
-            />
-            <Divider style={ROW_INDENT} />
-            <MenuRow
-              icon="clipboard-text-outline"
-              tint="peach"
-              label={t('menu.orders')}
-              onPress={() => go('/orders')}
-            />
-            <Divider style={ROW_INDENT} />
-            <MenuRow
-              icon="lifebuoy"
-              tint="lilac"
-              label={t('menu.help')}
-              onPress={() => go('/legal/support')}
-            />
-          </View>
+          <Divider style={styles.sectionGap} />
+
+          <MenuRow
+            icon={premium ? 'crown' : 'crown-outline'}
+            label={t('menu.premium')}
+            iconColor={colors.onTintSun}
+            onPress={() => go('/premium')}
+          />
+          <MenuRow icon="cog-outline" label={t('menu.settings')} onPress={() => go('/settings')} />
+          <MenuRow icon="lifebuoy" label={t('menu.help')} onPress={() => go('/legal/support')} />
         </ScrollView>
       </Animated.View>
     </Modal>
   );
 }
 
+/** One line per place, like an Android navigation drawer: icon, label, nothing else to read. */
 function MenuRow({
   icon,
-  tint,
   label,
-  sub,
+  iconColor = colors.onSurfaceVariant,
   onPress,
 }: {
   icon: IconName;
-  tint: TintName;
   label: string;
-  sub?: string;
+  iconColor?: string;
   onPress: () => void;
 }) {
   return (
     <PressableScale accessibilityRole="button" onPress={onPress} style={styles.row}>
-      <IconTile icon={icon} tint={tint} size={44} />
-      <View style={{ flex: 1, gap: 1 }}>
-        <Text variant="titleMedium">{label}</Text>
-        {sub ? (
-          <Text variant="caption" numberOfLines={1}>
-            {sub}
-          </Text>
-        ) : null}
-      </View>
-      <Icon name="chevron-right" size={24} color="onSurfaceVariant" />
+      <Icon name={icon} size={24} color={iconColor} />
+      <Text variant="titleMedium" style={{ flex: 1 }} numberOfLines={1}>
+        {label}
+      </Text>
     </PressableScale>
   );
 }
 
-/** Row separators start after the 44dp icon tile and its gap, in line with the label. */
-const ROW_INDENT = { marginLeft: 56 };
-
 const styles = StyleSheet.create({
-  backdrop: { backgroundColor: 'rgba(0,0,0,0.45)' },
+  backdrop: { backgroundColor: 'rgba(0,0,0,0.4)' },
   panel: {
     position: 'absolute',
     top: 0,
     bottom: 0,
     right: 0,
-    backgroundColor: colors.background,
-    borderTopLeftRadius: radius.xl,
-    borderBottomLeftRadius: radius.xl,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderTopLeftRadius: radius.lg,
+    borderBottomLeftRadius: radius.lg,
     overflow: 'hidden',
     ...elevation.bar,
   },
-  head: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: 16,
-    paddingBottom: 16,
-    gap: 12,
-    overflow: 'hidden',
-  },
-  headRow: { flexDirection: 'row', alignItems: 'center', paddingLeft: 4, minHeight: MIN_TOUCH },
-  account: {
-    backgroundColor: colors.surfaceContainerLowest,
-    borderRadius: radius.lg,
-    padding: 14,
-    gap: 12,
-    ...elevation.card,
-  },
+  head: { paddingHorizontal: 16, paddingBottom: 14, gap: 10 },
+  headTop: { flexDirection: 'row', alignItems: 'center', minHeight: MIN_TOUCH },
+  title: { flex: 1, color: colors.onSurfaceVariant },
   accountRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  freePill: {
+  upgrade: {
     alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surfaceContainer,
-  },
-  list: { padding: 16, gap: 14 },
-  group: {
-    backgroundColor: colors.surfaceContainerLowest,
-    borderRadius: radius.lg,
-    borderWidth: BORDER_WIDTH,
-    borderColor: colors.outlineVariant,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 36,
     paddingHorizontal: 12,
-    paddingVertical: 4,
+    borderRadius: radius.pill,
+    backgroundColor: colors.tintSun,
   },
-  row: { minHeight: MIN_TOUCH + 4, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  dot: { width: 4, height: 4, borderRadius: 2, backgroundColor: colors.onSurfaceVariant },
+  list: { paddingVertical: 8, paddingHorizontal: 8 },
+  sectionGap: { marginVertical: 8, marginHorizontal: 8 },
+  row: {
+    minHeight: 52,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    paddingHorizontal: 16,
+    borderRadius: radius.pill,
+  },
 });

@@ -1,6 +1,15 @@
 import { router, type Href } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -175,22 +184,22 @@ export function ProfileSwitcher() {
             {profiles.map((p) => {
               const current = p.id === profile?.id;
               return (
-                <Pressable
+                <MenuRow
                   key={p.id}
-                  accessibilityRole="menuitem"
-                  accessibilityState={{ selected: current }}
+                  selected={current}
                   onPress={() => {
                     setActive(p.id);
                     close();
                   }}
-                  style={({ pressed }) => [
-                    styles.option,
-                    current && styles.optionOn,
-                    pressed && !current && styles.optionPressed,
-                  ]}
+                  style={[styles.option, current && styles.optionOn]}
                 >
-                  <Avatar emoji={p.avatar} size={40} bg={colors.tintSky} />
-                  <View style={{ flex: 1 }}>
+                  <Avatar
+                    emoji={p.avatar}
+                    size={40}
+                    bg={colors.tintSky}
+                    border={current ? colors.primary : colors.outlineVariant}
+                  />
+                  <View style={styles.optionText}>
                     <Text variant="titleMedium" numberOfLines={1}>
                       {p.name}
                     </Text>
@@ -199,7 +208,7 @@ export function ProfileSwitcher() {
                     </Text>
                   </View>
                   {current ? <Icon name="check-circle" size={24} color="primary" /> : null}
-                </Pressable>
+                </MenuRow>
               );
             })}
           </ScrollView>
@@ -228,6 +237,37 @@ export function ProfileSwitcher() {
   );
 }
 
+/**
+ * A menu row. The pressed look is kept in state, not in a `style={({ pressed }) => ...}` function:
+ * NativeWind's wrapper drops function styles on Pressable, which left every row unstyled (a column of
+ * avatar, name and tick instead of one line).
+ */
+function MenuRow({
+  selected,
+  onPress,
+  style,
+  children,
+}: {
+  selected?: boolean;
+  onPress: () => void;
+  style: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  const [pressed, setPressed] = useState(false);
+  return (
+    <Pressable
+      accessibilityRole="menuitem"
+      accessibilityState={selected === undefined ? undefined : { selected }}
+      onPress={onPress}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
+      style={[style, pressed && !selected && styles.optionPressed]}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
 function MenuLink({
   icon,
   label,
@@ -238,16 +278,15 @@ function MenuLink({
   onPress: () => void;
 }) {
   return (
-    <Pressable
-      accessibilityRole="menuitem"
-      onPress={onPress}
-      style={({ pressed }) => [styles.link, pressed && styles.optionPressed]}
-    >
-      <Icon name={icon} size={24} color="primary" />
+    <MenuRow onPress={onPress} style={styles.link}>
+      <View style={styles.linkIcon}>
+        <Icon name={icon} size={22} color="primary" />
+      </View>
       <Text variant="titleMedium" style={{ flex: 1, color: colors.primary }}>
         {label}
       </Text>
-    </Pressable>
+      <Icon name="chevron-right" size={20} color="onSurfaceVariant" />
+    </MenuRow>
   );
 }
 
@@ -290,6 +329,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: radius.md,
   },
+  optionText: { flex: 1, minWidth: 0, gap: 1 },
   optionOn: { backgroundColor: colors.tintMint },
   optionPressed: { backgroundColor: colors.surfaceContainer },
   link: {
@@ -298,6 +338,15 @@ const styles = StyleSheet.create({
     gap: 12,
     minHeight: MIN_TOUCH,
     paddingHorizontal: 10,
+    paddingVertical: 4,
     borderRadius: radius.md,
+  },
+  linkIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.tintMint,
   },
 });

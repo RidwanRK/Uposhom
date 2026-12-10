@@ -27,6 +27,7 @@ import { IconTile } from './Misc';
 import { PressableScale } from './Motion';
 import { SkyBackdrop, SunMoon, deviceHour, skyAt } from './SkyScene';
 import { Text } from './Text';
+import { mealLabel } from '../utils/meal';
 
 /** The arc runs from 5 in the morning (left) to midnight (right). After midnight sits at the end. */
 const DAY_START_H = 5;
@@ -105,6 +106,8 @@ interface Slot {
   items: Dose[];
   state: SlotState;
   count: number;
+  /** Already taken (on time or late): shown in green beside the count still to take. */
+  taken: number;
   p: number;
 }
 
@@ -162,6 +165,7 @@ export function DayArc({
         items: g.items,
         state: slotState(g.items, now, !!firstPending && g.items.includes(firstPending)),
         count: pending || g.items.length,
+        taken: g.items.filter(isTaken).length,
         p: ps[i]!,
       };
     });
@@ -175,6 +179,14 @@ export function DayArc({
   const xOf = (p: number) => p * width;
   const yOf = (p: number) => Y_END - (Y_END - Y_PEAK) * Math.sin(Math.PI * p);
   const empty = slots.length === 0;
+  const totals = useMemo(
+    () => ({
+      taken: doses.filter(isTaken).length,
+      left: doses.filter((d) => PENDING.has(d.status)).length,
+      missed: doses.filter((d) => d.status === 'MISSED').length,
+    }),
+    [doses],
+  );
   const arcH = empty ? ARC_H_EMPTY : ARC_H;
   const crowded = slots.some((s) => Math.abs(xOf(s.p) - xOf(sunP)) < NODE_NEXT);
   const path = (from: number, to: number) => {
@@ -287,6 +299,36 @@ export function DayArc({
         ) : null}
       </View>
 
+      {/* The day so far in words: what is taken stands out in green, before what is left. */}
+      {!empty ? (
+        <View style={styles.summary} accessibilityRole="summary">
+          {totals.taken > 0 ? (
+            <View style={[styles.summaryPill, { backgroundColor: colors.taken }]}>
+              <Icon name="check-bold" size={14} color={colors.onTaken} />
+              <Text variant="labelLarge" style={{ color: colors.onTaken }}>
+                {tCount(t, 'home.arcTakenCount', totals.taken)}
+              </Text>
+            </View>
+          ) : null}
+          {totals.left > 0 ? (
+            <View style={[styles.summaryPill, styles.summaryPillLight]}>
+              <Icon name="clock-outline" size={14} color={colors.tertiary} />
+              <Text variant="labelLarge" style={{ color: colors.tertiary }}>
+                {tCount(t, 'home.arcLeftCount', totals.left)}
+              </Text>
+            </View>
+          ) : null}
+          {totals.missed > 0 ? (
+            <View style={[styles.summaryPill, styles.summaryPillLight]}>
+              <Icon name="alert" size={14} color={colors.emergency} />
+              <Text variant="labelLarge" style={{ color: colors.emergency }}>
+                {tCount(t, 'home.arcMissedCount', totals.missed)}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
       <SlotSheet
         slot={openSlot}
         now={now}
@@ -356,10 +398,17 @@ function ArcStop({
       {calling ? <Pulse x={x} y={y} size={size} color={look.bg} /> : null}
       <PressableScale
         accessibilityRole="button"
-        accessibilityLabel={`${bucketWord(slot.bucket)}, ${time}, ${medsLabel(
-          t,
-          slot.items.length,
-        )}, ${t(`home.arcState.${slot.state}`)}`}
+        accessibilityLabel={[
+          bucketWord(slot.bucket),
+          time,
+          medsLabel(t, slot.items.length),
+          slot.taken > 0 && slot.state !== 'done'
+            ? tCount(t, 'home.arcTakenCount', slot.taken)
+            : null,
+          t(`home.arcState.${slot.state}`),
+        ]
+          .filter(Boolean)
+          .join(', ')}
         accessibilityHint={t('home.arcHint')}
         hitSlop={10}
         onPress={onPress}
@@ -392,6 +441,15 @@ function ArcStop({
             {toBn(slot.count)}
           </Text>
         )}
+        {/* Some of this part of the day is already taken: a green tick with how many. */}
+        {slot.taken > 0 && slot.state !== 'done' ? (
+          <View style={styles.takenBadge} pointerEvents="none">
+            <Icon name="check-bold" size={11} color={colors.onTaken} />
+            <Text variant="labelSmall" style={{ color: colors.onTaken, lineHeight: 14 }}>
+              {toBn(slot.taken)}
+            </Text>
+          </View>
+        ) : null}
         {/* Late and due are both warm and both pulse: a shape, not only a colour, tells them apart. */}
         {slot.state === 'late' ? (
           <View style={styles.lateBadge} pointerEvents="none">
@@ -584,14 +642,7 @@ function SheetRow({
   const taken = isTaken(d);
   const late = d.status === 'SCHEDULED' && new Date(d.dueAt).getTime() < now;
   const badge = formAndStrengthBn(d.form, d.strength ?? '');
-  const meal =
-    d.mealRelation === 'AC'
-      ? t('dose.mealAC')
-      : d.mealRelation === 'PC'
-        ? t('dose.mealPC')
-        : d.mealRelation === 'WITH_MEAL'
-          ? t('dose.mealWith')
-          : null;
+  const meal = mealLabel(t, d.mealRelation);
   return (
     <View
       style={[
@@ -725,6 +776,38 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  takenBadge: {
+    position: 'absolute',
+    top: -6,
+    left: -8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 1,
+    minWidth: 24,
+    height: 22,
+    paddingHorizontal: 5,
+    borderRadius: 11,
+    backgroundColor: colors.taken,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  summary: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 6,
+    paddingTop: 2,
+    paddingBottom: 8,
+  },
+  summaryPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+  },
+  summaryPillLight: { backgroundColor: 'rgba(255,255,255,0.9)' },
   pulse: { position: 'absolute' },
   labelBox: { position: 'absolute', alignItems: 'center' },
   labelPill: {

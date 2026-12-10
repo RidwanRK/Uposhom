@@ -40,6 +40,12 @@ const userOf = (req: FastifyRequest): string => {
   return id;
 };
 
+/** The app sends its language as Accept-Language ('bn' or 'en'); anything but English means Bangla. */
+const langOf = (req: FastifyRequest): 'bn' | 'en' => {
+  const first = req.headers['accept-language']?.split(',')[0]?.trim().toLowerCase() ?? '';
+  return first === 'en' || first.startsWith('en-') ? 'en' : 'bn';
+};
+
 /**
  * Reads one multipart upload: the named file and any plain fields, in whatever order the app sent
  * them (its FormData puts the file first, then profileId).
@@ -134,7 +140,10 @@ export function featureRoutes(features: FeatureService) {
     });
     app.post('/voice/query', async (req) =>
       voiceQueryResponse.parse(
-        await features.voiceQuery(userOf(req), parse(voiceQueryBody, req.body)),
+        await features.voiceQuery(userOf(req), {
+          ...parse(voiceQueryBody, req.body),
+          lang: langOf(req),
+        }),
       ),
     );
 

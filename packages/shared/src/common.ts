@@ -32,7 +32,14 @@ export const authErrorCodes = [
 ] as const;
 export type AuthErrorCode = (typeof authErrorCodes)[number];
 
-export const mealRelation = z.enum(['AC', 'PC', 'WITH_MEAL', 'NONE']);
+export const mealRelation = z.enum([
+  'AC',
+  'PC',
+  'WITH_MEAL',
+  'NONE',
+  'BEFORE_SLEEP',
+  'AFTER_WAKING',
+]);
 export type MealRelation = z.infer<typeof mealRelation>;
 
 export const circleTier = z.enum(['FREE', 'PREMIUM']);

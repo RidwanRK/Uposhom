@@ -158,6 +158,8 @@ const MEAL_BN: Record<string, string> = {
   PC: 'খাবারের পরে',
   WITH_MEAL: 'খাবারের সাথে',
   NONE: '',
+  BEFORE_SLEEP: '',
+  AFTER_WAKING: 'ঘুম থেকে উঠে',
 };
 
 /** One deterministic Bangla line per confirmed prescription. No model is involved. */

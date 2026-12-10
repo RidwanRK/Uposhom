@@ -8,11 +8,7 @@
  */
 
 export type EmergencyCategory =
-  | 'CHEST_PAIN'
-  | 'SEVERE_DYSPNEA'
-  | 'SEVERE_BLEEDING'
-  | 'STROKE_SIGNS'
-  | 'UNCONSCIOUS';
+  'CHEST_PAIN' | 'SEVERE_DYSPNEA' | 'SEVERE_BLEEDING' | 'STROKE_SIGNS' | 'UNCONSCIOUS';
 
 export interface RedFlagCheckResult {
   isEmergency: boolean;
@@ -89,6 +85,20 @@ const RED_FLAG_RULES: RedFlagRule[] = [
 ];
 
 /**
+ * Bangla য় and ড় (and ঢ়) arrive as one code point or as a letter plus nukta, depending on the
+ * keyboard or speech recogniser. Patterns and input are both brought to NFC, so "কথা জড়িয়ে" or
+ * "জ্ঞান হারিয়ে" is caught however it was typed; zero-width joiners are dropped for the same reason.
+ */
+function unify(text: string): string {
+  return text.normalize('NFC').replace(/[‌‍]/g, '');
+}
+
+const RULES: RedFlagRule[] = RED_FLAG_RULES.map((rule) => ({
+  ...rule,
+  patterns: rule.patterns.map((p) => new RegExp(unify(p.source), p.flags)),
+}));
+
+/**
  * Deterministically checks user input text for life-threatening red-flag keywords.
  * Returns immediately with emergency instruction if any match is found.
  */
@@ -97,9 +107,9 @@ export function checkRedFlagKeywords(inputText: string): RedFlagCheckResult {
     return { isEmergency: false, emergencyNumber: '999' };
   }
 
-  const normalized = inputText.trim();
+  const normalized = unify(inputText.trim());
 
-  for (const rule of RED_FLAG_RULES) {
+  for (const rule of RULES) {
     for (const pattern of rule.patterns) {
       const match = normalized.match(pattern);
       if (match) {

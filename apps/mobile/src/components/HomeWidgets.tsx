@@ -16,6 +16,7 @@ import { PENDING, isTaken } from './DoseDay';
 import { Icon, type IconName } from './Icon';
 import { PressableScale } from './Motion';
 import { Text } from './Text';
+import { mealLabel } from '../utils/meal';
 
 /** The server takes an answer from this long before a dose is due (shared with DOSE_RULES). */
 export const ACTABLE_BEFORE_MIN = DOSE_ACTABLE_BEFORE_MINUTES;
@@ -201,10 +202,7 @@ export function NowCard({
 }
 
 function mealText(t: ReturnType<typeof useT>, d: Dose): string | null {
-  if (d.mealRelation === 'AC') return t('dose.mealAC');
-  if (d.mealRelation === 'PC') return t('dose.mealPC');
-  if (d.mealRelation === 'WITH_MEAL') return t('dose.mealWith');
-  return null;
+  return mealLabel(t, d.mealRelation);
 }
 
 /** A quiet action on the emerald hero: a frosted pill, white icon and label. */

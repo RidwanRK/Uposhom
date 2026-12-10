@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import * as Location from 'expo-location';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import type { DrugBrand, NearbyPharmacy } from '@uposhom/shared';
@@ -45,6 +45,14 @@ export default function Explore() {
   const [q, setQ] = useState('');
   const dq = useDebounced(q.trim(), 350);
   const [selected, setSelected] = useState<DrugBrand | null>(null);
+  // Opened from another screen with a medicine in mind (Health history): start the search with it.
+  const { q: linked } = useLocalSearchParams<{ q?: string }>();
+  useEffect(() => {
+    if (linked) {
+      setQ(linked);
+      setSelected(null);
+    }
+  }, [linked]);
 
   const search = useQuery({
     queryKey: ['drug-search', dq],

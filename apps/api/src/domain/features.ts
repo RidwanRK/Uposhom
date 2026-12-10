@@ -57,6 +57,11 @@ import type {
 } from './types.js';
 
 const DAY = 86_400_000;
+/**
+ * "What is my next medicine?" still names a dose this late and not yet answered, the same window as
+ * the app's own answer when the server cannot be reached (apps/mobile/src/utils/scheduleAnswer.ts).
+ */
+const NEXT_DOSE_LATE_MS = 45 * 60_000;
 /** Enough journal rows for a month of several entries a day. */
 const PERIOD_LOG_LIMIT = 500;
 const newId = (prefix: string) => `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
@@ -501,16 +506,16 @@ export function createFeatureService(deps: FeatureDeps) {
 
   /**
    * POST /voice/query: C's triage router answers ("what is my next medicine?") from this profile's
-   * real doses. Every run is traced for the admin trace screen.
+   * real doses, in the app's language. Every run is traced for the admin trace screen.
    */
   async function voiceQuery(
     userId: string,
-    body: { profileId: string; text: string },
+    body: { profileId: string; text: string; lang: 'bn' | 'en' },
   ): Promise<{ answerText: string }> {
     await domain.access(userId, body.profileId, false);
     const text = body.text.trim().slice(0, 500);
     if (!text) throw new DomainError('INVALID_INPUT', 400);
-    return { answerText: await askRouter(userId, body.profileId, text, 'VOICE') };
+    return { answerText: await askRouter(userId, body.profileId, text, 'VOICE', body.lang) };
   }
 
   /**
@@ -550,12 +555,13 @@ export function createFeatureService(deps: FeatureDeps) {
     };
   }
 
-  /** The triage router over one profile's own doses, read-only, traced. */
+  /** The triage router over one profile's own doses, read-only, traced. SMS answers in Bangla. */
   async function askRouter(
     userId: string | null,
     profileId: string,
     text: string,
     channel: 'VOICE' | 'SMS',
+    lang: 'bn' | 'en' = 'bn',
   ): Promise<string> {
     const toInfo = (
       d: Awaited<ReturnType<DomainStore['doses']['listForProfile']>>[number],
@@ -573,7 +579,9 @@ export function createFeatureService(deps: FeatureDeps) {
             ? 'SNOOZED'
             : d.status === 'SCHEDULED'
               ? 'SCHEDULED'
-              : 'MISSED',
+              : d.status === 'SKIPPED'
+                ? 'SKIPPED'
+                : 'MISSED',
     });
     // Only ever this profile's doses, whatever id the router passes back.
     const doseFetcher = {
@@ -584,9 +592,13 @@ export function createFeatureService(deps: FeatureDeps) {
         ).map(toInfo);
       },
       async getNextDose() {
-        const now = deps.now();
+        const now = deps.now().getTime();
         const next = (
-          await store.doses.listForProfile(profileId, now, new Date(now.getTime() + DAY))
+          await store.doses.listForProfile(
+            profileId,
+            new Date(now - NEXT_DOSE_LATE_MS),
+            new Date(now + DAY),
+          )
         ).find((d) => d.status === 'SCHEDULED' || d.status === 'SNOOZED');
         return next ? toInfo(next) : null;
       },
@@ -596,6 +608,7 @@ export function createFeatureService(deps: FeatureDeps) {
         profileId,
         channel,
         doseFetcher,
+        lang,
         useLiveModel: true,
         onTrace: async (t) => {
           await domain.recordTrace({
@@ -666,10 +679,26 @@ export function createFeatureService(deps: FeatureDeps) {
 
   // ---------------------------------------------------------------- drugs
 
+  /**
+   * The catalogue merges two sources, so the same medicine (name, strength and form) can be listed
+   * twice. Only the best-ranked copy is kept; the same name in another form (Napa 500mg Tablet and
+   * Suppository) is a different medicine and stays.
+   */
   function searchDrugs(q: string): { results: DrugBrand[] } {
     const query = q.trim().slice(0, 60);
     if (!query) return { results: [] };
-    return { results: autocompleteBrandNames(query, 12).map((c) => toDrugBrand(c.drug)) };
+    const seen = new Set<string>();
+    const results: DrugBrand[] = [];
+    for (const { drug } of autocompleteBrandNames(query, 24)) {
+      const key = [drug.nameEn, drug.strength, drug.form]
+        .map((s) => s.trim().toLowerCase())
+        .join('|');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      results.push(toDrugBrand(drug));
+      if (results.length === 12) break;
+    }
+    return { results };
   }
 
   function generics(brand: string): GenericsResponse {

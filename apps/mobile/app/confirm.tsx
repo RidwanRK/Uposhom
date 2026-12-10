@@ -1,7 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { api } from '../src/api/endpoints';
 import { BottomSheet } from '../src/components/BottomSheet';
 import { Button } from '../src/components/Button';
@@ -36,6 +44,7 @@ export default function Confirm() {
   const [message, setMessage] = useState<string | null>(null);
   const [success, setSuccess] = useState<{ count: number; summary: string } | null>(null);
 
+  /** A scanned prescription; without a photo the medicines were typed in by hand. */
   const hasImage = !!imageUri;
   const topHeight = Math.round(height * 0.4);
 
@@ -111,7 +120,7 @@ export default function Confirm() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Header
-        title={t('confirm.title')}
+        title={hasImage ? t('confirm.title') : t('confirm.titleManual')}
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))}
       />
 
@@ -145,74 +154,83 @@ export default function Confirm() {
         </View>
       ) : null}
 
-      <ScrollView
+      {/* The list and the confirm bar rise above the keyboard, so the field being typed stays in view. */}
+      <KeyboardAvoidingView
         style={{ flex: 1 }}
-        contentContainerStyle={styles.list}
-        keyboardShouldPersistTaps="handled"
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        <Text variant="bodyLarge">{t('confirm.reviewHint')}</Text>
-        {hasImage ? <Text variant="caption">{t('confirm.pinchHint')}</Text> : null}
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={styles.list}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Text variant="bodyLarge">
+            {hasImage ? t('confirm.reviewHint') : t('confirm.reviewHintManual')}
+          </Text>
+          {hasImage ? <Text variant="caption">{t('confirm.pinchHint')}</Text> : null}
 
-        {profiles.length > 1 ? (
-          <View style={{ gap: 6 }}>
-            <Text variant="titleMedium">{t('confirm.forWhom')}</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {profiles.map((p) => (
-                <Chip
-                  key={p.id}
-                  label={p.name}
-                  selected={p.id === profile?.id}
-                  onPress={() => setActive(p.id)}
-                />
-              ))}
+          {profiles.length > 1 ? (
+            <View style={{ gap: 6 }}>
+              <Text variant="titleMedium">{t('confirm.forWhom')}</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {profiles.map((p) => (
+                  <Chip
+                    key={p.id}
+                    label={p.name}
+                    selected={p.id === profile?.id}
+                    onPress={() => setActive(p.id)}
+                  />
+                ))}
+              </View>
             </View>
-          </View>
-        ) : null}
+          ) : null}
 
-        {profile?.allergies ? (
-          <Banner
-            icon="alert-octagon-outline"
-            text={t('confirm.allergyReminder', { text: profile.allergies })}
+          {profile?.allergies ? (
+            <Banner
+              icon="alert-octagon-outline"
+              text={t('confirm.allergyReminder', { text: profile.allergies })}
+            />
+          ) : null}
+
+          {items.map((item, idx) => (
+            <ConfirmItemCard
+              key={item.key}
+              item={item}
+              index={idx}
+              errors={errors[item.key]}
+              onChange={(patch) => update(item.key, patch)}
+              onRemove={() => remove(item.key)}
+            />
+          ))}
+          {items.length === 0 ? (
+            <Text variant="bodyLarge" style={{ textAlign: 'center' }}>
+              {t('confirm.noItems')}
+            </Text>
+          ) : null}
+          {/* Adding another medicine belongs after the last one, where the list ends. */}
+          <Button label={t('confirm.addMore')} variant="secondary" icon="plus" onPress={add} />
+        </ScrollView>
+
+        <ActionBar>
+          {message ? (
+            <Text
+              variant="bodyMedium"
+              style={{ color: colors.emergency, textAlign: 'center' }}
+              accessibilityLiveRegion="assertive"
+            >
+              {message}
+            </Text>
+          ) : null}
+          <Button
+            // Typed in by hand there may be no prescription at all, only medicines.
+            label={hasImage ? t('confirm.confirm') : t('confirm.confirmManual')}
+            size="lg"
+            icon="check-all"
+            loading={busy}
+            onPress={confirm}
           />
-        ) : null}
-
-        {items.map((item, idx) => (
-          <ConfirmItemCard
-            key={item.key}
-            item={item}
-            index={idx}
-            errors={errors[item.key]}
-            onChange={(patch) => update(item.key, patch)}
-            onRemove={() => remove(item.key)}
-          />
-        ))}
-        {items.length === 0 ? (
-          <Text variant="bodyLarge" style={{ textAlign: 'center' }}>
-            {t('confirm.noItems')}
-          </Text>
-        ) : null}
-        {/* Adding another medicine belongs after the last one, where the list ends. */}
-        <Button label={t('confirm.addMore')} variant="secondary" icon="plus" onPress={add} />
-      </ScrollView>
-
-      <ActionBar>
-        {message ? (
-          <Text
-            variant="bodyMedium"
-            style={{ color: colors.emergency, textAlign: 'center' }}
-            accessibilityLiveRegion="assertive"
-          >
-            {message}
-          </Text>
-        ) : null}
-        <Button
-          label={t('confirm.confirm')}
-          size="lg"
-          icon="check-all"
-          loading={busy}
-          onPress={confirm}
-        />
-      </ActionBar>
+        </ActionBar>
+      </KeyboardAvoidingView>
 
       <BottomSheet
         visible={!!success}
