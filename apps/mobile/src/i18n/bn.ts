@@ -197,6 +197,7 @@ export const bn = {
       title: 'কয়েকটি অনুমতি দরকার',
       notifications: 'বিজ্ঞপ্তি',
       notificationsWhy: 'ওষুধের সময় হলে আপনাকে মনে করিয়ে দিতে।',
+      notificationsWhyPharmacy: 'নতুন অর্ডার এলে আপনাকে জানাতে।',
       camera: 'ক্যামেরা',
       cameraWhy: 'প্রেসক্রিপশনের ছবি তুলতে।',
       microphone: 'মাইক্রোফোন',

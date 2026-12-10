@@ -202,6 +202,7 @@ export const en: Dictionary<typeof bn> = {
       title: 'A few permissions are needed',
       notifications: 'Notifications',
       notificationsWhy: 'To remind you when it is time for a medicine.',
+      notificationsWhyPharmacy: 'To alert you when a new order arrives.',
       camera: 'Camera',
       cameraWhy: 'To take photos of prescriptions.',
       microphone: 'Microphone',
