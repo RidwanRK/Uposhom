@@ -58,12 +58,12 @@ describe('pharmacy store profile draft sync', () => {
     expect(afterSave.pin).toBeNull();
   });
 
-  it('builds a trimmed StoreProfile payload', () => {
+  it('builds a trimmed StoreProfile payload and converts Bangla phone digits to Latin', () => {
     expect(
       toProfilePayload({
         name: '  Shanti Pharmacy  ',
         address: ' Mirpur 10 ',
-        phone: ' 01744444444 ',
+        phone: ' ০১৭৪৪৪৪৪৪৪৪ ',
         hours: ' 9am - 11pm ',
         pin: { lat: 23.81, lng: 90.36 },
       }),

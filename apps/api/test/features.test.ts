@@ -753,6 +753,24 @@ describe('pharmacies', () => {
     ]);
     await t.h.app.close();
   });
+
+  it('normalizes Bangla digits in store phone numbers to Latin digits', async () => {
+    const t = await setup();
+    const owner = await t.h.addUser('tel:8801788888888', {
+      msisdn: '8801788888888',
+      accountType: 'PHARMACY',
+    });
+    const put = await t.h.api(owner, 'PUT', '/pharmacies/me/profile', {
+      name: 'Bangla Digit Pharmacy',
+      address: 'Mirpur 10',
+      phone: '০১৭৮৮৮৮৮৮৮৮',
+      openingHours: '9am - 11pm',
+    });
+    expect(put.statusCode).toBe(200);
+    const me = myPharmacyResponse.parse((await t.h.api(owner, 'GET', '/pharmacies/me')).json());
+    expect(me.profile.phone).toBe('01788888888');
+    await t.h.app.close();
+  });
 });
 
 describe('account settings', () => {
