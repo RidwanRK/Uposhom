@@ -38,6 +38,20 @@ export const qk = {
   prescriptions: ['orderPrescriptions'] as const,
 };
 
+/**
+ * Invalidates every cached query whose data depends on whether the account is Premium / Partner
+ * (family circle limits, entitlements, pharmacy partner/priority badges, and pharmacy dashboard).
+ * Call after both subscribing and cancelling / opting out.
+ */
+export function invalidateSubscriptionDependents(qc: {
+  invalidateQueries: (opts: { queryKey: readonly unknown[] }) => unknown;
+}): void {
+  void qc.invalidateQueries({ queryKey: qk.circle });
+  void qc.invalidateQueries({ queryKey: qk.entitlements });
+  void qc.invalidateQueries({ queryKey: qk.pharmacyMe });
+  void qc.invalidateQueries({ queryKey: qk.pharmacyOrders });
+}
+
 /** Re-render on a timer, e.g. to flip a dose to "overdue" without a refetch. */
 export function useNow(intervalMs = 30000): number {
   const [now, setNow] = useState(Date.now());
