@@ -784,6 +784,49 @@ describe('pharmacies', () => {
     );
     await t.h.app.close();
   });
+
+  it('finds pharmacies in cities outside Dhaka (e.g. Chattogram) while falling back to Dhaka for abroad emulators', async () => {
+    const t = await setup();
+    const ctgOwner = await t.h.addUser('tel:8801799990001', {
+      msisdn: '8801799990001',
+      accountType: 'PHARMACY',
+    });
+    const dhakaOwner = await t.h.addUser('tel:8801799990002', {
+      msisdn: '8801799990002',
+      accountType: 'PHARMACY',
+    });
+    // Chattogram (GEC Circle: ~215 km from Dhaka)
+    await t.h.api(ctgOwner, 'PUT', '/pharmacies/me/profile', {
+      name: 'Chattogram Pharma',
+      address: 'GEC Circle, Chattogram',
+      phone: '01799990001',
+      openingHours: '9am - 11pm',
+      lat: 22.3591,
+      lng: 91.8215,
+    });
+    // Central Dhaka
+    await t.h.api(dhakaOwner, 'PUT', '/pharmacies/me/profile', {
+      name: 'Dhaka Central Pharma',
+      address: 'Gulshan, Dhaka',
+      phone: '01799990002',
+      openingHours: '9am - 11pm',
+      lat: 23.8103,
+      lng: 90.4125,
+    });
+
+    const ctg = pharmaciesResponse.parse(
+      (await t.h.api(t.user, 'GET', '/pharmacies?lat=22.36&lng=91.82&radiusKm=5')).json(),
+    );
+    expect(ctg.pharmacies.map((p) => p.name)).toEqual(['Chattogram Pharma']);
+
+    // Abroad emulator (Mountain View, CA) still falls back to central Dhaka
+    const abroad = pharmaciesResponse.parse(
+      (await t.h.api(t.user, 'GET', '/pharmacies?lat=37.422&lng=-122.084&radiusKm=5')).json(),
+    );
+    expect(abroad.pharmacies.map((p) => p.name)).toEqual(['Dhaka Central Pharma']);
+
+    await t.h.app.close();
+  });
 });
 
 describe('account settings', () => {
