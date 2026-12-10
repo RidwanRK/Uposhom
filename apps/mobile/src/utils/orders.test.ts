@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setCurrentLang } from '../i18n/lang';
-import { minutesLeft, segmentOf, statusTone, taka } from './orders';
+import { minutesLeft, pharmacyOrderTotals, segmentOf, statusTone, taka } from './orders';
 
 describe('order helpers', () => {
   beforeEach(() => setCurrentLang('bn'));
@@ -41,5 +41,35 @@ describe('order helpers', () => {
     expect(minutesLeft('2026-12-06T10:12:30Z', now)).toBe(13);
     expect(minutesLeft('2026-12-06T09:50:00Z', now)).toBe(0);
     expect(minutesLeft(null, now)).toBeNull();
+  });
+
+  it('drops deliveryFee and total to 0 when all medicines are marked unavailable on a REQUESTED order', () => {
+    const order = {
+      status: 'REQUESTED' as const,
+      items: [
+        { drugId: 'a', lineTotal: 12 },
+        { drugId: 'b', lineTotal: 180 },
+      ],
+      itemsTotal: 192,
+      deliveryFee: 50,
+    };
+    expect(pharmacyOrderTotals(order, { a: true, b: true })).toEqual({
+      haveCount: 2,
+      itemsTotal: 192,
+      deliveryFee: 50,
+      total: 242,
+    });
+    expect(pharmacyOrderTotals(order, { a: true, b: false })).toEqual({
+      haveCount: 1,
+      itemsTotal: 12,
+      deliveryFee: 50,
+      total: 62,
+    });
+    expect(pharmacyOrderTotals(order, { a: false, b: false })).toEqual({
+      haveCount: 0,
+      itemsTotal: 0,
+      deliveryFee: 0,
+      total: 0,
+    });
   });
 });
