@@ -918,6 +918,9 @@ export const en: Dictionary<typeof bn> = {
     prescriptionHint: "If attached, the pharmacy sees the prescription's medicine list.",
     findStores: 'See stores and prices',
     noStores: 'No nearby store can take this order. Try "Pick up at the store".',
+    storeUnavailable:
+      'The store you chose cannot deliver to this address. Try "Pick up at the store" or choose another store below.',
+    addressRequired: 'Enter your delivery address.',
     hasAll: 'Has all the medicines',
     hasSome: '{{n}} of {{total}} in stock',
     stockUnknown: 'No stock information',

@@ -1,5 +1,5 @@
 import type { OrderStatus } from '@uposhom/shared';
-import { toBn } from './bangla';
+import { toBn, toLatinDigits } from './bangla';
 
 /** The pharmacy's three lists. */
 export type OrderSegment = 'NEW' | 'ACTIVE' | 'DONE';
@@ -60,6 +60,33 @@ export function canStartOrderFromStore(
   cartCount: number,
 ): boolean {
   return cartCount > 0 || (selectedDrug !== null && selectedDrug.indicativePrice > 0);
+}
+
+const BD_MOBILE = /^(\+?88)?01[3-9]\d{8}$/;
+
+export interface CheckoutValidation {
+  nameMissing: boolean;
+  phoneInvalid: boolean;
+  addressMissing: boolean;
+  isValid: boolean;
+}
+
+/** Validates customer contact & delivery fields on Checkout so inline errors can be shown. */
+export function validateCheckoutForm(input: {
+  name: string;
+  phone: string;
+  address: string;
+  delivery: boolean;
+}): CheckoutValidation {
+  const nameMissing = input.name.trim().length === 0;
+  const phoneInvalid = !BD_MOBILE.test(toLatinDigits(input.phone).replace(/[\s-]/g, ''));
+  const addressMissing = input.delivery && input.address.trim().length === 0;
+  return {
+    nameMissing,
+    phoneInvalid,
+    addressMissing,
+    isValid: !nameMissing && !phoneInvalid && !addressMissing,
+  };
 }
 
 /**

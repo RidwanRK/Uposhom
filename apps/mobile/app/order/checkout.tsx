@@ -35,9 +35,7 @@ import { toBn, toLatinDigits } from '../../src/utils/bangla';
 import { formatShortDateBn } from '../../src/utils/dates';
 import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
 import { errorMessage } from '../../src/utils/errors';
-import { taka } from '../../src/utils/orders';
-
-const BD_MOBILE = /^(\+?88)?01[3-9]\d{8}$/;
+import { taka, validateCheckoutForm } from '../../src/utils/orders';
 
 /**
  * Ordering, on one screen: the medicines (quantities can change), delivery or pickup, contact
@@ -64,9 +62,9 @@ export default function Checkout() {
   const [prescriptionId, setPrescriptionId] = useState<string | null>(null);
   // A store chosen in Explore ("Order online from this store") comes first until changed.
   const params = useLocalSearchParams<{ store?: string }>();
-  const [storeId, setStoreId] = useState<string | null>(
-    typeof params.store === 'string' ? params.store : null,
-  );
+  const requestedStoreId = typeof params.store === 'string' ? params.store : null;
+  const [storeId, setStoreId] = useState<string | null>(requestedStoreId);
+  const [touched, setTouched] = useState<{ name?: boolean; phone?: boolean; address?: boolean }>({});
   const [message, setMessage] = useState<string | null>(null);
 
   const delivery = fulfilment === 'DELIVERY';
@@ -140,6 +138,11 @@ export default function Checkout() {
   const stores = quote.data?.stores ?? [];
   // The best store is chosen until the customer picks another.
   const chosen: QuoteStore | undefined = stores.find((s) => s.pharmacyId === storeId) ?? stores[0];
+  const requestedStoreMissing =
+    !!quote.data &&
+    !!requestedStoreId &&
+    storeId === requestedStoreId &&
+    !stores.some((s) => s.pharmacyId === requestedStoreId);
 
   const place = useMutation({
     mutationFn: () => {
@@ -168,13 +171,12 @@ export default function Checkout() {
     onError: (e) => setMessage(errorMessage(e, t)),
   });
 
-  const phoneOk = BD_MOBILE.test(toLatinDigits(phone).replace(/[\s-]/g, ''));
+  const validation = validateCheckoutForm({ name, phone, address, delivery });
   const ready =
     !!chosen &&
     chosen.total !== null &&
-    name.trim().length > 0 &&
-    phoneOk &&
-    (!delivery || (!!coords && address.trim().length > 0));
+    validation.isValid &&
+    (!delivery || !!coords);
 
   if (items.length === 0) {
     return (
@@ -295,17 +297,40 @@ export default function Checkout() {
             <TextField
               label={t('order.address')}
               value={address}
-              onChangeText={setAddress}
+              onChangeText={(v) => {
+                setAddress(v);
+                setTouched((prev) => ({ ...prev, address: true }));
+              }}
+              onBlur={() => setTouched((prev) => ({ ...prev, address: true }))}
+              error={touched.address && validation.addressMissing ? t('order.addressRequired') : undefined}
               multiline
             />
           ) : null}
-          <TextField label={t('order.name')} value={name} onChangeText={setName} />
+          <TextField
+            label={t('order.name')}
+            value={name}
+            onChangeText={(v) => {
+              setName(v);
+              setTouched((prev) => ({ ...prev, name: true }));
+            }}
+            onBlur={() => setTouched((prev) => ({ ...prev, name: true }))}
+            error={touched.name && validation.nameMissing ? t('auth.signup.nameRequired') : undefined}
+          />
           <TextField
             label={t('order.phone')}
             value={phone}
-            onChangeText={setPhone}
+            onChangeText={(v) => {
+              setPhone(v);
+              setTouched((prev) => ({ ...prev, phone: true }));
+            }}
+            onBlur={() => setTouched((prev) => ({ ...prev, phone: true }))}
             keyboardType="phone-pad"
             hint={t('order.phoneHint')}
+            error={
+              (touched.phone || phone.trim().length > 0) && validation.phoneInvalid
+                ? t('auth.phone.invalid')
+                : undefined
+            }
           />
           <TextField label={t('order.note')} value={note} onChangeText={setNote} />
         </Card>
@@ -341,6 +366,9 @@ export default function Checkout() {
         ) : null}
         {quote.data && stores.length === 0 ? (
           <EmptyState icon="store-off-outline" title={t('order.noStores')} />
+        ) : null}
+        {requestedStoreMissing && stores.length > 0 ? (
+          <Banner icon="information-outline" text={t('order.storeUnavailable')} />
         ) : null}
         {stores.map((s) => (
           <StoreChoice
