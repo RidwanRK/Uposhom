@@ -850,6 +850,8 @@ export const en: Dictionary<typeof bn> = {
     },
     stockTitle: 'My stock',
     stockSearch: 'Search medicines',
+    stockAll: 'All',
+    clearSearch: 'Clear search',
     inStock: 'In stock',
     outOfStock: 'Out of stock',
     updated: 'Updated: {{when}}',

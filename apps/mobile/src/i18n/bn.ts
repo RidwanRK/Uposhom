@@ -847,6 +847,8 @@ export const bn = {
     },
     stockTitle: 'আমার স্টক',
     stockSearch: 'ওষুধ খুঁজুন',
+    stockAll: 'সব',
+    clearSearch: 'খোঁজা মুছুন',
     inStock: 'স্টকে আছে',
     outOfStock: 'স্টক শেষ',
     updated: 'আপডেট: {{when}}',

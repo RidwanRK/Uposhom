@@ -1,4 +1,4 @@
-import type { MyPharmacyResponse, StoreProfile } from '@uposhom/shared';
+import type { MyPharmacyResponse, StockStatus, StoreProfile } from '@uposhom/shared';
 import { toLatinDigits } from './bangla';
 
 export interface ProfileDraft {
@@ -75,4 +75,21 @@ export function setupActionTarget(
     return { route: '/(pharmacy)/stock', isStockOnly: true };
   }
   return { route: '/(pharmacy)/profile', isStockOnly: false };
+}
+
+export type StockFilter = 'ALL' | StockStatus;
+
+/** Filters the store's stock rows by search query (English or Bangla) and stock status. */
+export function filterStockRows<T extends { nameEn: string; nameBn: string; status: StockStatus }>(
+  stock: readonly T[],
+  query: string,
+  filter: StockFilter,
+): T[] {
+  const trimmed = query.trim();
+  const lower = trimmed.toLowerCase();
+  return stock.filter((r) => {
+    if (filter !== 'ALL' && r.status !== filter) return false;
+    if (!trimmed) return true;
+    return r.nameEn.toLowerCase().includes(lower) || r.nameBn.includes(trimmed);
+  });
 }
