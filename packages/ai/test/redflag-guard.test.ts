@@ -110,4 +110,24 @@ describe('Deterministic Red-Flag Emergency Keyword Guard', () => {
       expect(result.category).toBeUndefined();
     });
   });
+
+  describe('Bangla letters typed either way', () => {
+    // য় ড় as one code point (U+09DF, U+09DC) or as a letter plus nukta (U+09AF/U+09A1 + U+09BC).
+    const forms = [
+      { name: 'one code point', ya: 'য়', rra: 'ড়' },
+      { name: 'letter plus nukta', ya: 'য়', rra: 'ড়' },
+    ];
+    it.each(forms)('catches slurred speech and fainting written as $name', ({ ya, rra }) => {
+      const slurred = checkRedFlagKeywords(`কথা জ${rra}ি${ya}ে যাচ্ছে`);
+      expect(slurred.isEmergency).toBe(true);
+      expect(slurred.category).toBe('STROKE_SIGNS');
+      const fainted = checkRedFlagKeywords(`জ্ঞান হারি${ya}ে ফেলেছে`);
+      expect(fainted.isEmergency).toBe(true);
+      expect(fainted.category).toBe('UNCONSCIOUS');
+    });
+
+    it('ignores zero-width joiners inside a word', () => {
+      expect(checkRedFlagKeywords('বুকে‌ ব্যথা').isEmergency).toBe(true);
+    });
+  });
 });
