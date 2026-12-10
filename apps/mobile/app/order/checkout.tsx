@@ -35,7 +35,7 @@ import { toBn, toLatinDigits } from '../../src/utils/bangla';
 import { formatShortDateBn } from '../../src/utils/dates';
 import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
 import { errorMessage } from '../../src/utils/errors';
-import { taka, validateCheckoutForm } from '../../src/utils/orders';
+import { orderLinesEqual, taka, validateCheckoutForm } from '../../src/utils/orders';
 
 /**
  * Ordering, on one screen: the medicines (quantities can change), delivery or pickup, contact
@@ -172,9 +172,11 @@ export default function Checkout() {
   });
 
   const validation = validateCheckoutForm({ name, phone, address, delivery });
+  const quoteStale = !orderLinesEqual(lines, quoteLines) || quote.isFetching;
   const ready =
     !!chosen &&
     chosen.total !== null &&
+    !quoteStale &&
     validation.isValid &&
     (!delivery || !!coords);
 
@@ -209,7 +211,7 @@ export default function Checkout() {
             size="lg"
             icon="send-outline"
             disabled={!ready}
-            loading={place.isPending}
+            loading={place.isPending || quoteStale}
             onPress={() => place.mutate()}
           />
         }

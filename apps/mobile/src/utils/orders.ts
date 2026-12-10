@@ -71,6 +71,18 @@ export interface CheckoutValidation {
   isValid: boolean;
 }
 
+/** True when two checkout item lists have identical drugIds and quantities in order. */
+export function orderLinesEqual(
+  a: ReadonlyArray<{ drugId: string; qty: number }>,
+  b: ReadonlyArray<{ drugId: string; qty: number }>,
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i]?.drugId !== b[i]?.drugId || a[i]?.qty !== b[i]?.qty) return false;
+  }
+  return true;
+}
+
 /** Validates customer contact & delivery fields on Checkout so inline errors can be shown. */
 export function validateCheckoutForm(input: {
   name: string;
