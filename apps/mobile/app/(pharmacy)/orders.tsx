@@ -22,6 +22,7 @@ import {
   statusTone,
   taka,
   type OrderSegment,
+  statusLabelKey,
 } from '../../src/utils/orders';
 
 /**
@@ -105,7 +106,7 @@ function OrderCard({ order, now }: { order: PharmacyOrder; now: number }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${t('orders.detailTitle', { code: order.code })}, ${t(`orders.status.${order.status}`)}`}
+      accessibilityLabel={`${t('orders.detailTitle', { code: order.code })}, ${t(`orders.status.${statusLabelKey(order)}`)}`}
       onPress={() => router.push(`/pharmacy-order/${order.id}`)}
     >
       <Card style={{ gap: 10 }}>
@@ -127,7 +128,10 @@ function OrderCard({ order, now }: { order: PharmacyOrder; now: number }) {
           <Text variant="titleLarge">{taka(order.total)}</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <Badge label={t(`orders.status.${order.status}`)} tone={statusTone(order.status)} />
+          <Badge
+            label={t(`orders.status.${statusLabelKey(order)}`)}
+            tone={statusTone(order.status)}
+          />
           {left !== null ? (
             <Badge
               icon="timer-sand"

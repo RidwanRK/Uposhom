@@ -13,6 +13,7 @@ import { useNotify } from '../../src/components/Toast';
 import { qk } from '../../src/hooks/queries';
 import { useT } from '../../src/i18n';
 import { errorMessage } from '../../src/utils/errors';
+import { isStorePhone } from '../../src/utils/orders';
 import {
   EMPTY_PROFILE_DRAFT,
   syncProfileDraft,
@@ -38,6 +39,9 @@ export default function StoreProfile() {
   useEffect(() => {
     setDraft((prev) => syncProfileDraft(prev, dirty, data?.profile));
   }, [data, dirty]);
+
+  // Customers call this number: a typo like "12" must not be saved.
+  const phoneBad = !isStorePhone(draft.phone);
 
   const patch = (next: Partial<ProfileDraft>) => {
     setDirty(true);
@@ -71,7 +75,7 @@ export default function StoreProfile() {
               size="lg"
               icon="content-save-outline"
               loading={busy}
-              disabled={!draft.name.trim()}
+              disabled={!draft.name.trim() || phoneBad}
               onPress={save}
             />
           ) : undefined
@@ -98,6 +102,7 @@ export default function StoreProfile() {
               value={draft.phone}
               onChangeText={(phone) => patch({ phone })}
               keyboardType="phone-pad"
+              error={phoneBad ? t('pharmacy.phoneInvalid') : null}
             />
             <TextField
               label={t('pharmacy.hours')}

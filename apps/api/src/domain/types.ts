@@ -216,6 +216,8 @@ export interface OrderRecord {
   note: string | null;
   handoverCode: string;
   codeAttempts: number;
+  /** Set when the attempts run out: no code is checked until then, and the count then resets. */
+  codeLockedUntil: Date | null;
   closeReason: string | null;
   createdAt: Date;
   expiresAt: Date | null;
@@ -254,6 +256,7 @@ export type OrderPatch = Partial<
     OrderRecord,
     | 'itemsTotalPaisa'
     | 'codeAttempts'
+    | 'codeLockedUntil'
     | 'closeReason'
     | 'expiresAt'
     | 'remindedAt'
@@ -627,15 +630,20 @@ export interface DomainStore {
       availability?: Array<{ drugBrandId: string; available: boolean }>,
     ): Promise<OrderRecord | null>;
     /**
-     * Atomically increments `codeAttempts` while in `from` and below `maxAttempts`. Returns the
-     * new attempt count, or null if the status changed or the lockout cap was already reached.
+     * Atomically increments `codeAttempts` while in `from` and below `maxAttempts`, and sets
+     * `codeLockedUntil` to `lockUntil` in the same write when this attempt reaches the cap. Returns
+     * the new attempt count, or null if the status changed or the cap was already reached.
      */
     incrementCodeAttempts(
       id: string,
       from: OrderStatus[],
       maxAttempts: number,
+      lockUntil: Date,
     ): Promise<number | null>;
-    /** REQUESTED or AWAITING_CUSTOMER orders whose `expiresAt` is at or before `now`. */
+    /**
+     * Open orders with a deadline (REQUESTED, AWAITING_CUSTOMER, OUT_FOR_DELIVERY,
+     * READY_FOR_PICKUP) whose `expiresAt` is at or before `now`.
+     */
     listExpired(now: Date): Promise<OrderRecord[]>;
     /** REQUESTED orders placed at or before `before` that have not been reminded about. */
     listUnreminded(before: Date): Promise<OrderRecord[]>;

@@ -22,7 +22,13 @@ import { radius } from '../../src/theme/spacing';
 import { toBn, toLatinDigits } from '../../src/utils/bangla';
 import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
 import { errorMessage } from '../../src/utils/errors';
-import { minutesLeft, shouldShowHandoverCode, statusTone, taka } from '../../src/utils/orders';
+import {
+  minutesLeft,
+  shouldShowHandoverCode,
+  statusTone,
+  taka,
+  statusLabelKey,
+} from '../../src/utils/orders';
 
 const OPEN: OrderStatus[] = [
   'REQUESTED',
@@ -140,7 +146,7 @@ export default function OrderDetail() {
         {message ? <Banner icon="alert-circle-outline" text={message} /> : null}
 
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          <Badge label={t(`order.status.${o.status}`)} tone={statusTone(o.status)} />
+          <Badge label={t(`order.status.${statusLabelKey(o)}`)} tone={statusTone(o.status)} />
           <Badge
             icon={delivery ? 'moped-outline' : 'storefront-outline'}
             tone="gray"
@@ -174,7 +180,7 @@ export default function OrderDetail() {
                 : 'information-outline'
             }
             tone={o.status === 'DELIVERED' || o.status === 'COLLECTED' ? 'mint' : undefined}
-            text={t(`order.closed.${o.status as 'DELIVERED'}`)}
+            text={t(`order.closed.${statusLabelKey(o) as 'DELIVERED'}`)}
           />
         ) : null}
 

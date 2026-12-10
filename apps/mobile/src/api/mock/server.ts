@@ -39,7 +39,7 @@ import type {
 import { doseOpensAt, fallbackJournalQuestions, type PlannedQuestion } from '@uposhom/shared';
 import { dhakaDateKey, dhakaParts } from '../../utils/dates';
 import { checkRedFlag, EMERGENCY_MESSAGE } from '../../utils/redflag';
-import { toBn } from '../../utils/bangla';
+import { toBn, toLatinDigits } from '../../utils/bangla';
 import { answerScheduleQuestion } from '../../utils/scheduleAnswer';
 import type { UploadFile } from '../client';
 import { BN_ALIASES, DRUGS, PATTERNS, REPORTS, TIMELINE, TRACES } from './seed';
@@ -480,6 +480,16 @@ function sweepOrders(w: World) {
       new Date(o.expiresAt).getTime() <= now
     ) {
       o.closeReason = o.status === 'REQUESTED' ? 'NO_RESPONSE' : 'NO_APPROVAL';
+      o.status = 'EXPIRED';
+      o.closedAt = new Date(now).toISOString();
+      o.expiresAt = null;
+    } else if (
+      (o.status === 'OUT_FOR_DELIVERY' || o.status === 'READY_FOR_PICKUP') &&
+      o.expiresAt &&
+      new Date(o.expiresAt).getTime() <= now
+    ) {
+      // Sent out and never completed: closed after 48 hours, nobody blamed.
+      o.closeReason = 'NOT_COMPLETED';
       o.status = 'EXPIRED';
       o.closedAt = new Date(now).toISOString();
       o.expiresAt = null;
@@ -1794,7 +1804,10 @@ route('PUT', '/pharmacies/me/stock/:id', true, (req, [id], w) => {
   return ok({ success: true });
 });
 route('PUT', '/pharmacies/me/profile', true, (req, _p, w) => {
-  w.pharmacyProfile = { ...w.pharmacyProfile, ...bodyOf<StoreProfile>(req) };
+  const b = bodyOf<StoreProfile>(req);
+  const phone = toLatinDigits(b.phone ?? '').replace(/[\s-]/g, '');
+  if (phone && !/^(\+?88)?0\d{8,10}$/.test(phone)) return fail(400, 'INVALID_INPUT', 'PHONE');
+  w.pharmacyProfile = { ...w.pharmacyProfile, ...b };
   return ok({ success: true });
 });
 
@@ -1976,25 +1989,51 @@ route('POST', '/pharmacies/me/orders/:id/dispatch', true, (_r, [id], w) => {
   if (moved(o, ['ACCEPTED'])) return fail(409, 'ORDER_STATE');
   o.status = o.fulfilment === 'DELIVERY' ? 'OUT_FOR_DELIVERY' : 'READY_FOR_PICKUP';
   o.dispatchedAt = new Date().toISOString();
+  o.expiresAt = new Date(Date.now() + 48 * 60 * MIN).toISOString();
   return ok(orderView(o));
 });
+/** Mirrors the server: 5 wrong codes pause code entry for 15 minutes, then it starts over. */
+const codeLocks = new Map<string, number>();
 route('POST', '/pharmacies/me/orders/:id/complete', true, (req, [id], w) => {
   const o = storeOrder(w, id);
   if (!o) return fail(404, 'NOT_FOUND');
   if (moved(o, ['OUT_FOR_DELIVERY', 'READY_FOR_PICKUP'])) return fail(409, 'ORDER_STATE');
-  if (o.codeAttempts >= 5) return fail(429, 'RATE_LIMITED');
+  const now = Date.now();
+  if (o.codeAttempts >= 5) {
+    const until = codeLocks.get(o.id) ?? 0;
+    if (until > now) {
+      return {
+        status: 429,
+        json: {
+          success: false,
+          error: {
+            code: 'RATE_LIMITED',
+            details: { retryAfterMinutes: Math.ceil((until - now) / MIN) },
+          },
+        },
+      };
+    }
+    o.codeAttempts = 0;
+    codeLocks.delete(o.id);
+  }
   if (bodyOf<{ code: string }>(req).code !== o.handoverCode) {
     o.codeAttempts++;
+    const attemptsLeft = 5 - o.codeAttempts;
+    if (attemptsLeft === 0) codeLocks.set(o.id, now + 15 * MIN);
     return {
       status: 400,
       json: {
         success: false,
-        error: { code: 'INVALID_CODE', details: { attemptsLeft: 5 - o.codeAttempts } },
+        error: {
+          code: 'INVALID_CODE',
+          details: { attemptsLeft, ...(attemptsLeft === 0 ? { retryAfterMinutes: 15 } : {}) },
+        },
       },
     };
   }
   o.status = o.fulfilment === 'DELIVERY' ? 'DELIVERED' : 'COLLECTED';
   o.closedAt = new Date().toISOString();
+  o.expiresAt = null;
   return ok(orderView(o));
 });
 route('POST', '/pharmacies/me/orders/:id/fail', true, (req, [id], w) => {
@@ -2005,6 +2044,7 @@ route('POST', '/pharmacies/me/orders/:id/fail', true, (req, [id], w) => {
     status: 'FAILED',
     closeReason: bodyOf<{ reason: string }>(req).reason ?? 'OTHER',
     closedAt: new Date().toISOString(),
+    expiresAt: null,
   });
   return ok(orderView(o));
 });

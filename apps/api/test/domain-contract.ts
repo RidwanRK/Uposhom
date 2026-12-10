@@ -874,6 +874,7 @@ export function domainContract(label: string, make: () => Promise<DomainUnderTes
           note: null,
           handoverCode: '0420',
           codeAttempts: 0,
+          codeLockedUntil: null,
           closeReason: null,
           createdAt: at(min),
           expiresAt: at(min + 30),
@@ -951,6 +952,28 @@ export function domainContract(label: string, make: () => Promise<DomainUnderTes
         expect(again?.items.map((i) => i.available)).toEqual([true, false]);
         expect((await t.store.orders.listUnreminded(at(60))).map((o) => o.id)).toEqual([second.id]);
 
+        // A sent-out order has a deadline too, and wrong codes lock it in the same write as the
+        // last allowed attempt.
+        const out = await t.store.orders.update(second.id, ['REQUESTED'], {
+          status: 'OUT_FOR_DELIVERY',
+          expiresAt: at(100),
+        });
+        expect(out?.status).toBe('OUT_FOR_DELIVERY');
+        expect((await t.store.orders.listExpired(at(100))).map((o) => o.id)).toContain(second.id);
+        expect((await t.store.orders.listExpired(at(99))).map((o) => o.id)).not.toContain(
+          second.id,
+        );
+        const sent = ['OUT_FOR_DELIVERY' as const];
+        expect(await t.store.orders.incrementCodeAttempts(second.id, sent, 2, at(115))).toBe(1);
+        expect((await t.store.orders.findById(second.id))?.order.codeLockedUntil).toBeNull();
+        expect(await t.store.orders.incrementCodeAttempts(second.id, sent, 2, at(115))).toBe(2);
+        expect((await t.store.orders.findById(second.id))?.order.codeLockedUntil).toEqual(at(115));
+        expect(await t.store.orders.incrementCodeAttempts(second.id, sent, 2, at(200))).toBeNull();
+        expect((await t.store.orders.findById(second.id))?.order.codeLockedUntil).toEqual(at(115));
+        expect(
+          await t.store.orders.update(second.id, sent, { codeAttempts: 0, codeLockedUntil: null }),
+        ).toMatchObject({ codeAttempts: 0, codeLockedUntil: null });
+
         // Erasing the customer keeps the order but not who or where.
         await t.store.eraseUser(customer);
         const kept = await t.store.orders.findById(first.id);
@@ -1023,6 +1046,7 @@ export function domainContract(label: string, make: () => Promise<DomainUnderTes
           note: null,
           handoverCode: '0420',
           codeAttempts: 0,
+          codeLockedUntil: null,
           closeReason: null,
           expiresAt: null,
           remindedAt: null,

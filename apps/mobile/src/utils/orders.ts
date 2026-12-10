@@ -39,6 +39,39 @@ export function statusTone(status: OrderStatus): StatusTone {
   }
 }
 
+/**
+ * The status to show. An order the store sent out but never completed is EXPIRED with
+ * closeReason NOT_COMPLETED: it gets its own label, not "no reply".
+ */
+export function statusLabelKey(order: {
+  status: OrderStatus;
+  closeReason: string | null;
+}): OrderStatus | 'NOT_COMPLETED' {
+  return order.status === 'EXPIRED' && order.closeReason === 'NOT_COMPLETED'
+    ? 'NOT_COMPLETED'
+    : order.status;
+}
+
+/** "Collect ৳X cash" is shown only once the order is going ahead (not while the customer decides). */
+export function shouldCollectCash(status: OrderStatus, haveCount: number): boolean {
+  return (
+    haveCount > 0 &&
+    (status === 'REQUESTED' ||
+      status === 'ACCEPTED' ||
+      status === 'OUT_FOR_DELIVERY' ||
+      status === 'READY_FOR_PICKUP')
+  );
+}
+
+/**
+ * A store number customers can call: a Bangladeshi mobile (01XXXXXXXXX) or landline (0 and 8–10
+ * digits, e.g. 02-9876543), with or without +88, spaces or dashes. Empty is allowed (not filled in).
+ */
+export function isStorePhone(phone: string): boolean {
+  const s = toLatinDigits(phone).replace(/[\s-]/g, '');
+  return s === '' || /^(\+?88)?0\d{8,10}$/.test(s);
+}
+
 /** ৳২১২ or ৳৬২.৫০: whole taka without decimals, in the app language's digits. */
 export function taka(amount: number): string {
   const s = Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
@@ -54,7 +87,9 @@ export function minutesLeft(iso: string | null, now: number = Date.now()): numbe
 /** Normalizes a stored Bangladeshi number ('8801...', '+8801...', or '01...') to '01XXXXXXXXX'. */
 export function localBdMobile(msisdn: string | null | undefined): string {
   if (!msisdn) return '';
-  return toLatinDigits(msisdn).trim().replace(/^\+?88/, '');
+  return toLatinDigits(msisdn)
+    .trim()
+    .replace(/^\+?88/, '');
 }
 
 /** True when the customer should see the 4-digit handover code (only once the pharmacy accepted). */
@@ -165,9 +200,8 @@ export function pharmacyOrderTotals(
   const haveCount = order.items.filter((i) => have[i.drugId] ?? true).length;
   const itemsTotal = requested
     ? Math.round(
-        order.items
-          .filter((i) => have[i.drugId] ?? true)
-          .reduce((s, i) => s + i.lineTotal, 0) * 100,
+        order.items.filter((i) => have[i.drugId] ?? true).reduce((s, i) => s + i.lineTotal, 0) *
+          100,
       ) / 100
     : order.itemsTotal;
   const deliveryFee = requested && haveCount === 0 ? 0 : order.deliveryFee;

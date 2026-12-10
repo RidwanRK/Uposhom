@@ -213,6 +213,7 @@ const toOrder = (r: typeof pharmacyOrders.$inferSelect): OrderRecord => ({
   note: r.note,
   handoverCode: r.handoverCode,
   codeAttempts: r.codeAttempts,
+  codeLockedUntil: r.codeLockedUntil,
   closeReason: r.closeReason,
   createdAt: r.createdAt,
   expiresAt: r.expiresAt,
@@ -1085,10 +1086,15 @@ export function createPostgresDomainStore(db: Db): DomainStore {
           return toOrder(r);
         });
       },
-      async incrementCodeAttempts(id, from, maxAttempts) {
+      async incrementCodeAttempts(id, from, maxAttempts, lockUntil) {
         const [r] = await db
           .update(pharmacyOrders)
-          .set({ codeAttempts: sql`${pharmacyOrders.codeAttempts} + 1` })
+          .set({
+            codeAttempts: sql`${pharmacyOrders.codeAttempts} + 1`,
+            // Set in the same write as the last allowed attempt, so no request sees the cap
+            // reached without a lock time.
+            codeLockedUntil: sql`CASE WHEN ${pharmacyOrders.codeAttempts} + 1 >= ${maxAttempts} THEN ${lockUntil.toISOString()}::timestamptz ELSE ${pharmacyOrders.codeLockedUntil} END`,
+          })
           .where(
             and(
               eq(pharmacyOrders.id, id),
@@ -1105,7 +1111,12 @@ export function createPostgresDomainStore(db: Db): DomainStore {
           .from(pharmacyOrders)
           .where(
             and(
-              inArray(pharmacyOrders.status, ['REQUESTED', 'AWAITING_CUSTOMER']),
+              inArray(pharmacyOrders.status, [
+                'REQUESTED',
+                'AWAITING_CUSTOMER',
+                'OUT_FOR_DELIVERY',
+                'READY_FOR_PICKUP',
+              ]),
               lte(pharmacyOrders.expiresAt, now),
             ),
           )

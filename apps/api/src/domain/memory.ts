@@ -646,21 +646,26 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
         }
         return copy(order);
       },
-      async incrementCodeAttempts(id, from, maxAttempts) {
+      async incrementCodeAttempts(id, from, maxAttempts, lockUntil) {
         const order = orders.get(id);
         if (!order || !from.includes(order.status) || order.codeAttempts >= maxAttempts) {
           return null;
         }
         order.codeAttempts += 1;
+        if (order.codeAttempts >= maxAttempts) order.codeLockedUntil = new Date(lockUntil);
         return order.codeAttempts;
       },
       async listExpired(now) {
+        const timed = new Set<OrderRecord['status']>([
+          'REQUESTED',
+          'AWAITING_CUSTOMER',
+          'OUT_FOR_DELIVERY',
+          'READY_FOR_PICKUP',
+        ]);
         return [...orders.values()]
           .filter(
             (o) =>
-              (o.status === 'REQUESTED' || o.status === 'AWAITING_CUSTOMER') &&
-              o.expiresAt !== null &&
-              o.expiresAt.getTime() <= now.getTime(),
+              timed.has(o.status) && o.expiresAt !== null && o.expiresAt.getTime() <= now.getTime(),
           )
           .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
           .map(copy);

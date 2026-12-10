@@ -907,8 +907,7 @@ export function createFeatureService(deps: FeatureDeps) {
     };
   }
 
-  const toLatinDigits = (s: string) =>
-    s.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
+  const toLatinDigits = (s: string) => s.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
 
   async function updatePharmacyProfile(
     userId: string,
@@ -919,6 +918,11 @@ export function createFeatureService(deps: FeatureDeps) {
     const phone = toLatinDigits(body.phone).trim();
     if (!name || name.length > 100 || body.address.length > 300 || phone.length > 30) {
       throw new DomainError('INVALID_INPUT', 400);
+    }
+    // Customers call this number: a Bangladeshi mobile or landline (0 then 8–10 digits), with or
+    // without +88, spaces or dashes. Empty means not filled in yet.
+    if (phone && !/^(\+?88)?0\d{8,10}$/.test(phone.replace(/[\s-]/g, ''))) {
+      throw new DomainError('INVALID_INPUT', 400, { message: 'PHONE' });
     }
     const lat = body.lat ?? null;
     const lng = body.lng ?? null;
