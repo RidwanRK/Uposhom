@@ -3,6 +3,7 @@ import type { StoreProfile } from '@uposhom/shared';
 import {
   EMPTY_PROFILE_DRAFT,
   draftFromProfile,
+  filterStockRows,
   setupActionTarget,
   syncProfileDraft,
   toProfilePayload,
@@ -107,5 +108,19 @@ describe('pharmacy store profile draft sync', () => {
         stock: ['a', 'b', 'c', 'd', 'e'].map((id) => stockItem(id, 'IN_STOCK')),
       }),
     ).toBeNull();
+  });
+
+  it('filters stock rows by status and English/Bangla query', () => {
+    const stock = [
+      { drugId: '1', nameEn: 'Napa 500', nameBn: 'নাপা ৫০০', status: 'IN_STOCK' as const },
+      { drugId: '2', nameEn: 'Seclo 20', nameBn: 'সেকলো ২০', status: 'OUT_OF_STOCK' as const },
+      { drugId: '3', nameEn: 'Napa Extra', nameBn: 'নাপা এক্সট্রা', status: 'OUT_OF_STOCK' as const },
+    ];
+
+    expect(filterStockRows(stock, '', 'ALL')).toHaveLength(3);
+    expect(filterStockRows(stock, '', 'IN_STOCK').map((r) => r.drugId)).toEqual(['1']);
+    expect(filterStockRows(stock, '', 'OUT_OF_STOCK').map((r) => r.drugId)).toEqual(['2', '3']);
+    expect(filterStockRows(stock, 'napa', 'OUT_OF_STOCK').map((r) => r.drugId)).toEqual(['3']);
+    expect(filterStockRows(stock, 'সেকলো', 'ALL').map((r) => r.drugId)).toEqual(['2']);
   });
 });
