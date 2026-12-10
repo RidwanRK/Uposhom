@@ -1784,7 +1784,8 @@ route('GET', '/pharmacies/me', true, (_r, _p, w) => {
 });
 route('PUT', '/pharmacies/me/stock/:id', true, (req, [id], w) => {
   const { status } = bodyOf<{ status: StockStatus }>(req);
-  w.stock.set(id ?? '', { status, updatedAt: new Date().toISOString() });
+  const drugId = decodeURIComponent(id ?? '');
+  w.stock.set(drugId, { status, updatedAt: new Date().toISOString() });
   return ok({ success: true });
 });
 route('PUT', '/pharmacies/me/profile', true, (req, _p, w) => {
