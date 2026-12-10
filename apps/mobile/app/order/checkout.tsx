@@ -71,6 +71,13 @@ export default function Checkout() {
 
   const delivery = fulfilment === 'DELIVERY';
   const lines = useMemo(() => items.map((i) => ({ drugId: i.drugId, qty: i.qty })), [items]);
+  // Debounce quote refetches while the customer taps +/- on quantities so we don't fire a network
+  // call per tap. Keep previous quote data visible until the debounced quote settles.
+  const [quoteLines, setQuoteLines] = useState(lines);
+  useEffect(() => {
+    const id = setTimeout(() => setQuoteLines(lines), 450);
+    return () => clearTimeout(id);
+  }, [lines]);
 
   const locate = async () => {
     setLocating(true);
@@ -114,11 +121,12 @@ export default function Checkout() {
   }, []);
 
   const quote = useQuery({
-    queryKey: ['orderQuote', fulfilment, coords?.lat, coords?.lng, lines],
-    enabled: lines.length > 0 && (!delivery || !!coords),
+    queryKey: ['orderQuote', fulfilment, coords?.lat, coords?.lng, quoteLines],
+    enabled: quoteLines.length > 0 && (!delivery || !!coords),
+    placeholderData: (prev) => prev,
     queryFn: () =>
       api.orders.quote({
-        items: lines,
+        items: quoteLines,
         fulfilment,
         ...(coords ? { lat: coords.lat, lng: coords.lng } : {}),
       }),

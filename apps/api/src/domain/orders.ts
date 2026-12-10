@@ -132,8 +132,25 @@ export interface OrderDeps {
   log: { info: (obj: object, msg: string) => void };
 }
 
+const QUOTE_STAT_DEDUP_MS = 5 * MIN;
+const QUOTE_STAT_DEDUP_MAX = 2000;
+
 export function createOrderService(deps: OrderDeps) {
   const { store } = deps;
+  const recentQuoteStats = new Map<string, number>();
+
+  /** True once per (customer, Dhaka day, set of medicines) within 5 minutes so qty taps don't inflate stats. */
+  function shouldCountQuoteStat(userId: string, day: string, drugIds: string[], nowMs: number): boolean {
+    const key = `${userId}|${day}|${[...drugIds].sort().join(',')}`;
+    const prev = recentQuoteStats.get(key);
+    if (prev !== undefined && nowMs - prev < QUOTE_STAT_DEDUP_MS) return false;
+    if (recentQuoteStats.size >= QUOTE_STAT_DEDUP_MAX) {
+      const oldest = recentQuoteStats.keys().next().value;
+      if (oldest !== undefined) recentQuoteStats.delete(oldest);
+    }
+    recentQuoteStats.set(key, nowMs);
+    return true;
+  }
 
   // ---------------------------------------------------------------- pricing
 
@@ -239,21 +256,33 @@ export function createOrderService(deps: OrderDeps) {
     const shown = rows.slice(0, ORDER_RULES.quoteStores);
 
     // For each store's dashboard: shown, and shown for each medicine it did not have.
-    const day = toDhakaDate(deps.now().getTime());
-    await store.pharmacyStats
-      .bump(
-        shown.flatMap((s) => [
-          { pharmacyId: s.pharmacyId, day, drugBrandId: '', shown: 1, missed: 0 },
-          ...lines.map((l) => ({
-            pharmacyId: s.pharmacyId,
-            day,
-            drugBrandId: l.drugId,
-            shown: 1,
-            missed: has.get(s.pharmacyId)?.has(l.drugId) ? 0 : 1,
-          })),
-        ]),
+    // Deduplicated per customer + medicine set within 5 minutes so +/- quantity taps don't inflate metrics.
+    const nowMs = deps.now().getTime();
+    const day = toDhakaDate(nowMs);
+    if (
+      shown.length > 0 &&
+      shouldCountQuoteStat(
+        userId,
+        day,
+        lines.map((l) => l.drugId),
+        nowMs,
       )
-      .catch(() => undefined);
+    ) {
+      await store.pharmacyStats
+        .bump(
+          shown.flatMap((s) => [
+            { pharmacyId: s.pharmacyId, day, drugBrandId: '', shown: 1, missed: 0 },
+            ...lines.map((l) => ({
+              pharmacyId: s.pharmacyId,
+              day,
+              drugBrandId: l.drugId,
+              shown: 1,
+              missed: has.get(s.pharmacyId)?.has(l.drugId) ? 0 : 1,
+            })),
+          ]),
+        )
+        .catch(() => undefined);
+    }
 
     return {
       lines: lines.map(({ unitPricePaisa: _, ...l }) => l),
