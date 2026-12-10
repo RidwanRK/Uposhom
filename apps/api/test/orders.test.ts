@@ -638,4 +638,43 @@ describe('the dashboard', () => {
 
     await h.app.close();
   });
+
+  it('does not inflate shown or missedDemand when a customer adjusts quantities in checkout', async () => {
+    const t = await setup();
+    vi.spyOn(t.h.app.services.subscriptions, 'isPremium').mockResolvedValue(true);
+
+    // Simulate tapping + multiple times on quantity within 5 minutes
+    for (const qty of [10, 11, 12, 13, 14]) {
+      const res = await t.h.api(t.customer, 'POST', '/orders/quote', {
+        items: [
+          { drugId: NAPA, qty },
+          { drugId: SECLO, qty: 20 },
+        ],
+        fulfilment: 'DELIVERY',
+        ...HOME,
+      });
+      expect(res.statusCode).toBe(200);
+    }
+
+    const first = pharmacyDashboard.parse(
+      (await t.h.api(t.owner, 'GET', '/pharmacies/me/dashboard')).json(),
+    );
+    expect(first.shown).toBe(1);
+    expect(first.missedDemand).toEqual([expect.objectContaining({ drugId: SECLO, times: 1 })]);
+
+    // After 5 minutes, a fresh quote counts again
+    t.h.clock.now = new Date(t.h.clock.now.getTime() + 6 * MIN);
+    await t.h.api(t.customer, 'POST', '/orders/quote', {
+      items: ITEMS,
+      fulfilment: 'DELIVERY',
+      ...HOME,
+    });
+    const second = pharmacyDashboard.parse(
+      (await t.h.api(t.owner, 'GET', '/pharmacies/me/dashboard')).json(),
+    );
+    expect(second.shown).toBe(2);
+    expect(second.missedDemand).toEqual([expect.objectContaining({ drugId: SECLO, times: 2 })]);
+
+    await t.h.app.close();
+  });
 });
