@@ -709,4 +709,65 @@ describe('the dashboard', () => {
 
     await t.h.app.close();
   });
+
+  it('keeps older open orders visible on dashboard and order list even past 50 closed orders', async () => {
+    const t = await setup();
+    const older = customerOrder.parse((await t.place()).json());
+    await t.asStore(`POST /pharmacies/me/orders/${older.id}/respond`, {
+      items: [
+        { drugId: NAPA, available: true },
+        { drugId: SECLO, available: true },
+      ],
+    });
+
+    // Seed 52 newer DELIVERED orders directly in the store so the older ACCEPTED order is past limit=50.
+    const baseTime = t.h.clock.now.getTime();
+    for (let i = 1; i <= 52; i++) {
+      const at = new Date(baseTime + i * 1000);
+      const id = `ord_closed_${String(i).padStart(3, '0')}`;
+      await t.store.orders.create(
+        {
+          id,
+          code: `C${String(i).padStart(5, '0')}`,
+          pharmacyId: t.pharmacyId,
+          customerUserId: t.customer.id,
+          prescriptionId: null,
+          fulfilment: 'PICKUP',
+          status: 'COLLECTED',
+          itemsTotalPaisa: 1200,
+          deliveryFeePaisa: 0,
+          distanceKm: null,
+          contactName: 'Rahim',
+          contactPhoneEnc: null,
+          address: null,
+          lat: null,
+          lng: null,
+          note: null,
+          handoverCode: '1234',
+          codeAttempts: 0,
+          closeReason: null,
+          createdAt: at,
+          expiresAt: null,
+          remindedAt: null,
+          respondedAt: at,
+          dispatchedAt: at,
+          closedAt: at,
+        },
+        [],
+      );
+    }
+
+    const dash = pharmacyDashboard.parse(
+      (await t.h.api(t.owner, 'GET', '/pharmacies/me/dashboard')).json(),
+    );
+    expect(dash.inProgress).toBe(1);
+    expect(dash.waiting).toBe(0);
+
+    const list = pharmacyOrdersResponse.parse(
+      (await t.h.api(t.owner, 'GET', '/pharmacies/me/orders')).json(),
+    );
+    expect(list.orders.some((o) => o.id === older.id && o.status === 'ACCEPTED')).toBe(true);
+
+    await t.h.app.close();
+  });
 });
