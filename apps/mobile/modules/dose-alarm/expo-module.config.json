@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["bd.uposhom.dosealarm.DoseAlarmModule"]
+  }
+}

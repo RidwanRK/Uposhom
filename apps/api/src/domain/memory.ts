@@ -311,6 +311,35 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
           doses.set(d.id, copy(d));
         }
       },
+      async listConfirmed(profileId) {
+        return [...prescriptions.values()]
+          .filter((p) => p.profileId === profileId && p.status === 'CONFIRMED' && p.confirmedAt)
+          .sort(
+            (a, b) =>
+              b.confirmedAt!.getTime() - a.confirmedAt!.getTime() || b.id.localeCompare(a.id),
+          )
+          .map((p) => ({
+            prescription: copy(p),
+            items: [...items.values()]
+              .filter((it) => it.prescriptionId === p.id)
+              .sort((a, b) => a.position - b.position)
+              .map(copy),
+          }));
+      },
+      async setActive(id, active, at) {
+        const p = prescriptions.get(id);
+        if (!p || p.status !== 'CONFIRMED' || (p.stoppedAt === null) === active) return false;
+        prescriptions.set(id, { ...p, stoppedAt: active ? null : at });
+        for (const [doseId, d] of doses) {
+          if (items.get(d.prescriptionItemId)?.prescriptionId !== id) continue;
+          if (active) {
+            if (d.onHold && d.dueAt > at) doses.set(doseId, { ...d, onHold: false });
+          } else if (d.status === 'SCHEDULED' || d.status === 'SNOOZED') {
+            doses.set(doseId, { ...d, onHold: true });
+          }
+        }
+        return true;
+      },
     },
     doses: {
       async findById(id) {
@@ -319,7 +348,7 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
       },
       async listForProfile(profileId, from, to) {
         return [...doses.values()]
-          .filter((d) => d.profileId === profileId && d.dueAt >= from && d.dueAt < to)
+          .filter((d) => !d.onHold && d.profileId === profileId && d.dueAt >= from && d.dueAt < to)
           .sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime() || a.id.localeCompare(b.id))
           .map(view);
       },
@@ -333,20 +362,22 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
       },
       async profilesWithDoses(from, to) {
         const ids = new Set<string>();
-        for (const d of doses.values()) if (d.dueAt >= from && d.dueAt < to) ids.add(d.profileId);
+        for (const d of doses.values()) {
+          if (!d.onHold && d.dueAt >= from && d.dueAt < to) ids.add(d.profileId);
+        }
         return [...ids].sort();
       },
       async listOpen(now, limit) {
         const base = (d: DoseRecord) => (d.status === 'SNOOZED' && d.snoozedUntil) || d.dueAt;
         return [...doses.values()]
-          .filter((d) => d.stage !== 'CLOSED' && base(d) <= now)
+          .filter((d) => !d.onHold && d.stage !== 'CLOSED' && base(d) <= now)
           .sort((a, b) => base(a).getTime() - base(b).getTime() || a.id.localeCompare(b.id))
           .slice(0, limit)
           .map(copy);
       },
       async advance(id, from, patch, log) {
         const d = doses.get(id);
-        if (!d || d.stage !== from.stage || d.status !== from.status) return null;
+        if (!d || d.onHold || d.stage !== from.stage || d.status !== from.status) return null;
         const next = { ...d, ...copy(patch) };
         doses.set(id, next);
         if (log) logs.push(copy(log));
@@ -492,12 +523,16 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
     },
     items: {
       async confirmedForProfile(profileId, since) {
-        const out: Array<{ item: PrescriptionItemRecord; confirmedAt: Date }> = [];
+        const out: Array<{ item: PrescriptionItemRecord; confirmedAt: Date; active: boolean }> = [];
         for (const it of items.values()) {
           const pre = prescriptions.get(it.prescriptionId);
           if (!pre || pre.profileId !== profileId || pre.status !== 'CONFIRMED') continue;
           if (!pre.confirmedAt || pre.confirmedAt < since) continue;
-          out.push({ item: copy(it), confirmedAt: pre.confirmedAt });
+          out.push({
+            item: copy(it),
+            confirmedAt: pre.confirmedAt,
+            active: pre.stoppedAt === null,
+          });
         }
         return out.sort(
           (a, b) =>
@@ -508,7 +543,7 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
         const out: Array<{ item: PrescriptionItemRecord; profileId: string }> = [];
         for (const it of items.values()) {
           const pre = prescriptions.get(it.prescriptionId);
-          if (!pre || pre.status !== 'CONFIRMED' || !it.refillDueOn) continue;
+          if (!pre || pre.status !== 'CONFIRMED' || pre.stoppedAt || !it.refillDueOn) continue;
           if (it.refillDueOn < fromDate || it.refillDueOn > toDate) continue;
           out.push({ item: copy(it), profileId: pre.profileId });
         }

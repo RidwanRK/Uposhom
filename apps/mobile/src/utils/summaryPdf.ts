@@ -1,4 +1,4 @@
-import type { DoctorSummary } from '@uposhom/shared';
+import type { DoctorSummary, MedicineAtTime } from '@uposhom/shared';
 
 const esc = (s: string) =>
   s.replace(
@@ -23,11 +23,15 @@ export interface SummaryLabels {
   details: string;
   qa: string;
   skipped: string;
+  medicinesThen: string;
+  noMedicinesThen: string;
 }
 
 /** How a time and a period are written in the PDF (the screen's own Bangla date formatting). */
 export interface SummaryFormat {
   when: (iso: string) => string;
+  /** One medicine the person was on, as a line of text. */
+  medicine: (m: MedicineAtTime) => string;
 }
 
 /**
@@ -41,6 +45,11 @@ export function summaryHtml(
   l: SummaryLabels,
   f?: SummaryFormat,
 ): string {
+  // Right after the symptoms of a single entry; a period has them under each entry instead.
+  const then =
+    !s.entries && s.medicinesThen
+      ? `<tr><th>${esc(l.medicinesThen)}${s.loggedAt && f ? `<br/><small>${esc(f.when(s.loggedAt))}</small>` : ''}</th><td>${medicineLines(s.medicinesThen, l, f)}</td></tr>`
+      : '';
   const row = (label: string, value?: string) =>
     value ? `<tr><th>${esc(label)}</th><td>${esc(value)}</td></tr>` : '';
   const list = (items: string[]) => (items.length ? items.map(esc).join('<br/>') : '');
@@ -55,6 +64,7 @@ export function summaryHtml(
   .log th, .log td { font-size: 13px; padding: 6px; }
   .log th { width: auto; text-align: left; }
   .log td.when { white-space: nowrap; width: 22%; }
+  .log td.meds { background: #f6faf7; }
   .flag { color: #b3261e; font-weight: 700; }
   h2 { font-size: 18px; color: #00614f; margin: 20px 0 8px; }
   .note { margin-top: 20px; padding: 12px; background: #f6faf7; border: 1px solid #bdc9c4; color: #3e4945; }
@@ -65,7 +75,7 @@ export function summaryHtml(
 ${
   s.entries
     ? row(l.symptoms, s.symptoms)
-    : `${row(l.symptoms, s.symptoms)}${row(l.onset, s.onset)}${row(l.duration, s.duration)}${row(l.severity, s.severity)}${row(l.triggers, s.triggers)}${row(l.associated, s.associated)}`
+    : `${row(l.symptoms, s.symptoms)}${then}${row(l.onset, s.onset)}${row(l.duration, s.duration)}${row(l.severity, s.severity)}${row(l.triggers, s.triggers)}${row(l.associated, s.associated)}`
 }
 <tr><th>${esc(l.medicines)}</th><td>${list(s.currentMedicines)}</td></tr>
 <tr><th>${esc(l.recent)}</th><td>${list(s.recentPrescriptions)}</td></tr>
@@ -74,6 +84,12 @@ ${s.entries?.length ? entriesTable(s, l, f) : ''}
 ${!s.entries && s.qa?.length ? qaTable(s, l) : ''}
 <div class="note">${esc(l.disclaimer)}</div>
 </body></html>`;
+}
+
+/** The medicines of one moment, one per line, or that there were none. */
+function medicineLines(list: MedicineAtTime[], l: SummaryLabels, f?: SummaryFormat): string {
+  if (!list.length) return esc(l.noMedicinesThen);
+  return list.map((m) => esc(f ? f.medicine(m) : m.name)).join('<br/>');
 }
 
 /** Every follow-up question the journal asked, in order, with the answer as the person gave it. */
@@ -106,7 +122,11 @@ function entriesTable(s: DoctorSummary, l: SummaryLabels, f?: SummaryFormat): st
       const what = e.redFlag
         ? `${esc(e.symptoms)} <span class="flag">(${esc(l.emergency)})</span>`
         : esc(e.symptoms);
-      return `<tr><td class="when">${esc(f ? f.when(e.loggedAt) : e.loggedAt)}</td><td>${what}</td><td>${esc(known(e.severity))}</td><td>${esc(known(e.duration))}</td><td>${details}</td></tr>`;
+      return `<tr><td class="when">${esc(f ? f.when(e.loggedAt) : e.loggedAt)}</td><td>${what}</td><td>${esc(known(e.severity))}</td><td>${esc(known(e.duration))}</td><td>${details}</td></tr>${
+        e.medicines
+          ? `<tr><td class="meds" colspan="5"><b>${esc(l.medicinesThen)}</b><br/>${medicineLines(e.medicines, l, f)}</td></tr>`
+          : ''
+      }`;
     })
     .join('');
   return `<h2>${esc(l.entries)}</h2>

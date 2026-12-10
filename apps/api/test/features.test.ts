@@ -332,6 +332,86 @@ describe('symptom journal and doctor summary', () => {
     await t.h.app.close();
   });
 
+  it('names the medicines each symptom was recorded under, kept through a later change', async () => {
+    const t = await setup();
+    vi.spyOn(t.h.app.services.entitlements, 'useFeature').mockResolvedValue({
+      allowed: true,
+      via: 'PREMIUM',
+    });
+    const confirm = async (brandName: string) =>
+      (
+        await t.h.api(t.user, 'POST', '/prescriptions/new/confirm', {
+          profileId: t.self.id,
+          items: [
+            {
+              brandName,
+              dosageStrength: '500mg',
+              form: 'Tablet',
+              parsedPattern: '1+0+1',
+              mealRelation: 'PC',
+              durationDays: 10,
+              isCritical: false,
+            },
+          ],
+        })
+      ).json().prescriptionId as string;
+    const at = (local: string) => (t.h.clock.now = new Date(`2026-11-${local}:00+06:00`));
+
+    const old = await confirm('Napa');
+    at('22T21:35');
+    const [dose] = (await t.h.api(t.user, 'GET', '/doses/today')).json().doses;
+    await t.h.api(t.user, 'POST', `/doses/${dose.id}/action`, { action: 'TAKEN' });
+    at('22T23:00');
+    const first = await finishJournal(t);
+
+    // The doctor changes the medicine the next day; a new symptom follows.
+    at('23T10:00');
+    await t.h.api(t.user, 'PUT', `/prescriptions/${old}/active`, { active: false });
+    await confirm('Losartan');
+    at('23T12:00');
+    await finishJournal(t);
+
+    const res = doctorSummaryResponse.parse((await period(t, 7)).json());
+    expect(res.summary.entries!.map((e) => e.medicines!.map((m) => m.name))).toEqual([
+      ['Napa 500mg'],
+      ['Losartan 500mg'],
+    ]);
+    expect(res.summary.entries![0]!.medicines![0]).toMatchObject({
+      pattern: '1+0+1',
+      since: '2026-11-22',
+      lastDose: {
+        dueAt: '2026-11-22T21:30:00+06:00',
+        status: 'TAKEN',
+        takenAt: '2026-11-22T21:35:00+06:00',
+      },
+    });
+
+    const one = doctorSummaryResponse.parse(
+      (
+        await t.h.api(t.user, 'POST', '/summaries/doctor', {
+          profileId: t.self.id,
+          summaryId: first.summary!.id,
+        })
+      ).json(),
+    );
+    expect(one.summary.loggedAt).toBe('2026-11-22T23:00:00+06:00');
+    expect(one.summary.medicinesThen!.map((m) => m.name)).toEqual(['Napa 500mg']);
+    expect(one.summary.currentMedicines).toEqual(['Losartan 500mg']);
+    await t.h.app.close();
+  });
+
+  it('works out the medicines of an entry that was saved without them', async () => {
+    const t = await setup();
+    vi.spyOn(t.h.app.services.entitlements, 'useFeature').mockResolvedValue({
+      allowed: true,
+      via: 'PREMIUM',
+    });
+    await logEntry(t, 2, 'জ্বর');
+    const res = doctorSummaryResponse.parse((await period(t, 7)).json());
+    expect(res.summary.entries![0]!.medicines).toEqual([]);
+    await t.h.app.close();
+  });
+
   it('with no journal yet the summary says so instead of failing', async () => {
     const t = await setup();
     vi.spyOn(t.h.app.services.entitlements, 'useFeature').mockResolvedValue({
@@ -778,7 +858,9 @@ describe('pharmacies', () => {
       { status: 'IN_STOCK' },
     );
     expect(stockRes.statusCode).toBe(200);
-    const updated = myPharmacyResponse.parse((await t.h.api(owner, 'GET', '/pharmacies/me')).json());
+    const updated = myPharmacyResponse.parse(
+      (await t.h.api(owner, 'GET', '/pharmacies/me')).json(),
+    );
     expect(updated.stock).toContainEqual(
       expect.objectContaining({ drugId: nonAsciiId, status: 'IN_STOCK' }),
     );

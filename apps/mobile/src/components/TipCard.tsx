@@ -190,7 +190,9 @@ export function TipCard({ now }: { now: number }) {
         onLayout={(e) => (width.value = e.nativeEvent.layout.width)}
         accessible
         accessibilityRole="adjustable"
-        accessibilityLabel={`${t('tips.today')}. ${lang === 'en' ? tip.textEn : tip.text}`}
+        accessibilityLabel={`${t('tips.today')}. ${
+          lang === 'en' ? `${tip.titleEn}. ${tip.textEn}` : `${tip.title}। ${tip.text}`
+        }`}
         accessibilityValue={{ text: position }}
         accessibilityHint={t('tips.swipeHint')}
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
@@ -206,7 +208,10 @@ export function TipCard({ now }: { now: number }) {
         </View>
 
         <View style={textH ? { height: textH } : null}>
-          <Animated.View style={slide}>
+          <Animated.View style={[styles.body, slide]}>
+            <Text variant="bodyLarge" style={styles.tipTitle}>
+              {lang === 'en' ? tip.titleEn : tip.title}
+            </Text>
             <Text variant="bodyLarge" style={{ color: colors.onTintSun }}>
               {lang === 'en' ? tip.textEn : tip.text}
             </Text>
@@ -214,14 +219,16 @@ export function TipCard({ now }: { now: number }) {
           {/* Every tip laid out unseen at the card's width, to find the tallest. */}
           <View style={styles.measure} pointerEvents="none" aria-hidden>
             {TIPS.map((x, i) => (
-              <Text
+              <View
                 key={x.id}
-                variant="bodyLarge"
                 onLayout={(e) => measure(i, e.nativeEvent.layout.height)}
-                style={styles.measureText}
+                style={[styles.body, styles.measureText]}
               >
-                {lang === 'en' ? x.textEn : x.text}
-              </Text>
+                <Text variant="bodyLarge" style={styles.tipTitle}>
+                  {lang === 'en' ? x.titleEn : x.title}
+                </Text>
+                <Text variant="bodyLarge">{lang === 'en' ? x.textEn : x.text}</Text>
+              </View>
             ))}
           </View>
         </View>
@@ -253,6 +260,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  body: { gap: 4 },
+  tipTitle: { color: colors.onTintSun, fontWeight: '700' },
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
   measureText: { position: 'absolute', left: 0, right: 0, top: 0 },
   dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },

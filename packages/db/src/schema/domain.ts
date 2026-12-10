@@ -255,6 +255,8 @@ export const prescriptions = pgTable(
     createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
     confirmedBy: text('confirmed_by').references(() => users.id, { onDelete: 'set null' }),
     confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    /** Set while a person has the prescription switched off (its medicines are not current). */
+    stoppedAt: timestamp('stopped_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -322,6 +324,11 @@ export const doseEvents = pgTable(
     stage: text('stage', { enum: DOSE_STAGES }).notNull().default('PENDING'),
     snoozedUntil: timestamp('snoozed_until', { withTimezone: true }),
     actedAt: timestamp('acted_at', { withTimezone: true }),
+    /**
+     * The prescription was switched off before this dose was answered. A held dose is in no list,
+     * reminder or count. Switching on again releases only the doses still to come.
+     */
+    onHold: boolean('on_hold').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

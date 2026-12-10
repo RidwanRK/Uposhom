@@ -45,7 +45,7 @@ export function TextField({
 }: Props) {
   const large = useSettings((s) => s.largeText);
   const [focused, setFocused] = useState(false);
-  const size = 16 * (large ? TEXT_SCALE_LARGE : 1);
+  const size = 14 * (large ? TEXT_SCALE_LARGE : 1);
   return (
     <FormControl isInvalid={!!error} isDisabled={editable === false} style={{ gap: 6 }}>
       {label ? (

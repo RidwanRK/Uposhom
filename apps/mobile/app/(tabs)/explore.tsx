@@ -201,7 +201,7 @@ function DrugCard({ drug, saving }: { drug: DrugBrand; saving?: number | null })
       </View>
       <Text variant="bodyLarge">
         {t('explore.price')} ({t('explore.indicative')}):{' '}
-        <Text variant="monoSmall" style={{ fontSize: 16, lineHeight: 24, color: colors.onSurface }}>
+        <Text variant="monoSmall" style={{ fontSize: 14, lineHeight: 21, color: colors.onSurface }}>
           {/* 0 means the catalogue has no price. Solid forms are priced per piece; liquids,
               injections and the like per container (bottle, vial), so no unit is shown for them. */}
           {drug.indicativePrice > 0 ? formatMoneyBn(drug.indicativePrice) : '—'}

@@ -18,7 +18,10 @@ import {
   updateMemberDeviceBody,
   doseActionBody,
   doseActionResponse,
+  prescriptionSummary,
+  prescriptionsResponse,
   profile,
+  setPrescriptionActiveBody,
   todayDosesResponse,
   updateProfileBody,
 } from '@uposhom/shared';
@@ -145,6 +148,17 @@ export function domainRoutes(domain: DomainService, members: MemberService) {
       const body = parse(confirmBody, req.body);
       const result = await domain.confirm(userOf(req), req.params.id, body);
       return reply.code(201).send(confirmResponse.parse(result));
+    });
+
+    // The profile's prescriptions, and switching one off or on (see setPrescriptionActive).
+    app.get<{ Params: { id: string } }>('/profiles/:id/prescriptions', async (req) =>
+      prescriptionsResponse.parse(await domain.listPrescriptions(userOf(req), req.params.id)),
+    );
+    app.put<{ Params: { id: string } }>('/prescriptions/:id/active', async (req) => {
+      const body = parse(setPrescriptionActiveBody, req.body);
+      return prescriptionSummary.parse(
+        await domain.setPrescriptionActive(userOf(req), req.params.id, body.active),
+      );
     });
 
     app.get('/doses/today', async (req) => {

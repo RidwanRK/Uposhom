@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/endpoints';
 import { useT } from '../i18n';
+import { cancelAllReminders } from '../notifications/reminders';
 import { useSession } from '../store/session';
 import { useSettings } from '../store/settings';
 import { BottomSheet } from './BottomSheet';
@@ -43,6 +44,7 @@ export function MemberSheet({
       // Disconnect this phone even if the server cannot be reached.
     }
     await useSession.getState().clear();
+    await cancelAllReminders().catch(() => undefined);
     qc.clear();
     setBusy(false);
     close();

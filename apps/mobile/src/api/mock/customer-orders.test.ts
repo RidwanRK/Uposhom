@@ -79,7 +79,7 @@ describe('mock customer orders', () => {
     const rx = attachablePrescriptionsResponse.parse(
       (await call('GET', '/orders/prescriptions', token)).json,
     );
-    expect(rx.prescriptions).toHaveLength(1);
+    expect(rx.prescriptions).toHaveLength(2);
 
     // The newest store is the second one listed (both are in Dhanmondi with the same stock).
     const live = (await quote(token, 'PICKUP')).stores.find((s) =>

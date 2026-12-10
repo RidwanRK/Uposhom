@@ -9,7 +9,12 @@ import type {
 } from '@uposhom/shared';
 import { api } from '../api/endpoints';
 import { cache } from '../db/cache';
-import { flushPendingActions, syncReminders, cancelDoseAlarm } from '../notifications/reminders';
+import {
+  flushPendingActions,
+  refreshReminders,
+  cancelDoseAlarm,
+  snoozeDoseAlarm,
+} from '../notifications/reminders';
 import { useSession } from '../store/session';
 import { useSettings } from '../store/settings';
 import { onTimeShift } from '../dev/timeShift';
@@ -36,6 +41,8 @@ export const qk = {
   pharmacyOrder: (id: string) => ['pharmacyOrders', id] as const,
   /** Confirmed prescriptions of the last year, every profile of the account (checkout, Home). */
   prescriptions: ['orderPrescriptions'] as const,
+  /** Starts with `prescriptions`, so a new confirmation refreshes it too. */
+  profilePrescriptions: (pid: string | undefined) => ['orderPrescriptions', pid] as const,
 };
 
 /**
@@ -143,10 +150,6 @@ export function useTodayDoses(profileId: string | undefined) {
     !!profileId,
   );
   const { data: circle } = useCircle();
-  const names = useMemo(
-    () => Object.fromEntries((circle?.profiles ?? []).map((p) => [p.id, p.name])),
-    [circle],
-  );
 
   const q = useQuery<TodayWithSource>({
     queryKey: qk.doses(profileId),
@@ -167,10 +170,10 @@ export function useTodayDoses(profileId: string | undefined) {
     },
   });
 
-  // Keep the device alarms in step with what the server says is coming up.
+  // What the server says changed (these doses or the family): bring the device alarms up to date.
   useEffect(() => {
-    if (q.data && !q.data.fromCache) void syncReminders(q.data.doses, names).catch(() => undefined);
-  }, [q.data, names]);
+    if (q.data && !q.data.fromCache) void refreshReminders();
+  }, [q.data, circle]);
 
   return q;
 }
@@ -205,6 +208,33 @@ export function useHasPrescriptions() {
     queryFn: () => api.orders.prescriptions(),
     select: (r) => r.prescriptions.length > 0,
     staleTime: 5 * 60_000,
+  });
+}
+
+/** A profile's confirmed prescriptions, switched on or off (Vault). */
+export function usePrescriptions(profileId: string | undefined) {
+  return useQuery({
+    queryKey: qk.profilePrescriptions(profileId),
+    enabled: !!profileId,
+    queryFn: () => api.prescriptions.list(profileId!),
+  });
+}
+
+/** Switches a prescription off or on, then brings every list of medicines and the alarms along. */
+export function useSetPrescriptionActive(profileId: string | undefined) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, active }: { id: string; active: boolean }) =>
+      api.prescriptions.setActive(id, active),
+    onSettled: () => {
+      // The server's doses changed: cancel or set this phone's alarms to match.
+      void refreshReminders();
+      void qc.invalidateQueries({ queryKey: qk.doses(profileId) });
+      void qc.invalidateQueries({ queryKey: qk.circle });
+      void qc.invalidateQueries({ queryKey: qk.alerts });
+      // Returned: the switch stays busy until the list says what happened.
+      return qc.invalidateQueries({ queryKey: qk.prescriptions });
+    },
   });
 }
 
@@ -248,10 +278,21 @@ export function useDoseAction(profileId: string | undefined) {
       if (body.action !== 'SNOOZE') void cancelDoseAlarm(dose.id);
       return { prev };
     },
+    // Snooze rings again on this phone, once the server (or the offline queue) has the answer.
+    onSuccess: async (_r, { dose, body }) => {
+      if (body.action !== 'SNOOZE') return;
+      const owner = dose.profileId ?? profileId;
+      const name = qc
+        .getQueryData<CircleResponse>(qk.circle)
+        ?.profiles.find((p) => p.id === owner)?.name;
+      await snoozeDoseAlarm({ ...dose, profileId: owner }, name).catch(() => undefined);
+    },
     onError: (_e, _v, ctx) => {
       for (const [key, data] of ctx?.prev ?? []) qc.setQueryData(key, data);
     },
     onSettled: () => {
+      // The server has the answer now, whatever a refresh running during the tap was told.
+      void refreshReminders();
       void qc.invalidateQueries({ queryKey: qk.doses(profileId) });
       void qc.invalidateQueries({ queryKey: qk.circle });
       void qc.invalidateQueries({ queryKey: qk.alerts });

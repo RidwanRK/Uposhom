@@ -128,7 +128,8 @@ export function createLadderRunner(deps: LadderDeps) {
     const view = await store.doses.findById(start.id);
     const profile = view ? await store.profiles.findById(view.profileId) : null;
     const circle = profile ? await store.circles.findById(profile.circleId) : null;
-    if (!view || !profile || !circle) return;
+    // Held: the prescription was switched off after the dose was picked up.
+    if (!view || view.onHold || !profile || !circle) return;
 
     const medicine = [view.brandName, view.strength].filter(Boolean).join(' ');
     const carers = (await store.profiles.linksOf(profile.id)).filter(

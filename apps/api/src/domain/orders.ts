@@ -349,6 +349,9 @@ export function createOrderService(deps: OrderDeps) {
       const rx = await store.prescriptions.findById(body.prescriptionId);
       const role = rx ? await store.profiles.roleOf(userId, rx.profileId) : null;
       if (!rx || rx.status !== 'CONFIRMED' || !role) throw new DomainError('NOT_FOUND', 404);
+      if (rx.stoppedAt) {
+        throw new DomainError('INVALID_INPUT', 400, { message: 'PRESCRIPTION_OFF' });
+      }
       prescriptionId = rx.id;
     }
 
@@ -409,17 +412,19 @@ export function createOrderService(deps: OrderDeps) {
     type Found = {
       profileName: string;
       confirmedAt: Date;
+      active: boolean;
       items: Array<{ brandName: string; strength: string | null; position: number }>;
     };
     const byId = new Map<string, Found>();
     for (const { profile } of await store.profiles.listForUser(userId)) {
-      for (const { item, confirmedAt } of await store.items.confirmedForProfile(
+      for (const { item, confirmedAt, active } of await store.items.confirmedForProfile(
         profile.id,
         since,
       )) {
         const rx = byId.get(item.prescriptionId) ?? {
           profileName: profile.name,
           confirmedAt,
+          active,
           items: [],
         };
         rx.items.push({
@@ -437,6 +442,7 @@ export function createOrderService(deps: OrderDeps) {
         id,
         profileName: rx.profileName,
         confirmedAt: iso(rx.confirmedAt)!,
+        active: rx.active,
         items: rx.items
           .sort((a, b) => a.position - b.position)
           .map(({ brandName, strength }) => ({ brandName, strength })),

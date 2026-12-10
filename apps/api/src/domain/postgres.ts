@@ -1,4 +1,18 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  sql,
+} from 'drizzle-orm';
 import {
   accountSettings,
   agentTraces,
@@ -111,6 +125,7 @@ const toDose = (r: DoseRow): DoseRecord => ({
   stage: r.stage,
   snoozedUntil: r.snoozedUntil,
   actedAt: r.actedAt,
+  onHold: r.onHold,
 });
 
 const toPrescription = (r: typeof prescriptions.$inferSelect): PrescriptionRecord => ({
@@ -121,6 +136,7 @@ const toPrescription = (r: typeof prescriptions.$inferSelect): PrescriptionRecor
   createdBy: r.createdBy,
   confirmedBy: r.confirmedBy,
   confirmedAt: r.confirmedAt,
+  stoppedAt: r.stoppedAt,
   createdAt: r.createdAt,
 });
 
@@ -574,6 +590,61 @@ export function createPostgresDomainStore(db: Db): DomainStore {
           }
         });
       },
+      async listConfirmed(profileId) {
+        const rows = await db
+          .select()
+          .from(prescriptions)
+          .where(and(eq(prescriptions.profileId, profileId), eq(prescriptions.status, 'CONFIRMED')))
+          .orderBy(desc(prescriptions.confirmedAt), desc(prescriptions.id));
+        if (!rows.length) return [];
+        const itemRows = await db
+          .select()
+          .from(prescriptionItems)
+          .where(
+            inArray(
+              prescriptionItems.prescriptionId,
+              rows.map((r) => r.id),
+            ),
+          )
+          .orderBy(asc(prescriptionItems.position));
+        return rows.map((r) => ({
+          prescription: toPrescription(r),
+          items: itemRows.filter((i) => i.prescriptionId === r.id).map(toItem),
+        }));
+      },
+      async setActive(id, active, at) {
+        return db.transaction(async (tx) => {
+          // The condition makes a repeated or simultaneous switch change nothing.
+          const changed = await tx
+            .update(prescriptions)
+            .set({ stoppedAt: active ? null : at })
+            .where(
+              and(
+                eq(prescriptions.id, id),
+                eq(prescriptions.status, 'CONFIRMED'),
+                active ? isNotNull(prescriptions.stoppedAt) : isNull(prescriptions.stoppedAt),
+              ),
+            )
+            .returning({ id: prescriptions.id });
+          if (!changed.length) return false;
+          const ofThis = inArray(
+            doseEvents.prescriptionItemId,
+            tx
+              .select({ id: prescriptionItems.id })
+              .from(prescriptionItems)
+              .where(eq(prescriptionItems.prescriptionId, id)),
+          );
+          await tx
+            .update(doseEvents)
+            .set({ onHold: !active, updatedAt: at })
+            .where(
+              active
+                ? and(ofThis, eq(doseEvents.onHold, true), gt(doseEvents.dueAt, at))
+                : and(ofThis, inArray(doseEvents.status, ['SCHEDULED', 'SNOOZED'])),
+            );
+          return true;
+        });
+      },
     },
     doses: {
       async findById(id) {
@@ -585,6 +656,7 @@ export function createPostgresDomainStore(db: Db): DomainStore {
           .where(
             and(
               eq(doseEvents.profileId, profileId),
+              eq(doseEvents.onHold, false),
               gte(doseEvents.dueAt, from),
               lt(doseEvents.dueAt, to),
             ),
@@ -608,7 +680,13 @@ export function createPostgresDomainStore(db: Db): DomainStore {
         const rows = await db
           .selectDistinct({ profileId: doseEvents.profileId })
           .from(doseEvents)
-          .where(and(gte(doseEvents.dueAt, from), lt(doseEvents.dueAt, to)))
+          .where(
+            and(
+              eq(doseEvents.onHold, false),
+              gte(doseEvents.dueAt, from),
+              lt(doseEvents.dueAt, to),
+            ),
+          )
           .orderBy(asc(doseEvents.profileId));
         return rows.map((r) => r.profileId);
       },
@@ -617,7 +695,7 @@ export function createPostgresDomainStore(db: Db): DomainStore {
         const rows = await db
           .select()
           .from(doseEvents)
-          .where(and(ne(doseEvents.stage, 'CLOSED'), lte(base, now)))
+          .where(and(ne(doseEvents.stage, 'CLOSED'), eq(doseEvents.onHold, false), lte(base, now)))
           .orderBy(asc(base), asc(doseEvents.id))
           .limit(limit);
         return rows.map(toDose);
@@ -632,6 +710,7 @@ export function createPostgresDomainStore(db: Db): DomainStore {
                 eq(doseEvents.id, id),
                 eq(doseEvents.stage, from.stage),
                 eq(doseEvents.status, from.status),
+                eq(doseEvents.onHold, false),
               ),
             )
             .returning();
@@ -832,7 +911,11 @@ export function createPostgresDomainStore(db: Db): DomainStore {
     items: {
       async confirmedForProfile(profileId, since) {
         const rows = await db
-          .select({ item: prescriptionItems, confirmedAt: prescriptions.confirmedAt })
+          .select({
+            item: prescriptionItems,
+            confirmedAt: prescriptions.confirmedAt,
+            stoppedAt: prescriptions.stoppedAt,
+          })
           .from(prescriptionItems)
           .innerJoin(prescriptions, eq(prescriptions.id, prescriptionItems.prescriptionId))
           .where(
@@ -843,7 +926,11 @@ export function createPostgresDomainStore(db: Db): DomainStore {
             ),
           )
           .orderBy(desc(prescriptions.confirmedAt), asc(prescriptionItems.position));
-        return rows.map((r) => ({ item: toItem(r.item), confirmedAt: r.confirmedAt! }));
+        return rows.map((r) => ({
+          item: toItem(r.item),
+          confirmedAt: r.confirmedAt!,
+          active: r.stoppedAt === null,
+        }));
       },
       async refillDueBetween(fromDate, toDate) {
         const rows = await db
@@ -853,6 +940,7 @@ export function createPostgresDomainStore(db: Db): DomainStore {
           .where(
             and(
               eq(prescriptions.status, 'CONFIRMED'),
+              isNull(prescriptions.stoppedAt),
               gte(prescriptionItems.refillDueOn, fromDate),
               lte(prescriptionItems.refillDueOn, toDate),
             ),

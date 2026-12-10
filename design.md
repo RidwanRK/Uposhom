@@ -96,61 +96,61 @@ typography:
     letterSpacing: -0.5px
   display-lg-mobile:
     fontFamily: "Baloo Da 2"
-    fontSize: 28px
-    fontWeight: 700
-    lineHeight: 36px
-    letterSpacing: -0.25px
-  headline-lg:
-    fontFamily: "Baloo Da 2"
     fontSize: 24px
     fontWeight: 700
     lineHeight: 32px
+    letterSpacing: -0.25px
+  headline-lg:
+    fontFamily: "Baloo Da 2"
+    fontSize: 22px
+    fontWeight: 700
+    lineHeight: 30px
     letterSpacing: -0.2px
   headline-md:
     fontFamily: "Baloo Da 2"
-    fontSize: 20px
-    fontWeight: 600
-    lineHeight: 28px
-  title-lg:
-    fontFamily: "Hind Siliguri"
     fontSize: 18px
     fontWeight: 600
     lineHeight: 26px
-  title-md:
+  title-lg:
     fontFamily: "Hind Siliguri"
     fontSize: 16px
     fontWeight: 600
-    lineHeight: 23px
-  body-lg:
-    fontFamily: "Hind Siliguri"
-    fontSize: 16px
-    fontWeight: 400
     lineHeight: 24px
-  body-md:
+  title-md:
+    fontFamily: "Hind Siliguri"
+    fontSize: 15px
+    fontWeight: 600
+    lineHeight: 22px
+  body-lg:
     fontFamily: "Hind Siliguri"
     fontSize: 14px
     fontWeight: 400
     lineHeight: 21px
+  body-md:
+    fontFamily: "Hind Siliguri"
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 20px
   label-lg:
     fontFamily: "Hind Siliguri"
-    fontSize: 15px
+    fontSize: 14px
     fontWeight: 600
     lineHeight: 20px
   label-sm:
     fontFamily: "Hind Siliguri"
-    fontSize: 12px
+    fontSize: 11px
     fontWeight: 600
     lineHeight: 16px
   mono-lg:
     fontFamily: "JetBrains Mono"
-    fontSize: 26px
+    fontSize: 24px
     fontWeight: 700
-    lineHeight: 32px
+    lineHeight: 30px
   mono-sm:
     fontFamily: "JetBrains Mono"
-    fontSize: 13px
+    fontSize: 12px
     fontWeight: 600
-    lineHeight: 18px
+    lineHeight: 17px
 ```
 
 ## Layout & Spacing

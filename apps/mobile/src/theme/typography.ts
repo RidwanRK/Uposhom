@@ -31,48 +31,48 @@ export const typography = {
   displayLarge: {
     ...base,
     fontFamily: fonts.headlineBold,
-    fontSize: 28,
-    lineHeight: 36,
+    fontSize: 24,
+    lineHeight: 32,
     letterSpacing: -0.25,
   },
   /** headline-lg: screen titles. */
   headlineLarge: {
     ...base,
     fontFamily: fonts.headlineBold,
-    fontSize: 24,
-    lineHeight: 32,
+    fontSize: 22,
+    lineHeight: 30,
     letterSpacing: -0.2,
   },
   /** headline-md: section headers. */
-  headlineMedium: { ...base, fontFamily: fonts.headline, fontSize: 20, lineHeight: 28 },
-  headlineSmall: { ...base, fontFamily: fonts.headline, fontSize: 20, lineHeight: 28 },
+  headlineMedium: { ...base, fontFamily: fonts.headline, fontSize: 18, lineHeight: 26 },
+  headlineSmall: { ...base, fontFamily: fonts.headline, fontSize: 18, lineHeight: 26 },
   /** title-lg */
-  titleLarge: { ...base, fontFamily: fonts.semibold, fontSize: 18, lineHeight: 26 },
+  titleLarge: { ...base, fontFamily: fonts.semibold, fontSize: 16, lineHeight: 24 },
   /** title-md */
-  titleMedium: { ...base, fontFamily: fonts.semibold, fontSize: 16, lineHeight: 23 },
+  titleMedium: { ...base, fontFamily: fonts.semibold, fontSize: 15, lineHeight: 22 },
   /** body-lg */
-  bodyLarge: { ...base, fontFamily: fonts.regular, fontSize: 16, lineHeight: 24 },
+  bodyLarge: { ...base, fontFamily: fonts.regular, fontSize: 14, lineHeight: 21 },
   /** body-md */
   bodyMedium: {
     ...base,
     fontFamily: fonts.regular,
-    fontSize: 14,
-    lineHeight: 21,
+    fontSize: 13,
+    lineHeight: 20,
     color: colors.onSurfaceVariant,
   },
   /** Small supporting text (between body-md and label-sm). */
   caption: {
     ...base,
     fontFamily: fonts.regular,
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 12,
+    lineHeight: 18,
     color: colors.onSurfaceVariant,
   },
   /** label-lg: buttons and strong labels. */
   labelLarge: {
     ...base,
     fontFamily: fonts.semibold,
-    fontSize: 15,
+    fontSize: 14,
     lineHeight: 20,
     color: colors.onPrimary,
   },
@@ -80,7 +80,7 @@ export const typography = {
   labelSmall: {
     ...base,
     fontFamily: fonts.semibold,
-    fontSize: 12,
+    fontSize: 11,
     lineHeight: 16,
     color: colors.onSurfaceVariant,
   },
@@ -89,12 +89,12 @@ export const typography = {
     ...base,
     ...tabular,
     fontFamily: fonts.monoBold,
-    fontSize: 26,
-    lineHeight: 32,
+    fontSize: 24,
+    lineHeight: 30,
     color: colors.primary,
   },
   /** mono-sm: dose times, strengths and prices in pills. */
-  monoSmall: { ...base, ...tabular, fontFamily: fonts.mono, fontSize: 13, lineHeight: 18 },
+  monoSmall: { ...base, ...tabular, fontFamily: fonts.mono, fontSize: 12, lineHeight: 17 },
 } satisfies Record<string, TextStyle>;
 
 export type TypographyVariant = keyof typeof typography;

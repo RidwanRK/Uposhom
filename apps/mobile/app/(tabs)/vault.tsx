@@ -1,13 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { api } from '../../src/api/endpoints';
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
-import { Badge } from '../../src/components/Chip';
 import { HistoryView } from '../../src/components/HistoryView';
 import { Icon } from '../../src/components/Icon';
 import {
@@ -17,15 +16,14 @@ import {
   ErrorState,
   IconTile,
   Loading,
-  SectionTitle,
 } from '../../src/components/Misc';
 import { PressableScale, useDelayedSwap } from '../../src/components/Motion';
+import { PrescriptionList } from '../../src/components/PrescriptionList';
 import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
-import { qk, useActiveProfile, useMemberPhone, useTodayDoses } from '../../src/hooks/queries';
+import { qk, useActiveProfile, useMemberPhone } from '../../src/hooks/queries';
 import { usePaymentGate } from '../../src/hooks/usePaymentGate';
-import { useLang, useT } from '../../src/i18n';
-import { medicineNames } from '../../src/utils/drug';
+import { useT } from '../../src/i18n';
 import { colors } from '../../src/theme/colors';
 import { formatShortDateBn } from '../../src/utils/dates';
 import { errorMessage } from '../../src/utils/errors';
@@ -80,63 +78,13 @@ export default function Vault() {
         ]}
       />
       <Animated.View style={panel.style}>
-        {panel.shown === 'rx' ? <RxList profileId={profile?.id} readOnly={locked} /> : null}
+        {panel.shown === 'rx' ? <PrescriptionList profile={profile} readOnly={locked} /> : null}
         {panel.shown === 'reports' ? (
           <ReportList profileId={profile?.id} readOnly={locked} />
         ) : null}
         {panel.shown === 'history' ? <HistoryView profileId={profile?.id} /> : null}
       </Animated.View>
     </ScrollView>
-  );
-}
-
-/** Current medicines, as the server's schedule lists them. (No prescription-list endpoint exists yet.) */
-function RxList({ profileId, readOnly }: { profileId: string | undefined; readOnly: boolean }) {
-  const t = useT();
-  const lang = useLang();
-  const { data, isLoading, isError, error, refetch } = useTodayDoses(profileId);
-  const meds = useMemo(() => {
-    const m = new Map<string, { name: string; sub: string; critical: boolean }>();
-    for (const d of data?.doses ?? []) {
-      if (!m.has(d.medicine))
-        m.set(d.medicine, {
-          name: medicineNames(d.medicine, d.medicineBn).primary,
-          sub: d.medicine,
-          critical: !!d.isCritical,
-        });
-    }
-    return [...m.values()];
-    // lang: names are picked per language, so recompute when it changes.
-  }, [data, lang]);
-
-  if (isLoading && !data) return <Loading label={t('common.loading')} />;
-  if (isError && !data) return <ErrorState error={error} onRetry={() => void refetch()} />;
-  if (meds.length === 0)
-    return (
-      <EmptyState
-        icon="file-document-outline"
-        title={t('vault.emptyRx')}
-        {...(readOnly
-          ? {}
-          : { actionLabel: t('vault.addScan'), onAction: () => router.push('/scan') })}
-      />
-    );
-  return (
-    <View style={{ gap: 12 }}>
-      <SectionTitle>{t('vault.todaysMedicines')}</SectionTitle>
-      {meds.map((m) => (
-        <Card key={m.sub} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <IconTile icon="pill" tint="mint" />
-          <View style={{ flex: 1 }}>
-            <Text variant="titleMedium">{m.name}</Text>
-            {m.name !== m.sub ? <Text variant="caption">{m.sub}</Text> : null}
-          </View>
-          {m.critical ? (
-            <Badge tone="amber" icon="alert-circle" label={t('dose.criticalBadge')} />
-          ) : null}
-        </Card>
-      ))}
-    </View>
   );
 }
 

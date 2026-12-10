@@ -72,6 +72,7 @@ const doseOf = (
   stage: 'PENDING' as const,
   snoozedUntil: null,
   actedAt: null,
+  onHold: false,
   ...over,
 });
 
@@ -131,6 +132,7 @@ export function domainContract(label: string, make: () => Promise<DomainUnderTes
           createdBy: null,
           confirmedBy: null,
           confirmedAt: T0,
+          stoppedAt: null,
           createdAt: T0,
         },
         items: [item],
@@ -302,6 +304,7 @@ export function domainContract(label: string, make: () => Promise<DomainUnderTes
           createdBy: null,
           confirmedBy: null,
           confirmedAt: null,
+          stoppedAt: null,
           createdAt: T0,
         };
         await t.store.prescriptions.saveConfirmed({
@@ -697,6 +700,7 @@ export function domainContract(label: string, make: () => Promise<DomainUnderTes
             createdBy: null,
             confirmedBy: null,
             confirmedAt: T0,
+            stoppedAt: null,
             createdAt: T0,
           },
           items: [withRefill],
@@ -709,6 +713,57 @@ export function domainContract(label: string, make: () => Promise<DomainUnderTes
 
         expect(await t.store.doses.profilesWithDoses(at(0), at(61))).toEqual([self.id]);
         expect(await t.store.doses.profilesWithDoses(at(61), at(100))).toEqual([]);
+      }));
+
+    it('switching a prescription off holds its unanswered doses; on releases those to come', () =>
+      withStore(async (t) => {
+        const { self } = await owner(t);
+        const { id, item, doses } = await prescribe(t, self.id, [0, 60, 120]);
+        const other = await prescribe(t, self.id, [90]);
+        const [first, second, third] = doses.map((d) => d.id);
+        await t.store.doses.applyAction(
+          first!,
+          { status: 'TAKEN', stage: 'CLOSED', actedAt: at(1) },
+          logOf(first!),
+        );
+        const listed = async () =>
+          (await t.store.doses.listForProfile(self.id, at(-1), at(1000))).map((d) => d.id);
+
+        expect(await t.store.prescriptions.setActive(id, false, at(30))).toBe(true);
+        expect(await t.store.prescriptions.setActive(id, false, at(31))).toBe(false);
+        expect(await t.store.prescriptions.findById(id)).toMatchObject({ stoppedAt: at(30) });
+        // The answered dose stays as history; the other prescription is untouched.
+        expect(await listed()).toEqual([first, other.doses[0]!.id]);
+        expect((await t.store.doses.listOpen(at(1000), 10)).map((d) => d.id)).toEqual([
+          other.doses[0]!.id,
+        ]);
+        expect(await t.store.doses.findById(second!)).toMatchObject({ onHold: true });
+        expect(
+          await t.store.doses.advance(
+            second!,
+            { stage: 'PENDING', status: 'SCHEDULED' },
+            { status: 'MISSED', stage: 'CLOSED' },
+            null,
+          ),
+        ).toBeNull();
+        expect(await t.store.doses.profilesWithDoses(at(55), at(65))).toEqual([]);
+
+        const all = await t.store.prescriptions.listConfirmed(self.id);
+        expect(all).toHaveLength(2);
+        expect(all.find((p) => p.prescription.id === id)).toMatchObject({
+          prescription: { stoppedAt: at(30) },
+          items: [item],
+        });
+        const history = await t.store.items.confirmedForProfile(self.id, at(-1));
+        expect(history.find((r) => r.item.id === item.id)?.active).toBe(false);
+        expect(history.find((r) => r.item.id === other.item.id)?.active).toBe(true);
+
+        // On again after the 60-minute dose has passed: only the 120-minute one comes back.
+        expect(await t.store.prescriptions.setActive(id, true, at(100))).toBe(true);
+        expect(await t.store.prescriptions.setActive(id, true, at(101))).toBe(false);
+        expect(await listed()).toEqual([first, other.doses[0]!.id, third]);
+        expect(await t.store.doses.findById(second!)).toMatchObject({ onHold: true });
+        expect(await t.store.prescriptions.setActive('pre_none', false, at(1))).toBe(false);
       }));
 
     it('stores reports with their values and lists them newest first', () =>
@@ -1113,7 +1168,7 @@ export function domainContract(label: string, make: () => Promise<DomainUnderTes
         const { self } = await owner(t);
         const { item } = await prescribe(t, self.id, [0]);
         const rows = await t.store.items.confirmedForProfile(self.id, at(-60));
-        expect(rows).toEqual([{ item, confirmedAt: T0 }]);
+        expect(rows).toEqual([{ item, confirmedAt: T0, active: true }]);
         expect(await t.store.items.confirmedForProfile(self.id, at(1))).toEqual([]);
       }));
   });
