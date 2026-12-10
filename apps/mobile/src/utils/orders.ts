@@ -51,6 +51,12 @@ export function minutesLeft(iso: string | null, now: number = Date.now()): numbe
   return Math.max(0, Math.ceil((new Date(iso).getTime() - now) / 60_000));
 }
 
+/** Compact localized badge text for a tab icon (e.g. '৩' or '৯+'), or null when zero. */
+export function formatTabBadge(count: number | undefined): string | null {
+  if (!count || count <= 0) return null;
+  return count > 9 ? `${toBn(9)}+` : toBn(count);
+}
+
 /** Default nearby-pharmacy discovery radius in Explore, aligned with DELIVERY_MAX_KM (5 km). */
 export const EXPLORE_RADIUS_KM = 5;
 
