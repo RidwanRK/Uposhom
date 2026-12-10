@@ -20,3 +20,8 @@ export function isPharmacyRouteAllowed(segments: readonly string[]): boolean {
   if (first === undefined) return true;
   return PHARMACY_ALLOWED.has(first);
 }
+
+/** True when the floating TabBar should be hidden because the active route is a hidden tab (e.g. subscription). */
+export function shouldHideTabBar(options: { tabBarHidden?: boolean } | undefined): boolean {
+  return Boolean(options?.tabBarHidden);
+}

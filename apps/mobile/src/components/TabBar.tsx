@@ -13,6 +13,7 @@ import Animated, {
 import { colors } from '../theme/colors';
 import { motion } from '../theme/motion';
 import { MIN_TOUCH, elevation, radius } from '../theme/spacing';
+import { shouldHideTabBar } from '../utils/routeGuards';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 
@@ -53,6 +54,9 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
     transform: [{ translateX: x.value }],
     opacity: w.value ? 1 : 0,
   }));
+
+  const activeOptions = descriptors[activeKey]?.options as { tabBarHidden?: boolean } | undefined;
+  if (shouldHideTabBar(activeOptions)) return null;
 
   return (
     <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 10) + 4 }]}>
