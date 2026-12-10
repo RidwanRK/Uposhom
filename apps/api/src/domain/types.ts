@@ -626,6 +626,15 @@ export interface DomainStore {
       patch: OrderPatch,
       availability?: Array<{ drugBrandId: string; available: boolean }>,
     ): Promise<OrderRecord | null>;
+    /**
+     * Atomically increments `codeAttempts` while in `from` and below `maxAttempts`. Returns the
+     * new attempt count, or null if the status changed or the lockout cap was already reached.
+     */
+    incrementCodeAttempts(
+      id: string,
+      from: OrderStatus[],
+      maxAttempts: number,
+    ): Promise<number | null>;
     /** REQUESTED or AWAITING_CUSTOMER orders whose `expiresAt` is at or before `now`. */
     listExpired(now: Date): Promise<OrderRecord[]>;
     /** REQUESTED orders placed at or before `before` that have not been reminded about. */

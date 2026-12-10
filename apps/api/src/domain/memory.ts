@@ -646,6 +646,14 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
         }
         return copy(order);
       },
+      async incrementCodeAttempts(id, from, maxAttempts) {
+        const order = orders.get(id);
+        if (!order || !from.includes(order.status) || order.codeAttempts >= maxAttempts) {
+          return null;
+        }
+        order.codeAttempts += 1;
+        return order.codeAttempts;
+      },
       async listExpired(now) {
         return [...orders.values()]
           .filter(

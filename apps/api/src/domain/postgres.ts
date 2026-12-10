@@ -1085,6 +1085,20 @@ export function createPostgresDomainStore(db: Db): DomainStore {
           return toOrder(r);
         });
       },
+      async incrementCodeAttempts(id, from, maxAttempts) {
+        const [r] = await db
+          .update(pharmacyOrders)
+          .set({ codeAttempts: sql`${pharmacyOrders.codeAttempts} + 1` })
+          .where(
+            and(
+              eq(pharmacyOrders.id, id),
+              inArray(pharmacyOrders.status, from),
+              lt(pharmacyOrders.codeAttempts, maxAttempts),
+            ),
+          )
+          .returning({ codeAttempts: pharmacyOrders.codeAttempts });
+        return r ? r.codeAttempts : null;
+      },
       async listExpired(now) {
         const rows = await db
           .select()

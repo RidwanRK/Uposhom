@@ -654,9 +654,14 @@ export function createOrderService(deps: OrderDeps) {
       throw new DomainError('RATE_LIMITED', 429);
     }
     if (code !== order.handoverCode) {
-      await store.orders.update(order.id, from, { codeAttempts: order.codeAttempts + 1 });
+      const nextAttempts = await store.orders.incrementCodeAttempts(
+        order.id,
+        from,
+        ORDER_RULES.maxCodeAttempts,
+      );
+      if (nextAttempts === null) throw new DomainError('RATE_LIMITED', 429);
       throw new DomainError('INVALID_CODE', 400, {
-        details: { attemptsLeft: ORDER_RULES.maxCodeAttempts - order.codeAttempts - 1 },
+        details: { attemptsLeft: ORDER_RULES.maxCodeAttempts - nextAttempts },
       });
     }
     const next = await transition(order.id, from, {
