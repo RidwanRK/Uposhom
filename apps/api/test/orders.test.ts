@@ -831,4 +831,16 @@ describe('the dashboard', () => {
 
     await t.h.app.close();
   });
+
+  it('still returns 201 when push/SMS notification enqueue fails after the order commits', async () => {
+    const t = await setup();
+    vi.spyOn(t.h.queue, 'send').mockRejectedValue(new Error('queue temporarily down'));
+
+    const res = await t.place();
+    expect(res.statusCode).toBe(201);
+    const created = customerOrder.parse(res.json());
+    expect(created.status).toBe('REQUESTED');
+
+    await t.h.app.close();
+  });
 });
