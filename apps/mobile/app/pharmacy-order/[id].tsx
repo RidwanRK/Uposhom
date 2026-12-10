@@ -20,7 +20,7 @@ import { qk, useNow } from '../../src/hooks/queries';
 import { tCount, useT } from '../../src/i18n';
 import { colors } from '../../src/theme/colors';
 import { MIN_TOUCH, radius } from '../../src/theme/spacing';
-import { toBn } from '../../src/utils/bangla';
+import { toBn, toLatinDigits } from '../../src/utils/bangla';
 import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
 import { errorMessage } from '../../src/utils/errors';
 import { minutesLeft, statusTone, taka } from '../../src/utils/orders';
@@ -228,7 +228,11 @@ export default function PharmacyOrderDetail() {
                     icon="phone"
                     variant="secondary"
                     fullWidth={false}
-                    onPress={() => void Linking.openURL(`tel:${o.contactPhone}`)}
+                    onPress={() =>
+                      void Linking.openURL(
+                        `tel:${toLatinDigits(o.contactPhone!).replace(/\s+/g, '')}`,
+                      )
+                    }
                   />
                 ) : null}
                 {delivery && o.lat !== null && o.lng !== null && !closed ? (

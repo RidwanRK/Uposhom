@@ -1,4 +1,5 @@
 import type { StoreProfile } from '@uposhom/shared';
+import { toLatinDigits } from './bangla';
 
 export interface ProfileDraft {
   name: string;
@@ -46,7 +47,7 @@ export function toProfilePayload(draft: ProfileDraft): StoreProfile {
   return {
     name: draft.name.trim(),
     address: draft.address.trim(),
-    phone: draft.phone.trim(),
+    phone: toLatinDigits(draft.phone).trim(),
     openingHours: draft.hours.trim(),
     lat: draft.pin?.lat ?? null,
     lng: draft.pin?.lng ?? null,

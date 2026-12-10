@@ -901,13 +901,17 @@ export function createFeatureService(deps: FeatureDeps) {
     };
   }
 
+  const toLatinDigits = (s: string) =>
+    s.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
+
   async function updatePharmacyProfile(
     userId: string,
     body: StoreProfile,
   ): Promise<{ success: boolean }> {
     await requireOwner(userId);
     const name = body.name.trim();
-    if (!name || name.length > 100 || body.address.length > 300 || body.phone.length > 30) {
+    const phone = toLatinDigits(body.phone).trim();
+    if (!name || name.length > 100 || body.address.length > 300 || phone.length > 30) {
       throw new DomainError('INVALID_INPUT', 400);
     }
     const lat = body.lat ?? null;
@@ -920,7 +924,7 @@ export function createFeatureService(deps: FeatureDeps) {
       ...p,
       name,
       address: body.address.trim(),
-      phone: body.phone.trim(),
+      phone,
       openingHours: body.openingHours.trim().slice(0, 100),
       lat,
       lng,

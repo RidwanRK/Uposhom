@@ -19,7 +19,7 @@ import { useT } from '../../src/i18n';
 import { useCart } from '../../src/store/cart';
 import { colors } from '../../src/theme/colors';
 import { radius } from '../../src/theme/spacing';
-import { toBn } from '../../src/utils/bangla';
+import { toBn, toLatinDigits } from '../../src/utils/bangla';
 import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
 import { errorMessage } from '../../src/utils/errors';
 import { statusTone, taka } from '../../src/utils/orders';
@@ -212,7 +212,9 @@ export default function OrderDetail() {
               label={`${t('order.callStore')} · ${toBn(o.pharmacy.phone)}`}
               icon="phone"
               variant="tonal"
-              onPress={() => void Linking.openURL(`tel:${o.pharmacy.phone}`)}
+              onPress={() =>
+                void Linking.openURL(`tel:${toLatinDigits(o.pharmacy.phone).replace(/\s+/g, '')}`)
+              }
             />
           ) : null}
         </Card>
