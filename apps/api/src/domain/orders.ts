@@ -129,7 +129,7 @@ export interface OrderDeps {
   encryptPhone: (phone: string) => string;
   decryptPhone: (enc: string) => string | null;
   delivery: DeliveryRates;
-  log: { info: (obj: object, msg: string) => void };
+  log: { info: (obj: object, msg: string) => void; warn?: (obj: object, msg: string) => void };
 }
 
 const QUOTE_STAT_DEDUP_MS = 5 * MIN;
@@ -880,22 +880,37 @@ export function createOrderService(deps: OrderDeps) {
     const owner = pharmacy.ownerUserId;
     if (!owner) return;
     const key = `order:${order.id}:${event}`;
-    await deps.push({
-      userId: owner,
-      title: msg.title,
-      body: msg.body,
-      data: { type: 'ORDER', orderId: order.id },
-      idempotencyKey: key,
-    });
-    if (!msg.sms || !(await deps.isPremium(owner))) return;
-    const sub = await deps.subscriberOf(owner);
-    if (!sub || !(await deps.useSms(owner)).allowed) return;
-    await deps.sendSms({
-      subscriberId: sub,
-      message: msg.sms,
-      purpose: 'ORDER',
-      idempotencyKey: key,
-    });
+    const warn = deps.log.warn ?? deps.log.info;
+    try {
+      await deps.push({
+        userId: owner,
+        title: msg.title,
+        body: msg.body,
+        data: { type: 'ORDER', orderId: order.id },
+        idempotencyKey: key,
+      });
+    } catch (err) {
+      warn(
+        { orderId: order.id, event, err: err instanceof Error ? err.message : String(err) },
+        'order pharmacy push failed after commit',
+      );
+    }
+    try {
+      if (!msg.sms || !(await deps.isPremium(owner))) return;
+      const sub = await deps.subscriberOf(owner);
+      if (!sub || !(await deps.useSms(owner)).allowed) return;
+      await deps.sendSms({
+        subscriberId: sub,
+        message: msg.sms,
+        purpose: 'ORDER',
+        idempotencyKey: key,
+      });
+    } catch (err) {
+      warn(
+        { orderId: order.id, event, err: err instanceof Error ? err.message : String(err) },
+        'order pharmacy sms failed after commit',
+      );
+    }
   }
 
   /** Push to the customer; an SMS too for some steps, when they have an Applink number. */
@@ -908,17 +923,37 @@ export function createOrderService(deps: OrderDeps) {
     const user = order.customerUserId;
     if (!user) return;
     const key = `order:${order.id}:${event}`;
-    await deps.push({
-      userId: user,
-      title: msg.title,
-      body: msg.body,
-      data: { type: 'ORDER', orderId: order.id },
-      idempotencyKey: key,
-    });
-    if (!sms) return;
-    const sub = await deps.subscriberOf(user);
-    if (!sub || !(await deps.useSms(user)).allowed) return;
-    await deps.sendSms({ subscriberId: sub, message: sms, purpose: 'ORDER', idempotencyKey: key });
+    const warn = deps.log.warn ?? deps.log.info;
+    try {
+      await deps.push({
+        userId: user,
+        title: msg.title,
+        body: msg.body,
+        data: { type: 'ORDER', orderId: order.id },
+        idempotencyKey: key,
+      });
+    } catch (err) {
+      warn(
+        { orderId: order.id, event, err: err instanceof Error ? err.message : String(err) },
+        'order customer push failed after commit',
+      );
+    }
+    try {
+      if (!sms) return;
+      const sub = await deps.subscriberOf(user);
+      if (!sub || !(await deps.useSms(user)).allowed) return;
+      await deps.sendSms({
+        subscriberId: sub,
+        message: sms,
+        purpose: 'ORDER',
+        idempotencyKey: key,
+      });
+    } catch (err) {
+      warn(
+        { orderId: order.id, event, err: err instanceof Error ? err.message : String(err) },
+        'order customer sms failed after commit',
+      );
+    }
   }
 
   function base(order: OrderRecord, items: OrderItemRecord[]) {
