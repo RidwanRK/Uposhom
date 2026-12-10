@@ -223,7 +223,7 @@ function DrugCard({ drug, saving }: { drug: DrugBrand; saving?: number | null })
           icon="cart-plus"
           variant="tonal"
           onPress={() => {
-            add(
+            const added = add(
               {
                 drugId: drug.id,
                 nameEn: drug.nameEn,
@@ -234,7 +234,8 @@ function DrugCard({ drug, saving }: { drug: DrugBrand; saving?: number | null })
               },
               defaultQty(drug.form),
             );
-            notify(t('order.added'));
+            if (added) notify(t('order.added'));
+            else notify(t('order.cartFull'), 'error');
           }}
         />
       ) : null}

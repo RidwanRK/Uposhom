@@ -891,6 +891,7 @@ export const en: Dictionary<typeof bn> = {
     add: 'Add to order',
     orderOnline: 'Order online from this store',
     added: 'Added to your order',
+    cartFull: 'You can add up to 20 medicines in one order.',
     cartBar: '{{n}} medicines in your order · Continue',
     cartBarOne: '{{n}} medicine in your order · Continue',
     myOrders: 'My orders',
