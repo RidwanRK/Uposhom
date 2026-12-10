@@ -36,6 +36,7 @@ import { formatShortDateBn } from '../../src/utils/dates';
 import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
 import { errorMessage } from '../../src/utils/errors';
 import {
+  localBdMobile,
   orderLinesEqual,
   orderStoresForCheckout,
   pickDefaultStore,
@@ -60,9 +61,7 @@ export default function Checkout() {
   const [locating, setLocating] = useState(false);
   const [picking, setPicking] = useState(false);
   const [name, setName] = useState(contact.name || user?.name || '');
-  const [phone, setPhone] = useState(
-    contact.phone || (user?.msisdn ? `0${user.msisdn.slice(3)}` : ''),
-  );
+  const [phone, setPhone] = useState(contact.phone || localBdMobile(user?.msisdn));
   const [address, setAddress] = useState(contact.address);
   const [note, setNote] = useState('');
   const [prescriptionId, setPrescriptionId] = useState<string | null>(null);

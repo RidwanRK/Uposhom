@@ -51,6 +51,12 @@ export function minutesLeft(iso: string | null, now: number = Date.now()): numbe
   return Math.max(0, Math.ceil((new Date(iso).getTime() - now) / 60_000));
 }
 
+/** Normalizes a stored Bangladeshi number ('8801...', '+8801...', or '01...') to '01XXXXXXXXX'. */
+export function localBdMobile(msisdn: string | null | undefined): string {
+  if (!msisdn) return '';
+  return toLatinDigits(msisdn).trim().replace(/^\+?88/, '');
+}
+
 /** True when the customer should see the 4-digit handover code (only once the pharmacy accepted). */
 export function shouldShowHandoverCode(status: OrderStatus): boolean {
   return status === 'ACCEPTED' || status === 'OUT_FOR_DELIVERY' || status === 'READY_FOR_PICKUP';
