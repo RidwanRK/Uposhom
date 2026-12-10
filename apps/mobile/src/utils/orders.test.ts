@@ -6,7 +6,9 @@ import {
   formatTabBadge,
   minutesLeft,
   orderLinesEqual,
+  orderStoresForCheckout,
   pharmacyOrderTotals,
+  pickDefaultStore,
   segmentOf,
   statusTone,
   taka,
@@ -149,5 +151,19 @@ describe('order helpers', () => {
     setCurrentLang('en');
     expect(formatTabBadge(3)).toBe('3');
     expect(formatTabBadge(12)).toBe('9+');
+  });
+
+  it('deprioritizes an excluded store and picks another store by default', () => {
+    const stores = [{ pharmacyId: 'declined_1' }, { pharmacyId: 'other_2' }, { pharmacyId: 'other_3' }];
+    expect(orderStoresForCheckout(stores, 'declined_1').map((s) => s.pharmacyId)).toEqual([
+      'other_2',
+      'other_3',
+      'declined_1',
+    ]);
+    expect(pickDefaultStore(stores, null, 'declined_1')?.pharmacyId).toBe('other_2');
+    // Falls back to the excluded store only if no other store is available
+    expect(pickDefaultStore([{ pharmacyId: 'declined_1' }], null, 'declined_1')?.pharmacyId).toBe(
+      'declined_1',
+    );
   });
 });
