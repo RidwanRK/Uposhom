@@ -44,3 +44,35 @@ export const confirmResponse = z.object({
   banglaSummary: z.string(),
 });
 export type ConfirmResponse = z.infer<typeof confirmResponse>;
+
+/** One medicine of a confirmed prescription, as it was confirmed. */
+export const prescriptionMedicine = z.object({
+  brandName: z.string(),
+  strength: z.string().nullable(),
+  form: z.string().nullable(),
+  pattern: z.string(),
+  mealRelation,
+  durationDays: z.number().nullable(),
+  asNeeded: z.boolean(),
+  isCritical: z.boolean(),
+  /** YYYY-MM-DD, the last day of the course. Null for an as-needed medicine. */
+  courseEndsOn: z.string().nullable(),
+});
+export type PrescriptionMedicine = z.infer<typeof prescriptionMedicine>;
+
+/** A confirmed prescription of a profile, switched on (its medicines are current) or off. */
+export const prescriptionSummary = z.object({
+  id: z.string(),
+  profileId: z.string(),
+  confirmedAt: z.string(), // ISO with +06:00
+  active: z.boolean(),
+  items: z.array(prescriptionMedicine),
+});
+export type PrescriptionSummary = z.infer<typeof prescriptionSummary>;
+
+/** GET /profiles/:id/prescriptions, newest first. */
+export const prescriptionsResponse = z.object({ prescriptions: z.array(prescriptionSummary) });
+export type PrescriptionsResponse = z.infer<typeof prescriptionsResponse>;
+
+/** PUT /prescriptions/:id/active */
+export const setPrescriptionActiveBody = z.object({ active: z.boolean() });

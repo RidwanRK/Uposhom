@@ -32,8 +32,8 @@ const FG: Record<GVariant | 'disabled', string> = {
   disabled: colors.onSurfaceVariant,
 };
 
-/** label-lg (15/20) for every button; the screen's main action and emergencies step up. */
-const LABEL = { md: [15, 20], lg: [16, 22], xl: [18, 26] } as const;
+/** label-lg (14/20) for every button; the screen's main action and emergencies step up. */
+const LABEL = { md: [14, 20], lg: [15, 22], xl: [17, 26] } as const;
 
 interface Props {
   label: string;

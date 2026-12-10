@@ -97,7 +97,7 @@ export function AdherenceRing({
       <View style={styles.center}>
         <Text
           variant="monoSmall"
-          style={{ color: fg, fontSize: size > 88 ? 16 : 14, lineHeight: size > 88 ? 21 : 19 }}
+          style={{ color: fg, fontSize: size > 88 ? 14 : 13, lineHeight: size > 88 ? 20 : 18 }}
         >
           {center ?? (percent == null ? '—' : formatPercentBn(p))}
         </Text>

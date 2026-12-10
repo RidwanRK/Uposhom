@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { doseStatus } from './doses.js';
 
 export const journalBody = z.object({
   profileId: z.string(),
@@ -9,6 +10,24 @@ export const journalBody = z.object({
   skip: z.boolean().optional(),
 });
 export type JournalBody = z.infer<typeof journalBody>;
+
+/**
+ * A prescribed medicine the person was on when a symptom was recorded: a switched-on prescription
+ * whose course was running then. Medicines the app has no prescription for are not in it.
+ */
+export const medicineAtTime = z.object({
+  name: z.string(),
+  pattern: z.string(),
+  mealRelation: z.string(),
+  asNeeded: z.boolean(),
+  /** YYYY-MM-DD the prescription was confirmed. */
+  since: z.string(),
+  /** The latest dose up to that moment, if one was due in the two days before. */
+  lastDose: z
+    .object({ dueAt: z.string(), status: doseStatus, takenAt: z.string().optional() })
+    .optional(),
+});
+export type MedicineAtTime = z.infer<typeof medicineAtTime>;
 
 /** One journal entry in a summary that covers a period (several entries over days). */
 export const summaryEntry = z.object({
@@ -21,6 +40,7 @@ export const summaryEntry = z.object({
   associated: z.string().optional(),
   /** The red-flag guard stopped this entry and sent the person to emergency care. */
   redFlag: z.boolean(),
+  medicines: z.array(medicineAtTime).optional(),
 });
 export type SummaryEntry = z.infer<typeof summaryEntry>;
 
@@ -54,6 +74,9 @@ export const doctorSummary = z.object({
   /** Present when the summary covers a period: every entry in it, oldest first. */
   period: z.object({ from: z.string(), to: z.string(), days: summaryDays }).optional(),
   entries: z.array(summaryEntry).optional(),
+  /** A single entry's summary: when it was recorded, and the medicines then. */
+  loggedAt: z.string().optional(),
+  medicinesThen: z.array(medicineAtTime).optional(),
 });
 export type DoctorSummary = z.infer<typeof doctorSummary>;
 

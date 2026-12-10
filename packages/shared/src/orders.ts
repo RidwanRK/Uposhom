@@ -168,6 +168,8 @@ export const attachablePrescription = z.object({
   id: z.string(),
   profileName: z.string(),
   confirmedAt: z.string(),
+  /** False when it is switched off: it cannot be attached to a new order. */
+  active: z.boolean().optional(),
   items: z.array(z.object({ brandName: z.string(), strength: z.string().nullable() })),
 });
 export type AttachablePrescription = z.infer<typeof attachablePrescription>;

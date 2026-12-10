@@ -535,7 +535,22 @@ export const en: Dictionary<typeof bn> = {
     addReport: 'Add report',
     reportDate: 'Date',
     howRead: 'Reading the photo...',
-    todaysMedicines: 'Current medicines',
+  },
+  rx: {
+    listHint:
+      'Switch off a prescription your doctor has replaced. Its medicines stop showing and ringing.',
+    switch: 'Taking these medicines now',
+    current: 'Current',
+    off: 'Switched off',
+    finished: 'Course finished',
+    asNeeded: 'When needed',
+    days: '{{n}} days',
+    offTitle: 'Switch off these medicines?',
+    offBody:
+      'Their reminders stop and they are no longer current medicines. What was already taken or missed stays in the history. You can switch them on again.',
+    offConfirm: 'Switch off',
+    turnedOff: 'Switched off. No more reminders for these medicines.',
+    turnedOn: 'Switched on. Reminders are back from the next dose.',
   },
   report: {
     title: 'Report',
@@ -654,6 +669,14 @@ export const en: Dictionary<typeof bn> = {
     expandMonth: 'Show this month',
   },
   doctorSummary: {
+    medicinesThen: 'Medicines at the time of this symptom',
+    noMedicinesThen: 'No prescribed medicine in the app at that time',
+    since: 'since {{date}}',
+    lastDose: 'last dose {{time}}: {{status}}',
+    doseTaken: 'taken at {{time}}',
+    doseMissed: 'missed',
+    doseSkipped: 'skipped',
+    doseOpen: 'not marked',
     title: 'Summary for the doctor',
     symptoms: 'Symptoms',
     onset: 'When it started',
@@ -819,10 +842,11 @@ export const en: Dictionary<typeof bn> = {
   battery: {
     title: 'Settings for reliable reminders',
     intro:
-      'Do these three things so medicine alarms ring even when the app is closed and after the phone restarts.',
+      'Do these so medicine alarms ring even when the app is closed and after the phone restarts.',
     step1: 'Allow notifications',
     step2: 'Allow exact-time alarms',
     step3: 'Exclude from battery optimisation',
+    stepFullScreen: 'Let the alarm open on a locked phone',
     open: 'Open',
     allow: 'Allow',
     done: 'Done',
@@ -837,8 +861,11 @@ export const en: Dictionary<typeof bn> = {
     title: 'Time for your medicine',
     taken: 'Taken',
     snooze: 'In 15 minutes',
-    skip: 'Skip',
+    takenLong: 'Medicine taken',
+    snoozeLong: 'Remind me in 15 minutes',
     testBody: 'This is a test alarm.',
+    moreWaiting: '{{n}} more medicines after this one',
+    moreWaitingOne: '{{n}} more medicine after this one',
   },
   pharmacy: {
     tabs: {
@@ -1151,6 +1178,7 @@ export const en: Dictionary<typeof bn> = {
     added: 'Added',
   },
   errors: {
+    PRESCRIPTION_OFF: 'That prescription is switched off. Choose another one.',
     NETWORK: 'No internet connection. Please try again in a little while.',
     UNAUTHENTICATED: 'Please sign in again.',
     FORBIDDEN: 'You do not have permission to do this.',

@@ -75,7 +75,9 @@ export default function Home() {
   useFocusEffect(
     useCallback(() => {
       void getReminderHealth().then((h) =>
-        setBatteryOk(!h.supported || (h.notifications && h.exactAlarms && h.batteryExempt)),
+        setBatteryOk(
+          !h.supported || (h.notifications && h.exactAlarms && h.batteryExempt && h.fullScreen),
+        ),
       );
     }, []),
   );

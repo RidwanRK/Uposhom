@@ -3,7 +3,7 @@ import * as Sharing from 'expo-sharing';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
-import type { DoctorSummary } from '@uposhom/shared';
+import type { DoctorSummary, MedicineAtTime } from '@uposhom/shared';
 import { api } from '../src/api/endpoints';
 import { Button } from '../src/components/Button';
 import { Card } from '../src/components/Card';
@@ -18,6 +18,7 @@ import { useT } from '../src/i18n';
 import { toBn } from '../src/utils/bangla';
 import { formatDateBn, formatShortDateBn, formatTimeBn } from '../src/utils/dates';
 import { errorMessage } from '../src/utils/errors';
+import { medicineAtTimeLine } from '../src/utils/medicineAtTime';
 import { summaryHtml, type SummaryLabels } from '../src/utils/summaryPdf';
 
 type Scope = 'one' | '7' | '30';
@@ -86,6 +87,8 @@ export default function DoctorSummaryScreen() {
     details: t('doctorSummary.details'),
     qa: t('doctorSummary.qa'),
     skipped: t('doctorSummary.skipped'),
+    medicinesThen: t('doctorSummary.medicinesThen'),
+    noMedicinesThen: t('doctorSummary.noMedicinesThen'),
   };
 
   const when = (iso: string) => `${formatShortDateBn(iso)}, ${formatTimeBn(iso)}`;
@@ -95,7 +98,10 @@ export default function DoctorSummaryScreen() {
 
   const html = () =>
     summary && profile
-      ? summaryHtml(summary, profile.name, periodText ?? formatDateBn(Date.now()), labels, { when })
+      ? summaryHtml(summary, profile.name, periodText ?? formatDateBn(Date.now()), labels, {
+          when,
+          medicine: (m) => medicineAtTimeLine(t, m),
+        })
       : '';
   const emptyPeriod = !!summary?.entries && summary.entries.length === 0;
 
@@ -186,6 +192,7 @@ export default function DoctorSummaryScreen() {
               <Field label={t('doctorSummary.symptoms')} value={summary.symptoms} />
               {summary.entries ? null : (
                 <>
+                  {summary.medicinesThen ? <MedicinesThen list={summary.medicinesThen} /> : null}
                   <Field label={t('doctorSummary.onset')} value={summary.onset} />
                   <Field label={t('doctorSummary.duration')} value={summary.duration} />
                   <Field label={t('doctorSummary.severity')} value={summary.severity} />
@@ -218,6 +225,7 @@ export default function DoctorSummaryScreen() {
                         {[e.severity, e.duration].filter(Boolean).join(' · ')}
                       </Text>
                     ) : null}
+                    {e.medicines ? <MedicinesThen list={e.medicines} /> : null}
                   </View>
                 ))}
               </Card>
@@ -242,6 +250,25 @@ export default function DoctorSummaryScreen() {
         ) : null}
       </Screen>
     </>
+  );
+}
+
+/** What the person was on when the symptom was recorded. */
+function MedicinesThen({ list }: { list: MedicineAtTime[] }) {
+  const t = useT();
+  return (
+    <View style={{ gap: 2, paddingTop: 4 }}>
+      <Text variant="caption">{t('doctorSummary.medicinesThen')}</Text>
+      {list.length ? (
+        list.map((m) => (
+          <Text key={m.name} variant="bodyMedium" color="onSurface">
+            {medicineAtTimeLine(t, m)}
+          </Text>
+        ))
+      ) : (
+        <Text variant="bodyMedium">{t('doctorSummary.noMedicinesThen')}</Text>
+      )}
+    </View>
   );
 }
 

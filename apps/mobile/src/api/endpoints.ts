@@ -23,6 +23,8 @@ import {
   okResponse,
   otpRequestResponse,
   pharmaciesResponse,
+  prescriptionSummary,
+  prescriptionsResponse,
   attachablePrescriptionsResponse,
   customerOrder,
   customerOrdersResponse,
@@ -246,6 +248,16 @@ export const api = {
         path: `/prescriptions/${draftId}/confirm`,
         body: { profileId, items },
         schema: confirmResponse,
+      }),
+    list: (profileId: string) =>
+      request({ path: `/profiles/${profileId}/prescriptions`, schema: prescriptionsResponse }),
+    /** Off: its medicines stop being current. The server decides which doses go and come back. */
+    setActive: (id: string, active: boolean) =>
+      request({
+        method: 'PUT',
+        path: `/prescriptions/${id}/active`,
+        body: { active },
+        schema: prescriptionSummary,
       }),
   },
 

@@ -19,6 +19,8 @@ import type {
   DoseActionBody,
   DoseActionResponse,
   LinkRole,
+  PrescriptionSummary,
+  PrescriptionsResponse,
   AgentTrace,
   AlertItem,
   Profile,
@@ -40,6 +42,7 @@ import type {
   DoseView,
   MealAnchors,
   PrescriptionItemRecord,
+  PrescriptionRecord,
   ProfileRecord,
   AppointmentRecord,
 } from './types.js';
@@ -188,6 +191,29 @@ function displayTime(ms: number): string {
   const m = iso.slice(14, 16);
   const h12 = h % 12 === 0 ? 12 : h % 12;
   return `${String(h12).padStart(2, '0')}:${m} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+function prescriptionDto(
+  prescription: PrescriptionRecord,
+  items: PrescriptionItemRecord[],
+): PrescriptionSummary {
+  return {
+    id: prescription.id,
+    profileId: prescription.profileId,
+    confirmedAt: toDhakaIso(prescription.confirmedAt!.getTime()),
+    active: prescription.stoppedAt === null,
+    items: items.map((i) => ({
+      brandName: i.brandName,
+      strength: i.strength,
+      form: i.form,
+      pattern: i.parsedPattern,
+      mealRelation: i.mealRelation,
+      durationDays: i.durationDays,
+      asNeeded: i.asNeeded,
+      isCritical: i.isCritical,
+      courseEndsOn: i.courseEndsOn,
+    })),
+  };
 }
 
 function doseDto(d: DoseView): Dose {
@@ -824,6 +850,7 @@ export function createDomainService(deps: DomainServiceDeps) {
       stage: 'PENDING',
       snoozedUntil: null,
       actedAt: null,
+      onHold: false,
     }));
 
     await store.prescriptions.saveConfirmed({
@@ -835,6 +862,7 @@ export function createDomainService(deps: DomainServiceDeps) {
         createdBy: userId,
         confirmedBy: userId,
         confirmedAt: now,
+        stoppedAt: null,
         createdAt,
       },
       items,
@@ -848,6 +876,50 @@ export function createDomainService(deps: DomainServiceDeps) {
       firstDoseAt: schedule.events[0]?.dueAt ?? null,
       banglaSummary: banglaSummary(body.items, schedule.items),
     };
+  }
+
+  /** GET /profiles/:id/prescriptions: every confirmed prescription, switched on or off. */
+  async function listPrescriptions(
+    userId: string,
+    profileId: string,
+  ): Promise<PrescriptionsResponse> {
+    await access(userId, profileId, false);
+    const found = await store.prescriptions.listConfirmed(profileId);
+    return { prescriptions: found.map((p) => prescriptionDto(p.prescription, p.items)) };
+  }
+
+  /**
+   * PUT /prescriptions/:id/active: switches a prescription off (the doctor changed the medicines)
+   * or back on. Off, its unanswered doses are held: no list, reminder, alert or refill notice, and
+   * nothing counts as missed. Answered and missed doses stay as history. On again, the doses still
+   * to come return at the times they had. For whoever manages the profile, never a member's phone.
+   */
+  async function setPrescriptionActive(
+    userId: string,
+    prescriptionId: string,
+    active: boolean,
+  ): Promise<PrescriptionSummary> {
+    if (isMemberPrincipal(userId)) throw new DomainError('FORBIDDEN', 403);
+    const existing = await store.prescriptions.findById(prescriptionId);
+    if (!existing || existing.status !== 'CONFIRMED') throw new DomainError('NOT_FOUND', 404);
+    await access(userId, existing.profileId, true);
+    const now = deps.now();
+    if (await store.prescriptions.setActive(prescriptionId, active, now)) {
+      await store.audit.record({
+        actorUserId: userId,
+        action: active ? 'PRESCRIPTION_SWITCHED_ON' : 'PRESCRIPTION_SWITCHED_OFF',
+        subjectType: 'prescriptions',
+        subjectId: prescriptionId,
+        profileId: existing.profileId,
+        detail: null,
+        at: now,
+      });
+    }
+    const updated = (await store.prescriptions.listConfirmed(existing.profileId)).find(
+      (p) => p.prescription.id === prescriptionId,
+    );
+    if (!updated) throw new DomainError('NOT_FOUND', 404);
+    return prescriptionDto(updated.prescription, updated.items);
   }
 
   /**
@@ -904,6 +976,8 @@ export function createDomainService(deps: DomainServiceDeps) {
     channel: ActionChannel,
     actorUserId: string | null,
   ): Promise<DoseRecord> {
+    // Its prescription is switched off (a phone whose alarm had not been cancelled yet).
+    if (dose.onHold) throw new DomainError('DOSE_CLOSED', 409);
     const now = deps.now();
     if (dose.dueAt.getTime() - now.getTime() > DOSE_RULES.actableBeforeMinutes * MINUTE) {
       throw new DomainError('DOSE_NOT_DUE', 409);
@@ -1087,7 +1161,7 @@ export function createDomainService(deps: DomainServiceDeps) {
       seen.add(e.doseEventId);
       const dose = await store.doses.findById(e.doseEventId);
       const profile = dose ? await store.profiles.findById(dose.profileId) : null;
-      if (!dose || !profile) continue;
+      if (!dose || !profile || dose.onHold) continue;
       const open = dose.status === 'SCHEDULED' || dose.status === 'SNOOZED';
       const medicine = [dose.brandName, dose.strength].filter(Boolean).join(' ');
       out.push({
@@ -1247,6 +1321,8 @@ export function createDomainService(deps: DomainServiceDeps) {
     createProfile,
     updateProfile,
     confirm,
+    listPrescriptions,
+    setPrescriptionActive,
     today,
     act,
     smsReply,

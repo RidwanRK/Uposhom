@@ -141,6 +141,8 @@ export default function Checkout() {
     queryKey: qk.prescriptions,
     queryFn: () => api.orders.prescriptions(),
   });
+  // A switched-off prescription is not offered (the server refuses it too).
+  const attachable = (prescriptions.data?.prescriptions ?? []).filter((p) => p.active !== false);
 
   const stores = useMemo(
     () => orderStoresForCheckout(quote.data?.stores ?? [], excludeStoreId),
@@ -347,7 +349,7 @@ export default function Checkout() {
           <TextField label={t('order.note')} value={note} onChangeText={setNote} />
         </Card>
 
-        {prescriptions.data && prescriptions.data.prescriptions.length > 0 ? (
+        {attachable.length > 0 ? (
           <Card style={{ gap: 10 }}>
             <Text variant="titleMedium">{t('order.prescription')}</Text>
             <Text variant="caption">{t('order.prescriptionHint')}</Text>
@@ -357,7 +359,7 @@ export default function Checkout() {
                 selected={prescriptionId === null}
                 onPress={() => setPrescriptionId(null)}
               />
-              {prescriptions.data.prescriptions.map((p) => (
+              {attachable.map((p) => (
                 <Chip
                   key={p.id}
                   icon="file-document-outline"

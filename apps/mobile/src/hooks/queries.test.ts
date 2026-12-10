@@ -4,7 +4,7 @@ vi.mock('../api/endpoints', () => ({ api: {} }));
 vi.mock('../db/cache', () => ({ cache: {} }));
 vi.mock('../notifications/reminders', () => ({
   flushPendingActions: vi.fn(),
-  syncReminders: vi.fn(),
+  refreshReminders: vi.fn(),
   cancelDoseAlarm: vi.fn(),
 }));
 vi.mock('../store/session', () => ({ useSession: vi.fn() }));

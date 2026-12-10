@@ -42,6 +42,8 @@ import {
   type StoreProfile,
   type SummaryDays,
   type SummaryEntry,
+  type MedicineAtTime,
+  DOSE_ACTABLE_BEFORE_MINUTES,
   type TimelineEntry,
   type UploadAndParseResponse,
 } from '@uposhom/shared';
@@ -175,6 +177,37 @@ function dataUri(file: UploadedFile): string {
 const medicineLabel = (i: Pick<PrescriptionItemRecord, 'brandName' | 'strength'>) =>
   [i.brandName, i.strength].filter(Boolean).join(' ');
 
+/** What a journal entry keeps about each medicine; the dose line is added when it is read. */
+type MedicineSnapshot = Omit<MedicineAtTime, 'lastDose'> & { itemId: string };
+
+type Prescriptions = Awaited<ReturnType<DomainStore['prescriptions']['listConfirmed']>>;
+
+/**
+ * The prescribed medicines running at `at`: confirmed by then, not switched off by then, and the
+ * course not over. The same medicine on two prescriptions is listed once, from the newest.
+ */
+function runningAt(prescriptions: Prescriptions, at: Date): MedicineSnapshot[] {
+  const day = toDhakaDate(at.getTime());
+  const byName = new Map<string, MedicineSnapshot>();
+  for (const { prescription: p, items } of prescriptions) {
+    if (!p.confirmedAt || p.confirmedAt > at || (p.stoppedAt && p.stoppedAt <= at)) continue;
+    for (const item of items) {
+      if (!item.asNeeded && (item.courseEndsOn ?? '') < day) continue;
+      const name = medicineLabel(item);
+      if (byName.has(name.toLowerCase())) continue;
+      byName.set(name.toLowerCase(), {
+        itemId: item.id,
+        name,
+        pattern: item.parsedPattern,
+        mealRelation: item.mealRelation,
+        asNeeded: item.asNeeded,
+        since: toDhakaDate(p.confirmedAt.getTime()),
+      });
+    }
+  }
+  return [...byName.values()];
+}
+
 export function createFeatureService(deps: FeatureDeps) {
   const { store, domain } = deps;
 
@@ -254,6 +287,7 @@ export function createFeatureService(deps: FeatureDeps) {
         createdBy: userId,
         confirmedBy: null,
         confirmedAt: null,
+        stoppedAt: null,
         createdAt: now,
       },
       items,
@@ -376,12 +410,17 @@ export function createFeatureService(deps: FeatureDeps) {
     await domain.access(userId, body.profileId, true);
     const res = await callAi('journal', () => processJournalTurn(body));
     const now = deps.now();
+    // Kept with the entry, so a later change of prescription cannot rewrite what they were on.
+    const medicines =
+      res.isRedFlag || res.doctorSummaryReady
+        ? runningAt(await store.prescriptions.listConfirmed(body.profileId), now)
+        : [];
     if (res.isRedFlag) {
       await store.symptoms.record({
         id: newId('sym'),
         profileId: body.profileId,
         source: body.channel,
-        data: { kind: 'RED_FLAG', slots: res.collectedSlots ?? {} },
+        data: { kind: 'RED_FLAG', slots: res.collectedSlots ?? {}, medicines },
         redFlag: true,
         loggedAt: now,
       });
@@ -392,12 +431,57 @@ export function createFeatureService(deps: FeatureDeps) {
         id,
         profileId: body.profileId,
         source: body.channel,
-        data: { kind: 'SUMMARY', slots: res.collectedSlots ?? {}, summary: res.summary },
+        data: { kind: 'SUMMARY', slots: res.collectedSlots ?? {}, summary: res.summary, medicines },
         redFlag: false,
         loggedAt: now,
       });
     }
     return journalResponse.parse(res);
+  }
+
+  /**
+   * For each journal entry, the medicines it was recorded under and each one's latest dose up to
+   * then. An entry from before the medicines were kept with it is worked out from the
+   * prescriptions.
+   */
+  async function medicinesForEntries(
+    profileId: string,
+    logs: Array<{ loggedAt: Date; data: Record<string, unknown> }>,
+  ): Promise<MedicineAtTime[][]> {
+    const prescriptions = await store.prescriptions.listConfirmed(profileId);
+    return Promise.all(
+      logs.map(async (log) => {
+        const at = log.loggedAt;
+        const kept = log.data['medicines'] as MedicineSnapshot[] | undefined;
+        const running = kept ?? runningAt(prescriptions, at);
+        if (!running.length) return [];
+        // A dose can be taken a little before it is due.
+        const doses = await store.doses.listForProfile(
+          profileId,
+          new Date(at.getTime() - 2 * DAY),
+          new Date(at.getTime() + DOSE_ACTABLE_BEFORE_MINUTES * 60_000),
+        );
+        return running.map(({ itemId, ...medicine }) => {
+          const last = doses
+            .filter(
+              (d) =>
+                d.prescriptionItemId === itemId &&
+                (d.dueAt <= at || (d.actedAt !== null && d.actedAt <= at)),
+            )
+            .at(-1);
+          if (!last) return medicine;
+          const taken = last.status === 'TAKEN' || last.status === 'TAKEN_LATE';
+          return {
+            ...medicine,
+            lastDose: {
+              dueAt: toDhakaIso(last.dueAt.getTime()),
+              status: last.status,
+              ...(taken && last.actedAt ? { takenAt: toDhakaIso(last.actedAt.getTime()) } : {}),
+            },
+          };
+        });
+      }),
+    );
   }
 
   /** Current medicines and the prescriptions of the last 90 days, from confirmed prescriptions. */
@@ -411,7 +495,9 @@ export function createFeatureService(deps: FeatureDeps) {
     const current = [
       ...new Set(
         rows
-          .filter(({ item }) => item.asNeeded || (item.courseEndsOn ?? '') >= today)
+          .filter(
+            ({ item, active }) => active && (item.asNeeded || (item.courseEndsOn ?? '') >= today),
+          )
           .map(({ item }) => medicineLabel(item)),
       ),
     ];
@@ -465,7 +551,11 @@ export function createFeatureService(deps: FeatureDeps) {
       createdAt: toDhakaIso(deps.now().getTime()),
       ...(from.qa?.length ? { qa: from.qa } : {}),
     });
-    return { summary };
+    if (!source) return { summary };
+    const [medicinesThen = []] = await medicinesForEntries(body.profileId, [source]);
+    return {
+      summary: { ...summary, loggedAt: toDhakaIso(source.loggedAt.getTime()), medicinesThen },
+    };
   }
 
   /**
@@ -514,7 +604,8 @@ export function createFeatureService(deps: FeatureDeps) {
       .filter((l) => l.redFlag || l.data['kind'] === 'SUMMARY')
       .sort((a, b) => a.loggedAt.getTime() - b.loggedAt.getTime());
 
-    const entries: SummaryEntry[] = logs.map((l) => {
+    const medicines = await medicinesForEntries(profileId, logs);
+    const entries: SummaryEntry[] = logs.map((l, i) => {
       const s = (l.data['summary'] ?? {}) as Partial<DoctorSummary>;
       const slots = (l.data['slots'] ?? {}) as Record<string, string | undefined>;
       return {
@@ -526,6 +617,7 @@ export function createFeatureService(deps: FeatureDeps) {
         ...(s.triggers ? { triggers: s.triggers } : {}),
         ...(s.associated ? { associated: s.associated } : {}),
         redFlag: l.redFlag,
+        medicines: medicines[i]!,
       };
     });
 

@@ -30,8 +30,10 @@ import type {
   ConfirmItem,
   Dose,
   DoctorSummary,
+  MedicineAtTime,
   OrderStatus,
   PharmacyOrder,
+  PrescriptionSummary,
   Profile,
   StockStatus,
   StoreProfile,
@@ -89,7 +91,8 @@ interface World {
   circleId: string;
   tier: 'FREE' | 'PREMIUM';
   profiles: Profile[];
-  doses: (Dose & { profileId: string })[];
+  /** `held`: unanswered when its prescription was switched off, so in no list or count. */
+  doses: (Dose & { profileId: string; prescriptionId?: string; held?: boolean })[];
   alerts: AlertItem[];
   sub: { status: 'INACTIVE' | 'PENDING' | 'ACTIVE' | 'CANCELLED'; pendingSince?: number };
   scans: number;
@@ -116,18 +119,8 @@ interface World {
   }[];
   /** A Pharmacy account's daily counts for its dashboard, by `day|drugId` ('' = the store). */
   stats: Map<string, { shown: number; missed: number }>;
-  /** Confirmed prescriptions, for attaching to an order. */
-  prescriptions: {
-    id: string;
-    profileName: string;
-    confirmedAt: string;
-    items: {
-      brandName: string;
-      strength: string | null;
-      pattern: string;
-      durationDays: number | null;
-    }[];
-  }[];
+  /** Confirmed prescriptions, newest first: the Vault list, and attaching to an order. */
+  prescriptions: (PrescriptionSummary & { profileName: string })[];
 }
 
 type MockOrder = PharmacyOrder & {
@@ -261,9 +254,97 @@ function seedDoses(profileId: string, who: 'self' | 'father' | 'mother', now: nu
   return out;
 }
 
+/** A confirmed prescription from a few days ago, owning the profile's doses of its medicines. */
+function seedPrescription(
+  w: World,
+  profileId: string,
+  daysAgo: number,
+  medicines: [brand: string, strength: string, pattern: string, days: number, meal: MealRel][],
+  now: number,
+) {
+  const id = nid('pre_confirmed');
+  const confirmed = now - daysAgo * DAY;
+  w.prescriptions.push({
+    id,
+    profileId,
+    profileName: w.profiles.find((p) => p.id === profileId)?.name ?? 'আমি',
+    confirmedAt: new Date(confirmed).toISOString(),
+    active: true,
+    items: medicines.map(([brandName, strength, pattern, durationDays, mealRelation]) => ({
+      brandName,
+      strength,
+      form: 'Tablet',
+      pattern,
+      mealRelation,
+      durationDays,
+      asNeeded: false,
+      isCritical: w.doses.some(
+        (d) => d.profileId === profileId && d.medicine.startsWith(brandName) && d.isCritical,
+      ),
+      courseEndsOn: dhakaDateKey(confirmed + (durationDays - 1) * DAY),
+    })),
+  });
+  for (const d of w.doses) {
+    if (d.profileId === profileId && medicines.some(([brand]) => d.medicine.startsWith(brand))) {
+      d.prescriptionId = id;
+    }
+  }
+}
+
+/** The medicines the profile takes now: not those of a switched-off prescription. */
+function currentMedicines(w: World, profileId: string): string[] {
+  const off = new Set(w.prescriptions.filter((p) => !p.active).map((p) => p.id));
+  return [
+    ...new Set(
+      w.doses
+        .filter((d) => d.profileId === profileId && !off.has(d.prescriptionId ?? ''))
+        .map((d) => d.medicine),
+    ),
+  ];
+}
+
+/** Like the API: the switched-on prescriptions' medicines at `at`, each with its latest dose. */
+function medicinesAt(w: World, profileId: string, at: number): MedicineAtTime[] {
+  const day = dhakaDateKey(at);
+  return w.prescriptions
+    .filter((p) => p.profileId === profileId && p.active && Date.parse(p.confirmedAt) <= at)
+    .flatMap((p) =>
+      p.items
+        .filter((i) => i.asNeeded || (i.courseEndsOn ?? '') >= day)
+        .map((i) => {
+          const last = w.doses
+            .filter(
+              (d) =>
+                !d.held &&
+                d.prescriptionId === p.id &&
+                d.medicine.startsWith(i.brandName) &&
+                new Date(d.dueAt).getTime() <= at,
+            )
+            .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
+            .at(-1);
+          return {
+            name: [i.brandName, i.strength].filter(Boolean).join(' '),
+            pattern: i.pattern,
+            mealRelation: i.mealRelation,
+            asNeeded: i.asNeeded,
+            since: dhakaDateKey(p.confirmedAt),
+            ...(last
+              ? {
+                  lastDose: {
+                    dueAt: last.dueAt,
+                    status: last.status,
+                    ...(last.takenAt ? { takenAt: last.takenAt } : {}),
+                  },
+                }
+              : {}),
+          };
+        }),
+    );
+}
+
 function adherence(w: World, profileId: string, now: number): number | null {
   const due = w.doses.filter(
-    (d) => d.profileId === profileId && new Date(d.dueAt).getTime() <= now,
+    (d) => !d.held && d.profileId === profileId && new Date(d.dueAt).getTime() <= now,
   );
   if (due.length === 0) return null;
   const taken = due.filter((d) => d.status === 'TAKEN' || d.status === 'TAKEN_LATE').length;
@@ -575,16 +656,18 @@ function ensureWorld(email: string, accountType?: 'INDIVIDUAL' | 'PHARMACY'): Wo
   const start = email.toLowerCase();
   if (w.role === 'FAMILY_ADMIN' && !start.startsWith('empty')) {
     if (!start.startsWith('ended')) w.doses.push(...seedDoses(selfId, 'self', now));
-    // One confirmed prescription to attach to an order without scanning first.
-    w.prescriptions.push({
-      id: nid('pre_confirmed'),
-      profileName: w.profiles[0]?.name ?? 'আমি',
-      confirmedAt: new Date(now - 3 * 24 * 60 * MIN).toISOString(),
-      items: [
-        { brandName: 'Seclo', strength: '20mg', pattern: '1+0+0', durationDays: 14 },
-        { brandName: 'Napa', strength: '500mg', pattern: '1+0+1', durationDays: 5 },
+    // Two confirmed prescriptions: to switch off, or to attach to an order without scanning first.
+    seedPrescription(
+      w,
+      selfId,
+      3,
+      [
+        ['Seclo', '20mg', '1+0+0', 14, 'AC'],
+        ['Napa', '500mg', '1+0+1', 14, 'PC'],
       ],
-    });
+      now,
+    );
+    seedPrescription(w, selfId, 10, [['Amlodipine', '5mg', '0+1+0', 30, 'PC']], now);
   }
 
   if (isDemo) {
@@ -631,6 +714,27 @@ function ensureWorld(email: string, accountType?: 'INDIVIDUAL' | 'PHARMACY'): Wo
       },
     );
     w.doses.push(...seedDoses(fatherId, 'father', now), ...seedDoses(motherId, 'mother', now));
+    seedPrescription(
+      w,
+      fatherId,
+      7,
+      [
+        ['Metformin', '500mg', '1+1+1', 30, 'PC'],
+        ['Seclo', '20mg', '1+0+0', 30, 'AC'],
+      ],
+      now,
+    );
+    seedPrescription(
+      w,
+      fatherId,
+      20,
+      [
+        ['Amlodipine', '5mg', '0+1+0', 60, 'PC'],
+        ['Atorvastatin', '10mg', '0+0+1', 60, 'PC'],
+      ],
+      now,
+    );
+    seedPrescription(w, motherId, 7, [['Napa Extra', '500mg', '1+0+1', 14, 'PC']], now);
     // Make the father's most recent past critical dose overdue so the escalation card and amber state show.
     const overdue = [...w.doses]
       .filter((d) => d.profileId === fatherId && d.isCritical && new Date(d.dueAt).getTime() < now)
@@ -933,6 +1037,7 @@ const MEMBER_ROUTES = new Set([
   'GET /doses/today',
   'POST /doses/:id/action',
   'GET /profiles/:id/appointments',
+  'GET /profiles/:id/prescriptions',
   'GET /reports',
   'GET /reports/:id',
   'GET /insights/:id',
@@ -1243,6 +1348,7 @@ route('POST', '/prescriptions/:id/confirm', true, async (req, _p, w) => {
   let events = 0;
   let first: string | null = null;
   const phrases: string[] = [];
+  const prescriptionId = nid('pre_confirmed');
   for (const item of b.items) {
     const slots = item.parsedPattern === 'SOS' ? [] : item.parsedPattern.split('+');
     const order = slots.length === 4 ? SLOT_ORDER4 : SLOT_ORDER3;
@@ -1283,23 +1389,32 @@ route('POST', '/prescriptions/:id/confirm', true, async (req, _p, w) => {
         if (drug) dose.medicineBn = drug.nameBn;
         dose.status = 'SCHEDULED';
         dose.takenAt = null;
-        w.doses.push(dose);
+        w.doses.push({ ...dose, prescriptionId });
         if (!first || dose.dueAt < first) first = dose.dueAt;
       }
     });
     const name = drug?.nameBn ?? item.brandName;
     phrases.push(`${name} ${toBn(item.parsedPattern)} ${relationText(item.mealRelation)}`.trim());
   }
-  const prescriptionId = nid('pre_confirmed');
   w.prescriptions.unshift({
     id: prescriptionId,
+    profileId: profile.id,
     profileName: profile.name,
     confirmedAt: new Date(now).toISOString(),
+    active: true,
     items: b.items.map((i) => ({
       brandName: i.brandName,
       strength: i.dosageStrength || null,
+      form: i.form || null,
       pattern: i.parsedPattern,
+      mealRelation: i.mealRelation,
       durationDays: i.durationDays ?? null,
+      asNeeded: i.parsedPattern === 'SOS',
+      isCritical: i.isCritical,
+      courseEndsOn:
+        i.parsedPattern === 'SOS'
+          ? null
+          : dhakaDateKey(now + (Math.max(i.durationDays, 1) - 1) * DAY),
     })),
   });
   return ok(
@@ -1312,6 +1427,59 @@ route('POST', '/prescriptions/:id/confirm', true, async (req, _p, w) => {
     },
     201,
   );
+});
+
+/** A mock prescription as the list endpoint sends it. */
+const summaryOf = ({
+  id,
+  profileId,
+  confirmedAt,
+  active,
+  items,
+}: World['prescriptions'][number]): PrescriptionSummary => ({
+  id,
+  profileId,
+  confirmedAt,
+  active,
+  items,
+});
+
+route('GET', '/profiles/:id/prescriptions', true, (_req, [id], w) =>
+  w.profiles.some((p) => p.id === id)
+    ? ok({
+        prescriptions: w.prescriptions
+          .filter((p) => p.profileId === id)
+          .sort((a, b) => newest(a.confirmedAt, b.confirmedAt))
+          .map(summaryOf),
+      })
+    : fail(404, 'NOT_FOUND'),
+);
+
+route('PUT', '/prescriptions/:id/active', true, (req, [id], w) => {
+  const rx = w.prescriptions.find((p) => p.id === id);
+  const profile = w.profiles.find((p) => p.id === rx?.profileId);
+  if (!rx || !profile) return fail(404, 'NOT_FOUND');
+  if (profile.myRole === 'VIEWER') return fail(403, 'FORBIDDEN');
+  const { active } = bodyOf<{ active: boolean }>(req);
+  const now = Date.now();
+  if (rx.active !== active) {
+    rx.active = active;
+    // Like the API: off holds what is unanswered; on releases only what is still to come.
+    for (const d of w.doses) {
+      if (d.prescriptionId !== id) continue;
+      if (!active) d.held = d.status === 'SCHEDULED' || d.status === 'SNOOZED';
+      else if (new Date(d.dueAt).getTime() > now) d.held = false;
+    }
+    const heldIds = new Set(w.doses.filter((d) => d.held).map((d) => d.id));
+    w.alerts = w.alerts.filter((a) => !a.doseId || !heldIds.has(a.doseId));
+    if (
+      !w.doses.some(
+        (d) => d.profileId === profile.id && !d.held && d.isCritical && overdueOf(d, now),
+      )
+    )
+      profile.status = 'OK';
+  }
+  return ok(summaryOf(rx));
 });
 
 // ---- doses
@@ -1334,7 +1502,7 @@ route('GET', '/doses/today', true, (req, _p, w) => {
   const list = w.doses
     .filter((d) => {
       const due = new Date(d.dueAt).getTime();
-      return d.profileId === pid && due >= start && due < start + days * DAY;
+      return !d.held && d.profileId === pid && due >= start && due < start + days * DAY;
     })
     .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
   return ok({
@@ -1348,6 +1516,7 @@ route('GET', '/doses/today', true, (req, _p, w) => {
 route('POST', '/doses/:id/action', true, async (req, [id], w) => {
   const d = w.doses.find((x) => x.id === id);
   if (!d) return fail(404, 'NOT_FOUND');
+  if (d.held) return fail(409, 'DOSE_CLOSED');
   const b = bodyOf<{ action: 'TAKEN' | 'SNOOZE' | 'SKIP'; snoozeMinutes?: number }>(req);
   const now = Date.now();
   // Like the API: no answer until the dose is DOSE_ACTABLE_BEFORE_MINUTES away.
@@ -1371,7 +1540,9 @@ route('POST', '/doses/:id/action', true, async (req, [id], w) => {
   const profile = w.profiles.find((p) => p.id === d.profileId);
   if (
     profile &&
-    w.doses.every((x) => x.profileId !== profile.id || !(x.isCritical && overdueOf(x, now)))
+    w.doses.every(
+      (x) => x.held || x.profileId !== profile.id || !(x.isCritical && overdueOf(x, now)),
+    )
   )
     profile.status = 'OK';
   return ok({
@@ -1438,9 +1609,7 @@ route('POST', '/symptoms/journal', true, async (req, _p, w) => {
       collectedSlots: { symptom: j.first },
     });
   }
-  const todayMeds = [
-    ...new Set(w.doses.filter((d) => d.profileId === b.profileId).map((d) => d.medicine)),
-  ];
+  const todayMeds = currentMedicines(w, b.profileId);
   const bySlot = (slot: PlannedQuestion['slot']) =>
     j.questions
       .map((q, i) => (q.slot === slot ? j.answers[i] : null))
@@ -1459,6 +1628,8 @@ route('POST', '/symptoms/journal', true, async (req, _p, w) => {
     recentPrescriptions: ['Seclo 20mg, Napa Extra (১৪ নভেম্বর)'],
     createdAt: new Date().toISOString(),
     qa: j.questions.map((q, i) => ({ question: q.question, answer: j.answers[i] ?? null })),
+    loggedAt: new Date().toISOString(),
+    medicinesThen: medicinesAt(w, b.profileId, Date.now()),
   };
   w.summaries.set(summary.id ?? sid, summary);
   return ok({
@@ -1486,6 +1657,7 @@ route('POST', '/summaries/doctor', true, (req, _p, w) => {
         triggers: s.triggers,
         associated: s.associated,
         redFlag: false,
+        medicines: s.medicinesThen,
       }));
     if (entries.length && w.tier === 'FREE') {
       if (w.summaryCredits <= 0) return fail(402, 'PAYMENT_REQUIRED', 'DOCTOR_SUMMARY');
@@ -1497,9 +1669,7 @@ route('POST', '/summaries/doctor', true, (req, _p, w) => {
         id: `dsm_${b.days}d`,
         symptoms:
           [...new Set(entries.map((e) => e.symptoms))].join(', ') || 'এই সময়ে কোনো লক্ষণ লেখা হয়নি',
-        currentMedicines: [
-          ...new Set(w.doses.filter((d) => d.profileId === b.profileId).map((d) => d.medicine)),
-        ],
+        currentMedicines: currentMedicines(w, b.profileId),
         recentPrescriptions: ['Seclo 20mg, Napa Extra (১৪ নভেম্বর)'],
         createdAt: new Date().toISOString(),
         period: { from: day(since + 86_400_000), to: day(Date.now()), days: b.days },
@@ -1513,9 +1683,7 @@ route('POST', '/summaries/doctor', true, (req, _p, w) => {
   const summary = (b.summaryId ? w.summaries.get(b.summaryId) : undefined) ??
     [...w.summaries.values()].pop() ?? {
       symptoms: 'কোনো সাম্প্রতিক লক্ষণ নেই',
-      currentMedicines: [
-        ...new Set(w.doses.filter((d) => d.profileId === b.profileId).map((d) => d.medicine)),
-      ],
+      currentMedicines: currentMedicines(w, b.profileId),
       recentPrescriptions: ['Seclo 20mg, Napa Extra (১৪ নভেম্বর)'],
       createdAt: new Date().toISOString(),
     };
@@ -1535,7 +1703,7 @@ route('POST', '/voice/query', true, async (req, _p, w) => {
   await sleep(700);
   const now = Date.now();
   const mine = w.doses.filter(
-    (d) => d.profileId === profileId && dhakaDateKey(d.dueAt) === dhakaDateKey(now),
+    (d) => !d.held && d.profileId === profileId && dhakaDateKey(d.dueAt) === dhakaDateKey(now),
   );
   // The phone's own schedule answer: Bangla and English questions, in the app's language.
   return ok({ answerText: answerScheduleQuestion(mine, text, now) });
@@ -2122,10 +2290,15 @@ function customerView({ order: o, pharmacy }: World['myOrders'][number]) {
 route('GET', '/orders/prescriptions', true, (_r, _p, w) => {
   if (w.role !== 'FAMILY_ADMIN') return fail(403, 'FORBIDDEN');
   return ok({
-    prescriptions: w.prescriptions.map(({ items, ...rx }) => ({
-      ...rx,
-      items: items.map((i) => ({ brandName: i.brandName, strength: i.strength })),
-    })),
+    prescriptions: w.prescriptions
+      .map(({ id, profileName, confirmedAt, active, items }) => ({
+        id,
+        profileName,
+        confirmedAt,
+        active,
+        items: items.map((i) => ({ brandName: i.brandName, strength: i.strength })),
+      }))
+      .sort((a, b) => newest(a.confirmedAt, b.confirmedAt)),
   });
 });
 
@@ -2218,6 +2391,7 @@ route('POST', '/orders', true, (req, _p, w) => {
   const deliveryFee = delivery ? feeFor(d) : 0;
   const rx = b.prescriptionId ? w.prescriptions.find((p) => p.id === b.prescriptionId) : undefined;
   if (b.prescriptionId && !rx) return fail(404, 'NOT_FOUND');
+  if (rx && !rx.active) return fail(400, 'INVALID_INPUT', 'PRESCRIPTION_OFF');
   const now = Date.now();
   const order: MockOrder = {
     id: nid('ord'),
