@@ -29,6 +29,7 @@ import { bilingualLabel, toBn } from '../../src/utils/bangla';
 import { relativeAgoBn } from '../../src/utils/dates';
 import { formAndStrengthBn, medicineNames, savingPercent } from '../../src/utils/drug';
 import { formatMoneyBn } from '../../src/utils/bangla';
+import { canStartOrderFromStore, EXPLORE_RADIUS_KM } from '../../src/utils/orders';
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -288,7 +289,7 @@ function Pharmacies({ drug }: { drug: DrugBrand | null }) {
         lng: coords?.lng,
         area: darea || undefined,
         drugId,
-        radiusKm: 3,
+        radiusKm: EXPLORE_RADIUS_KM,
       }),
   });
 
@@ -334,10 +335,16 @@ function Pharmacies({ drug }: { drug: DrugBrand | null }) {
 /** A store near you. Ordering is online: the chosen medicine goes into the order, this store first. */
 function PharmacyCard({ p, drug }: { p: NearbyPharmacy; drug: DrugBrand | null }) {
   const t = useT();
+  const notify = useNotify();
   const canOrder = useSession((s) => s.user?.role === 'FAMILY_ADMIN');
   const add = useCart((s) => s.add);
+  const cartCount = useCart((s) => s.items.length);
   const inOrder = useCart((s) => (drug ? s.items.some((i) => i.drugId === drug.id) : false));
   const orderHere = () => {
+    if (!canStartOrderFromStore(drug, cartCount)) {
+      notify(t('explore.selectDrug'));
+      return;
+    }
     if (drug && drug.indicativePrice > 0 && !inOrder) {
       add(
         {

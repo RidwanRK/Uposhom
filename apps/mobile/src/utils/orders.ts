@@ -51,6 +51,17 @@ export function minutesLeft(iso: string | null, now: number = Date.now()): numbe
   return Math.max(0, Math.ceil((new Date(iso).getTime() - now) / 60_000));
 }
 
+/** Default nearby-pharmacy discovery radius in Explore, aligned with DELIVERY_MAX_KM (5 km). */
+export const EXPLORE_RADIUS_KM = 5;
+
+/** True when tapping "Order online from this store" will have at least one orderable medicine. */
+export function canStartOrderFromStore(
+  selectedDrug: { indicativePrice: number } | null,
+  cartCount: number,
+): boolean {
+  return cartCount > 0 || (selectedDrug !== null && selectedDrug.indicativePrice > 0);
+}
+
 /**
  * Totals shown on the pharmacy order detail screen. While the store is marking availability on a
  * REQUESTED order, totals follow the toggles; if 0 medicines are available, delivery fee & total
