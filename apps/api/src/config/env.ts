@@ -176,6 +176,11 @@ const envSchema = z
     APPLINK_CAAS_DEBIT_URL: optionalUrl,
     APPLINK_CAAS_OTP_VERIFY_URL: optionalUrl,
 
+    // Google Places API (New) key for the map picker's search box (POST /api/v1/places/*). A
+    // server key: restrict it in Google Cloud to the Places API (New) and to the server's IP. Unset:
+    // the search answers SERVICE_TROUBLE and people move the map by hand.
+    GOOGLE_PLACES_API_KEY: optionalString,
+
     // OpenRouter & AI model configuration (Workstream C)
     OPENROUTER_API_KEY: optionalString,
     OPENROUTER_BASE_URL: optionalUrl,

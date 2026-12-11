@@ -50,6 +50,11 @@ Android key, restricted to `bd.uposhom.app` and the signing SHA-1) before `expo 
 it the app builds but the map is blank. The browser preview shows a "use my current location" button
 instead of a map.
 
+The search box on the map asks our API (`POST /api/v1/places/*`), which calls Google Places with its
+own server key, `GOOGLE_PLACES_API_KEY` in the API's `.env`: the app never holds that key. Without it
+the box answers "search is not working" and people move the map by hand. In mock mode it finds a few
+Dhaka areas (Dhanmondi, Mirpur, Gulshan, Uttara, Mohammadpur, Farmgate).
+
 ## What is not verified yet
 
 Nothing here has run on a real phone: Notifee exact alarms with the app closed and after a reboot, the

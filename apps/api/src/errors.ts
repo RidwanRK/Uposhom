@@ -39,7 +39,8 @@ export type ApiErrorCode =
   | 'CHARGE_NOT_PAYABLE'
   | 'QUOTA_EXCEEDED'
   | 'PAYMENT_UNAVAILABLE'
-  | 'FORBIDDEN';
+  | 'FORBIDDEN'
+  | 'NOT_FOUND';
 
 export class ApiError extends Error {
   readonly code: ApiErrorCode;

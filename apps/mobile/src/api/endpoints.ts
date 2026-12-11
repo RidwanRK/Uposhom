@@ -23,6 +23,8 @@ import {
   okResponse,
   otpRequestResponse,
   pharmaciesResponse,
+  placeAutocompleteResponse,
+  placeLocationResponse,
   prescriptionSummary,
   prescriptionsResponse,
   attachablePrescriptionsResponse,
@@ -49,6 +51,8 @@ import {
   type ConfirmItem,
   type CreateOrderBody,
   type OrderQuoteBody,
+  type PlaceAutocompleteBody,
+  type PlaceLocationBody,
   type DeclineReason,
   type FailReason,
   type DoseActionBody,
@@ -421,6 +425,19 @@ export const api = {
       }),
     updateProfile: (b: StoreProfile) =>
       request({ method: 'PUT', path: '/pharmacies/me/profile', body: b, schema: okResponse }),
+  },
+
+  /** The map picker's search box. Both calls of one search share a session token (see places.ts). */
+  places: {
+    autocomplete: (b: PlaceAutocompleteBody) =>
+      request({
+        method: 'POST',
+        path: '/places/autocomplete',
+        body: b,
+        schema: placeAutocompleteResponse,
+      }),
+    location: (b: PlaceLocationBody) =>
+      request({ method: 'POST', path: '/places/location', body: b, schema: placeLocationResponse }),
   },
 
   /** A family account's medicine orders: pick medicines, then a store; cash on delivery. */

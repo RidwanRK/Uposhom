@@ -752,7 +752,7 @@ export const en: Dictionary<typeof bn> = {
     otpSend: 'Send code',
     otpVerify: 'Confirm code',
     pending:
-      'Code verified. Waiting for the carrier to confirm; Premium turns on here as soon as it does. If you get an SMS about the subscription, reply as it says.',
+      'Code verified. Waiting for the carrier to confirm; Premium turns on here as soon as it does. There is nothing else to do.',
     active: 'Your Premium is active',
     cancel: 'Cancel subscription',
     cancelConfirm: 'Cancelling the subscription turns off Premium features. Cancel?',
@@ -914,6 +914,11 @@ export const en: Dictionary<typeof bn> = {
     myLocation: 'Go to my current location',
     unavailable: 'The map cannot be shown here. You can use your current location instead.',
     useCurrent: 'Use my current location',
+    search: 'Search for an area, road or place',
+    clearSearch: 'Clear the search',
+    searchNone: 'Nothing found. Try other words, or move the map to the spot.',
+    searchFailed: 'Search is not working right now. Move the map to the spot instead.',
+    searchLimit: 'You have searched a lot today. Move the map to the spot instead.',
   },
   order: {
     add: 'Add to order',

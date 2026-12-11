@@ -40,10 +40,12 @@ paid code just because a session expired.
 
 - The upgrade screen shows the price, that it renews monthly, and how to cancel. The person's
   agreement (exact wording, amount, currency, frequency, time, device address) is stored **before**
-  we call Applink Register.
+  Applink sends a one-time code to their phone. Entering the right code is the whole opt-in: Applink
+  activates the plan and takes the first charge if the balance allows. There is no second
+  "reply to confirm" SMS.
 - Applink confirms asynchronously through the **subscriber notification**. We never trust a
   notification on its own: Premium is unlocked only when we hold _all three_ of an active
-  subscription, a recorded consent for the plan, and a Register call we made ourselves. The free
+  subscription, a recorded consent for the plan, and a plan OTP we asked for and the person verified. The free
   sign-up in Flow 1 already shows as "registered" at Applink, and it does **not** unlock Premium.
 - Reading status costs nothing: it comes from our own copy, kept fresh by notifications and a nightly
   check against Applink. A billing failure keeps the account and shows how to fix payment.
