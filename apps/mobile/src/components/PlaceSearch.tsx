@@ -146,29 +146,12 @@ export function PlaceSearch({ near, onPick }: Props) {
         <View style={styles.list}>
           <ScrollView keyboardShouldPersistTaps="handled">
             {results.map((s, i) => (
-              <Pressable
+              <SuggestionRow
                 key={s.placeId}
-                accessibilityRole="button"
-                accessibilityLabel={s.secondary ? `${s.main}, ${s.secondary}` : s.main}
+                suggestion={s}
+                first={i === 0}
                 onPress={() => void pick(s)}
-                style={({ pressed }) => [
-                  styles.row,
-                  i > 0 && styles.divider,
-                  pressed && { backgroundColor: colors.surfaceContainer },
-                ]}
-              >
-                <Icon name="map-marker-outline" size={24} color="primary" />
-                <View style={{ flex: 1 }}>
-                  <Text variant="titleMedium" numberOfLines={1}>
-                    {s.main}
-                  </Text>
-                  {s.secondary ? (
-                    <Text variant="bodyMedium" color="onSurfaceVariant" numberOfLines={1}>
-                      {s.secondary}
-                    </Text>
-                  ) : null}
-                </View>
-              </Pressable>
+              />
             ))}
           </ScrollView>
         </View>
@@ -180,6 +163,45 @@ export function PlaceSearch({ near, onPick }: Props) {
         </View>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * One suggestion: pin, then name over address, on one line. The pressed look is kept in state, not
+ * in a `style={({ pressed }) => ...}` function: NativeWind's wrapper drops function styles on
+ * Pressable, which stacked the pin above the text and lost the row's padding and divider.
+ */
+function SuggestionRow({
+  suggestion: s,
+  first,
+  onPress,
+}: {
+  suggestion: PlaceSuggestion;
+  first: boolean;
+  onPress: () => void;
+}) {
+  const [pressed, setPressed] = useState(false);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={s.secondary ? `${s.main}, ${s.secondary}` : s.main}
+      onPress={onPress}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
+      style={[styles.row, !first && styles.divider, pressed && styles.rowPressed]}
+    >
+      <Icon name="map-marker-outline" size={22} color="primary" />
+      <View style={styles.rowText}>
+        <Text variant="titleMedium" numberOfLines={1}>
+          {s.main}
+        </Text>
+        {s.secondary ? (
+          <Text variant="bodyMedium" color="onSurfaceVariant" numberOfLines={1}>
+            {s.secondary}
+          </Text>
+        ) : null}
+      </View>
+    </Pressable>
   );
 }
 
@@ -206,7 +228,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 10,
   },
+  rowPressed: { backgroundColor: colors.surfaceContainer },
+  rowText: { flex: 1, gap: 2 },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.outlineVariant },
 });
