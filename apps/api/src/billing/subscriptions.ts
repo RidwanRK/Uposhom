@@ -77,10 +77,11 @@ const normaliseStatus = (status: string | null | undefined): string =>
  * Accounts sign in by email, so this is where the number to bill is first asked:
  *
  *   1. requestOtp  : the consent is recorded, then Applink sends an OTP to the number typed.
- *   2. verifyOtp   : the subscriber enters it; Applink verifies it and answers with the
- *                    subscriptionStatus (INITIAL or REGISTERED). REGISTERED is final. INITIAL means
- *                    the request is not complete yet, so the subscription call (Register) follows
- *                    once, as Applink advised.
+ *   2. verifyOtp   : the subscriber enters it; Applink verifies it, activates the subscription
+ *                    (charging the first period if the balance allows) and answers with the
+ *                    subscriptionStatus. REGISTERED is final; anything still settling is finished
+ *                    by the subscriber notification. The OTP is the only step the person takes:
+ *                    no Register call follows, so no "reply to confirm" SMS is ever triggered.
  *
  * The Premium gate (Master Plan section 8) is ALL of:
  *   1. an active subscriptions_mirror row for the user's subscriber id (REGISTERED or TRIAL),
@@ -171,11 +172,10 @@ export function createSubscriptionService(deps: ServiceDeps, unregister: Unregis
 
   /**
    * Step 2. Applink verifies the code and answers with the subscription status. REGISTERED (or
-   * TRIAL) activates the plan now. INITIAL means Applink has not completed the request, so the
-   * subscription call (Register) is made once to finish it. If the plan is still pending after
-   * that (or verify said REG_PENDING), one status lookup, then the notification or the nightly
-   * sweep, settles it. The OTP call is never retried blindly: a wrong code costs an attempt, not a
-   * second SMS.
+   * TRIAL) activates the plan now. INITIAL or REG_PENDING means Applink is still settling it
+   * (for example the first charge): one status lookup, then the notification or the nightly sweep,
+   * settles it. The OTP call is never retried blindly: a wrong code costs an attempt, not a second
+   * SMS.
    */
   async function verifyOtp(
     current: UserRecord,
@@ -248,62 +248,12 @@ export function createSubscriptionService(deps: ServiceDeps, unregister: Unregis
       'subscription otp verified: applink answered',
     );
 
-    if (!active && !settledSinceRequest) {
-      // INITIAL: Applink has the request but has not completed it (live Applink leaves it there
-      // after the OTP), so the subscription call finishes it. REG_PENDING already has its charging
-      // request out, so it only waits.
-      const registered =
-        status === 'INITIAL' && (await registerOnce(subscriberId, price.frequency));
-      if (!registered) await reconcileNow(subscriberId);
-    }
+    // Still settling (INITIAL or REG_PENDING): the verified OTP is the whole opt-in, so no Register
+    // call follows. Register (/subscription/send) would make the operator send a second, SMS-reply
+    // confirmation ("reply A to 21213"), which the OTP already stands in for. One status lookup,
+    // then the notification or the nightly sweep, settles it.
+    if (!active && !settledSinceRequest) await reconcileNow(subscriberId);
     return view(user);
-  }
-
-  /**
-   * The OTP is verified and Applink still says INITIAL: call the subscription API (Register,
-   * /subscription/send action 1) exactly once, as Applink advised. Never retried blindly: a timeout
-   * does not mean it failed, so the notification or the sweep settles it. Returns true when the
-   * plan is now active. A failure here is not the person's failure (their code was right): the plan
-   * stays pending. A billing block is a failure and Premium stays shut.
-   */
-  async function registerOnce(subscriberId: string, frequency: string): Promise<boolean> {
-    if (!deps.applink) return false;
-    let answered: string;
-    try {
-      const res = await deps.applink.register(subscriberId);
-      answered = normaliseStatus(res.subscriptionStatus);
-    } catch (err) {
-      log.warn(
-        {
-          subscriber: maskAddress(subscriberId),
-          statusCode: (err as { statusCode?: string }).statusCode ?? 'transport',
-        },
-        'subscription register after otp failed: staying pending',
-      );
-      return false;
-    }
-    log.info(
-      { subscriber: maskAddress(subscriberId), status: answered || 'none' },
-      'subscription register after otp: applink answered',
-    );
-
-    if (BLOCKED_STATES.has(answered)) {
-      await stores.subscriptions.upsert({ subscriberId, status: answered }, deps.now());
-      throw new ApiError('SERVICE_TROUBLE', 503);
-    }
-    if (!ACTIVE_STATES.has(answered)) return false; // still pending (for example PENDING CONFIRMATION)
-
-    await stores.subscriptions.upsert(
-      {
-        subscriberId,
-        status: answered,
-        frequency,
-        confirmedAt: deps.now(),
-        confirmedBy: 'REGISTER_RESPONSE',
-      },
-      deps.now(),
-    );
-    return true;
   }
 
   /**
