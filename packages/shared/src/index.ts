@@ -13,6 +13,7 @@ export * from './billing.js';
 export * from './reports.js';
 export * from './drugs.js';
 export * from './pharmacies.js';
+export * from './places.js';
 export * from './orders.js';
 export * from './insights.js';
 export * from './voice.js';

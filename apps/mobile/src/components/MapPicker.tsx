@@ -10,6 +10,7 @@ import { Header } from './Header';
 import { Icon } from './Icon';
 import { IconButton } from './IconButton';
 import { Banner } from './Misc';
+import { PlaceSearch } from './PlaceSearch';
 import { Text } from './Text';
 import { DHAKA, type LatLng, type MapPickerProps } from './MapPicker.types';
 
@@ -20,7 +21,8 @@ const PIN = 48;
 /**
  * Full-screen Google map with a pin fixed in the centre: the user moves the map under the pin
  * (easier on a small phone than dragging a marker) and confirms. Only coarse location is used, for
- * the "my location" shortcut; the exact point always comes from the user placing the pin.
+ * the "my location" shortcut; the exact point always comes from the user placing the pin. The
+ * search box on top jumps the map to a named place, after which the user fine-tunes the pin.
  */
 export function MapPicker({ visible, initial, title, onConfirm, onClose }: MapPickerProps) {
   const t = useT();
@@ -99,6 +101,7 @@ export function MapPicker({ visible, initial, title, onConfirm, onClose }: MapPi
             <Icon name="map-marker" size={PIN} color="primary" />
           </View>
           <View pointerEvents="none" style={styles.dot} />
+          <PlaceSearch near={center} onPick={moveTo} />
           <View style={styles.meButton}>
             <IconButton
               icon={locating ? 'crosshairs' : 'crosshairs-gps'}

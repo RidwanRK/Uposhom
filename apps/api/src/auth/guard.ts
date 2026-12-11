@@ -59,6 +59,9 @@ const PHARMACY_ROUTES: ReadonlySet<string> = new Set([
   'GET /api/v1/pharmacies',
   'GET /api/v1/pharmacies/me',
   'PUT /api/v1/pharmacies/me/profile',
+  // the store-pin map picker's search
+  'POST /api/v1/places/autocomplete',
+  'POST /api/v1/places/location',
   'PUT /api/v1/pharmacies/me/stock/:drugId',
   'GET /api/v1/pharmacies/me/dashboard',
   'GET /api/v1/pharmacies/me/orders',

@@ -1693,6 +1693,44 @@ function nameMatches(d: (typeof DRUGS)[number], q: string): boolean {
     bn.some((x) => x.includes(q.trim()) || q.trim().includes(x))
   );
 }
+// ---- place search (map picker): a few Dhaka places instead of Google ----
+const MOCK_PLACES = [
+  {
+    placeId: 'mock-dhanmondi-27',
+    en: 'Dhanmondi 27',
+    bn: 'ধানমন্ডি ২৭',
+    lat: 23.7562,
+    lng: 90.3735,
+  },
+  { placeId: 'mock-mirpur-10', en: 'Mirpur 10', bn: 'মিরপুর ১০', lat: 23.8069, lng: 90.3687 },
+  { placeId: 'mock-gulshan-1', en: 'Gulshan 1', bn: 'গুলশান ১', lat: 23.7806, lng: 90.4163 },
+  {
+    placeId: 'mock-uttara-sector-7',
+    en: 'Uttara Sector 7',
+    bn: 'উত্তরা সেক্টর ৭',
+    lat: 23.8687,
+    lng: 90.3994,
+  },
+  { placeId: 'mock-mohammadpur', en: 'Mohammadpur', bn: 'মোহাম্মদপুর', lat: 23.7662, lng: 90.3589 },
+  { placeId: 'mock-farmgate', en: 'Farmgate', bn: 'ফার্মগেট', lat: 23.7577, lng: 90.3899 },
+];
+route('POST', '/places/autocomplete', true, async (req) => {
+  await sleep(250);
+  const q = String(bodyOf<{ q?: string }>(req).q ?? '')
+    .trim()
+    .toLowerCase();
+  if (q.length < 2) return fail(400, 'INVALID_INPUT');
+  const suggestions = MOCK_PLACES.filter(
+    (p) => p.en.toLowerCase().includes(q) || p.bn.includes(q),
+  ).map((p) => ({ placeId: p.placeId, main: p.bn, secondary: 'ঢাকা' }));
+  return ok({ suggestions });
+});
+route('POST', '/places/location', true, async (req) => {
+  await sleep(200);
+  const p = MOCK_PLACES.find((x) => x.placeId === bodyOf<{ placeId?: string }>(req).placeId);
+  return p ? ok({ lat: p.lat, lng: p.lng }) : fail(404, 'NOT_FOUND');
+});
+
 route('GET', '/drugs/search', true, (req) => {
   const q = String(req.query.q ?? '');
   return ok({ results: DRUGS.filter((d) => nameMatches(d, q)).slice(0, 12) });

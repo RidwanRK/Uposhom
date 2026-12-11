@@ -4,6 +4,7 @@ import { buildApp, type AppConfig } from '../src/app.js';
 import type { BillingConfig } from '../src/billing/config.js';
 import { createTokenService } from '../src/auth/tokens.js';
 import type { Alerter } from '../src/ops/alerts.js';
+import type { PlacesClient } from '../src/places/google.js';
 import type { AccountType, UserRecord } from '../src/stores/types.js';
 import { defaultDomainPorts, type DomainPorts } from '../src/ports.js';
 import { createMemoryQueue, type MemoryQueue } from '../src/queue/memory.js';
@@ -84,6 +85,8 @@ export async function harness(
     config?: Partial<AppConfig>;
     /** Prices and caps, as production builds them from the environment. Defaults to DEFAULT_BILLING. */
     billing?: BillingConfig;
+    /** The map picker's place search. Defaults to none (no Google key in tests). */
+    places?: PlacesClient;
   } = {},
 ): Promise<Harness> {
   const queue: Harness['queue'] = opts.queue ?? createMemoryQueue({ retryDelayScale: 0 });
@@ -110,6 +113,7 @@ export async function harness(
       ...(opts.alerts ? { alerts: opts.alerts } : {}),
       ...(opts.logStream ? { logStream: opts.logStream } : {}),
       ...(opts.billing ? { billing: opts.billing } : {}),
+      ...(opts.places ? { places: opts.places } : {}),
     },
   );
   await app.ready();
