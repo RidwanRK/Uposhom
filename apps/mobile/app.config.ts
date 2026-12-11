@@ -3,7 +3,8 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
 /**
  * Android only. Permissions follow Master Plan section 4.1:
  * CAMERA, RECORD_AUDIO, POST_NOTIFICATIONS, SCHEDULE_EXACT_ALARM, RECEIVE_BOOT_COMPLETED,
- * ACCESS_COARSE_LOCATION, VIBRATE, INTERNET.
+ * ACCESS_COARSE_LOCATION, VIBRATE, INTERNET. USE_FULL_SCREEN_INTENT lets a medicine alarm open over
+ * the lock screen.
  *
  * No Applink variable ever appears here: the app only talks to our own API (EXPO_PUBLIC_API_URL).
  */
@@ -33,6 +34,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'android.permission.RECORD_AUDIO',
       'android.permission.POST_NOTIFICATIONS',
       'android.permission.SCHEDULE_EXACT_ALARM',
+      'android.permission.USE_FULL_SCREEN_INTENT',
       'android.permission.RECEIVE_BOOT_COMPLETED',
       'android.permission.ACCESS_COARSE_LOCATION',
       'android.permission.VIBRATE',
@@ -132,5 +134,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // Our own backend only. Mock mode serves seeded synthetic data until the live endpoints land.
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? '',
     useMock: process.env.EXPO_PUBLIC_USE_MOCK ?? '',
+    // Required by expo-notifications getExpoPushTokenAsync() in live mode (src/notifications/push.ts).
+    eas: {
+      projectId: process.env.EAS_PROJECT_ID || process.env.EXPO_PUBLIC_EAS_PROJECT_ID || '',
+    },
   },
 });

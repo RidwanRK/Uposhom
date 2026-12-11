@@ -46,7 +46,7 @@ const buttonStyle = tva({
   },
 });
 const buttonTextStyle = tva({
-  base: 'web:select-none font-bn-semibold text-center text-[15px] leading-[20px] shrink',
+  base: 'web:select-none font-bn-semibold text-center text-[14px] leading-[20px] shrink',
   parentVariants: {
     variant: {
       primary: 'text-onPrimary',
@@ -60,8 +60,8 @@ const buttonTextStyle = tva({
     },
     size: {
       md: '',
-      lg: 'text-[16px] leading-[22px]',
-      xl: 'text-[18px] leading-[26px]',
+      lg: 'text-[15px] leading-[22px]',
+      xl: 'text-[17px] leading-[26px]',
     },
   },
 });

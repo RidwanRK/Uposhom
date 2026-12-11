@@ -89,7 +89,7 @@ function Metric({ v }: { v: ReportValue }) {
         style={{ minHeight: MIN_TOUCH, flexDirection: 'row', alignItems: 'center', gap: 8 }}
       >
         <Icon name={open ? 'chevron-up' : 'chevron-down'} size={26} color="primary" />
-        <Text variant="titleLarge" style={{ fontSize: 16 }}>
+        <Text variant="titleLarge">
           {t('report.explain')}
         </Text>
       </Pressable>

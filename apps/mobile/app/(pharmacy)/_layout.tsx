@@ -1,5 +1,8 @@
+import { useQuery } from '@tanstack/react-query';
 import { Tabs } from 'expo-router';
+import { api } from '../../src/api/endpoints';
 import { TabBar } from '../../src/components/TabBar';
+import { qk } from '../../src/hooks/queries';
 import { useT } from '../../src/i18n';
 
 /**
@@ -8,6 +11,13 @@ import { useT } from '../../src/i18n';
  */
 export default function PharmacyLayout() {
   const t = useT();
+  const { data } = useQuery({
+    queryKey: qk.pharmacyOrders,
+    queryFn: () => api.pharmacyOrders.list(),
+    refetchInterval: 30_000,
+  });
+  const waitingCount = (data?.orders ?? []).filter((o) => o.status === 'REQUESTED').length;
+
   return (
     <Tabs
       tabBar={(props) => <TabBar {...props} />}
@@ -24,7 +34,7 @@ export default function PharmacyLayout() {
         name="orders"
         options={{
           title: t('pharmacy.tabs.orders'),
-          ...({ tabBarIconName: 'clipboard-text-outline' } as object),
+          ...({ tabBarIconName: 'clipboard-text-outline', tabBarBadgeCount: waitingCount } as object),
         }}
       />
       <Tabs.Screen

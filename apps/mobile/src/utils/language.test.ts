@@ -3,7 +3,7 @@ import { bn } from '../i18n/bn';
 import { en } from '../i18n/en';
 import { changeLanguage, tCount, tr, trList } from '../i18n';
 import { setCurrentLang } from '../i18n/lang';
-import { formatClockBn, formatMoneyBn, toBn } from './bangla';
+import { bilingualLabel, formatClockBn, formatMoneyBn, toBn } from './bangla';
 import { durationBn, formatDateBn, relativeAgoBn } from './dates';
 import { formAndStrengthBn, medicineNames } from './drug';
 import { displayPattern, durationLabelBn } from './patterns';
@@ -74,6 +74,13 @@ describe('counts and filled-in lists', () => {
       expect(trList('premium.perks', vars).filter((p) => p.includes('{{'))).toEqual([]);
     }
   });
+
+  it('pharmacy.pinDone prompts the owner to save in both languages', async () => {
+    await changeLanguage('en');
+    expect(tr('pharmacy.pinDone').toLowerCase()).toContain('save');
+    await changeLanguage('bn');
+    expect(tr('pharmacy.pinDone')).toContain('সংরক্ষণ');
+  });
 });
 
 describe('formatting follows the app language', () => {
@@ -106,6 +113,15 @@ describe('formatting follows the app language', () => {
     expect(formAndStrengthBn('Tablet', '500mg')).toBe('ট্যাবলেট • ৫০০ মি.গ্রা.');
     setCurrentLang('en');
     expect(formAndStrengthBn('Tablet', '500mg')).toBe('Tablet • 500mg');
+  });
+
+  it('bilingualLabel appends English hint only in Bangla mode', () => {
+    setCurrentLang('bn');
+    expect(bilingualLabel('পার্টনার', 'Partner')).toBe('পার্টনার (Partner)');
+    expect(bilingualLabel('স্টকে আছে', 'In Stock')).toBe('স্টকে আছে (In Stock)');
+    setCurrentLang('en');
+    expect(bilingualLabel('Partner', 'Partner')).toBe('Partner');
+    expect(bilingualLabel('In stock', 'In Stock')).toBe('In stock');
   });
 });
 

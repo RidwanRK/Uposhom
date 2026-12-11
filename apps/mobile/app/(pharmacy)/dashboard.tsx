@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import type { PharmacyDashboard } from '@uposhom/shared';
 import { api } from '../../src/api/endpoints';
@@ -19,6 +19,7 @@ import { toBn } from '../../src/utils/bangla';
 import { formatShortDateBn } from '../../src/utils/dates';
 import { medicineNames } from '../../src/utils/drug';
 import { taka } from '../../src/utils/orders';
+import { setupActionTarget } from '../../src/utils/pharmacyProfile';
 
 /**
  * Pharmacy tab 1: what Uposhom brought the store. One hero figure (sales through Uposhom), the
@@ -35,10 +36,15 @@ export default function Dashboard() {
   });
   const me = useQuery({ queryKey: qk.pharmacyMe, queryFn: () => api.pharmacies.me() });
 
+  const refreshAll = useCallback(() => {
+    void refetch();
+    void me.refetch();
+  }, [refetch, me.refetch]);
+
   useFocusEffect(
     useCallback(() => {
-      void refetch();
-    }, [refetch]),
+      refreshAll();
+    }, [refreshAll]),
   );
 
   return (
@@ -47,7 +53,10 @@ export default function Dashboard() {
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, gap: 14, paddingBottom: 32 }}
         refreshControl={
-          <RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} />
+          <RefreshControl
+            refreshing={isRefetching || me.isRefetching}
+            onRefresh={refreshAll}
+          />
         }
       >
         <Segmented
@@ -269,6 +278,9 @@ const CHART_HEIGHT = 120;
 function DailyChart({ daily }: { daily: PharmacyDashboard['daily'] }) {
   const t = useT();
   const [picked, setPicked] = useState<number | null>(null);
+  useEffect(() => {
+    setPicked(null);
+  }, [daily.length]);
   const max = Math.max(1, ...daily.map((x) => x.received));
   const total = daily.reduce((n, x) => n + x.received, 0);
   const sel = picked !== null ? daily[picked] : undefined;
@@ -278,7 +290,57 @@ function DailyChart({ daily }: { daily: PharmacyDashboard['daily'] }) {
       received: toBn(x.received),
       completed: toBn(x.completed),
     });
-  const every = daily.length > 7 ? 5 : 1;
+  const scrollable = daily.length > 7;
+  const bars = (
+    <View style={{ gap: 6, flex: scrollable ? undefined : 1 }}>
+      <View
+        style={{
+          height: CHART_HEIGHT,
+          flexDirection: 'row',
+          alignItems: 'flex-end',
+          gap: scrollable ? 4 : 2,
+          borderBottomWidth: 1,
+          borderBottomColor: colors.outline,
+        }}
+      >
+        {daily.map((x, i) => (
+          <Pressable
+            key={x.date}
+            accessibilityRole="button"
+            accessibilityLabel={label(x)}
+            onPress={() => setPicked(i === picked ? null : i)}
+            // The touch target is the whole column, taller than the bar itself.
+            style={
+              scrollable
+                ? { width: 28, height: '100%', justifyContent: 'flex-end' }
+                : { flex: 1, height: '100%', justifyContent: 'flex-end' }
+            }
+          >
+            <View
+              style={{
+                height: x.received ? Math.max(4, (x.received / max) * (CHART_HEIGHT - 8)) : 0,
+                borderTopLeftRadius: 4,
+                borderTopRightRadius: 4,
+                backgroundColor:
+                  picked === null || picked === i ? colors.primary : colors.primaryContainer,
+              }}
+            />
+          </Pressable>
+        ))}
+      </View>
+      <View style={{ flexDirection: 'row', gap: scrollable ? 4 : 2 }}>
+        {daily.map((x) => (
+          <Text
+            key={x.date}
+            variant="caption"
+            style={scrollable ? { width: 28, textAlign: 'center' } : { flex: 1, textAlign: 'center' }}
+          >
+            {toBn(Number(x.date.slice(8)))}
+          </Text>
+        ))}
+      </View>
+    </View>
+  );
   return (
     <>
       <SectionTitle>{t('dashboard.chartTitle')}</SectionTitle>
@@ -286,44 +348,13 @@ function DailyChart({ daily }: { daily: PharmacyDashboard['daily'] }) {
         <Text variant="bodyMedium">
           {total === 0 ? t('dashboard.noOrdersYet') : sel ? label(sel) : t('dashboard.chartHint')}
         </Text>
-        <View
-          style={{
-            height: CHART_HEIGHT,
-            flexDirection: 'row',
-            alignItems: 'flex-end',
-            gap: 2,
-            borderBottomWidth: 1,
-            borderBottomColor: colors.outline,
-          }}
-        >
-          {daily.map((x, i) => (
-            <Pressable
-              key={x.date}
-              accessibilityRole="button"
-              accessibilityLabel={label(x)}
-              onPress={() => setPicked(i === picked ? null : i)}
-              // The touch target is the whole column, taller than the bar itself.
-              style={{ flex: 1, height: '100%', justifyContent: 'flex-end' }}
-            >
-              <View
-                style={{
-                  height: x.received ? Math.max(4, (x.received / max) * (CHART_HEIGHT - 8)) : 0,
-                  borderTopLeftRadius: 4,
-                  borderTopRightRadius: 4,
-                  backgroundColor:
-                    picked === null || picked === i ? colors.primary : colors.primaryContainer,
-                }}
-              />
-            </Pressable>
-          ))}
-        </View>
-        <View style={{ flexDirection: 'row', gap: 2 }}>
-          {daily.map((x, i) => (
-            <Text key={x.date} variant="caption" style={{ flex: 1, textAlign: 'center' }}>
-              {i % every === 0 || i === daily.length - 1 ? toBn(Number(x.date.slice(8))) : ''}
-            </Text>
-          ))}
-        </View>
+        {scrollable ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            {bars}
+          </ScrollView>
+        ) : (
+          bars
+        )}
       </Card>
     </>
   );
@@ -383,7 +414,8 @@ function Setup({ me }: { me: Awaited<ReturnType<typeof api.pharmacies.me>> }) {
     [t('dashboard.setup.stock'), me.stock.filter((s) => s.status === 'IN_STOCK').length >= 5],
   ];
   const done = checks.filter(([, ok]) => ok).length;
-  if (done === checks.length) return null;
+  const target = setupActionTarget(me);
+  if (!target) return null;
   return (
     <>
       <SectionTitle>
@@ -404,10 +436,10 @@ function Setup({ me }: { me: Awaited<ReturnType<typeof api.pharmacies.me>> }) {
           </View>
         ))}
         <Button
-          label={t('dashboard.fixSetup')}
+          label={target.isStockOnly ? t('pharmacy.stockTitle') : t('dashboard.fixSetup')}
           variant="secondary"
-          icon="store-edit-outline"
-          onPress={() => router.push('/(pharmacy)/profile')}
+          icon={target.isStockOnly ? 'package-variant-closed' : 'store-edit-outline'}
+          onPress={() => router.push(target.route)}
         />
       </Card>
     </>

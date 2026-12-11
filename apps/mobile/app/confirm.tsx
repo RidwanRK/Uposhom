@@ -23,6 +23,7 @@ import { Text } from '../src/components/Text';
 import { ZoomableImage } from '../src/components/ZoomableImage';
 import { qk, useActiveProfile } from '../src/hooks/queries';
 import { tCount, useT } from '../src/i18n';
+import { refreshReminders } from '../src/notifications/reminders';
 import { useDraft } from '../src/store/draft';
 import { colors } from '../src/theme/colors';
 import { errorMessage, manualInputProblems, reasonText } from '../src/utils/errors';
@@ -91,6 +92,8 @@ export default function Confirm() {
       void qc.invalidateQueries({ queryKey: qk.doses(profile.id) });
       void qc.invalidateQueries({ queryKey: qk.circle });
       void qc.invalidateQueries({ queryKey: qk.prescriptions });
+      // This profile may not be the one on Home: set its new alarms now.
+      void refreshReminders();
       setSuccess({ count: res.scheduledEventsCount, summary: res.banglaSummary });
     } catch (e) {
       // The schedule engine never guesses: items it cannot schedule exactly come back with reasons.

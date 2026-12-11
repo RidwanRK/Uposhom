@@ -13,6 +13,7 @@ import {
   getReminderHealth,
   openAlarmSettings,
   openBatterySettings,
+  openFullScreenSettings,
   requestNotificationPermission,
   scheduleTestAlarm,
   type ReminderHealth,
@@ -20,7 +21,7 @@ import {
 import { useSession } from '../src/store/session';
 import { colors } from '../src/theme/colors';
 
-type StepId = 'notifications' | 'exactAlarms' | 'batteryExempt';
+type StepId = 'notifications' | 'exactAlarms' | 'batteryExempt' | 'fullScreen';
 
 /**
  * Battery & Notification Setup (design.md Screen 17). Reminders must fire with the app closed and after
@@ -75,6 +76,16 @@ export default function BatterySetup() {
       action: openBatterySettings,
     },
   ];
+  // Only Android 14+ can withhold it, and most phones grant it at install: shown when it matters.
+  if (health?.supported && (!health.fullScreen || tried.has('fullScreen'))) {
+    steps.push({
+      id: 'fullScreen',
+      label: t('battery.stepFullScreen'),
+      ok: health.fullScreen,
+      actionLabel: t('battery.open'),
+      action: async () => openFullScreenSettings(),
+    });
+  }
 
   const supported = health?.supported ?? Platform.OS === 'android';
   const allTried = steps.every((s) => s.ok || tried.has(s.id));
@@ -88,7 +99,8 @@ export default function BatterySetup() {
   // First run on a phone that is already set up (or cannot be): nothing to do here, so go on.
   const allSet =
     !!health &&
-    (!health.supported || (health.notifications && health.exactAlarms && health.batteryExempt));
+    (!health.supported ||
+      (health.notifications && health.exactAlarms && health.batteryExempt && health.fullScreen));
   useEffect(() => {
     if (isFirst && allSet) void finish();
   }, [isFirst, allSet]);
@@ -128,7 +140,7 @@ export default function BatterySetup() {
                 {s.ok ? (
                   <Icon name="check" size={26} color="onPrimary" />
                 ) : (
-                  <Text variant="monoSmall" style={{ color: colors.onTintMint, fontSize: 16 }}>
+                  <Text variant="monoSmall" style={{ color: colors.onTintMint, fontSize: 14 }}>
                     {String.fromCharCode(0x09e7 + idx)}
                   </Text>
                 )}

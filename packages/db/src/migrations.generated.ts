@@ -38,4 +38,12 @@ export const DOMAIN_MIGRATIONS: Migration[] = [
     id: '0008_meal_sleep_timings',
     sql: "ALTER TABLE \"dose_events\" DROP CONSTRAINT \"dose_events_meal\";--> statement-breakpoint\nALTER TABLE \"prescription_items\" DROP CONSTRAINT \"prescription_items_meal\";--> statement-breakpoint\nALTER TABLE \"dose_events\" ADD CONSTRAINT \"dose_events_meal\" CHECK (meal_relation IN ('AC', 'PC', 'WITH_MEAL', 'NONE', 'BEFORE_SLEEP', 'AFTER_WAKING'));--> statement-breakpoint\nALTER TABLE \"prescription_items\" ADD CONSTRAINT \"prescription_items_meal\" CHECK (meal_relation IN ('AC', 'PC', 'WITH_MEAL', 'NONE', 'BEFORE_SLEEP', 'AFTER_WAKING'));",
   },
+  {
+    id: '0009_order_code_lock',
+    sql: 'DROP INDEX "pharmacy_orders_open";--> statement-breakpoint\nALTER TABLE "pharmacy_orders" ADD COLUMN "code_locked_until" timestamp with time zone;--> statement-breakpoint\nCREATE INDEX "pharmacy_orders_open" ON "pharmacy_orders" USING btree ("expires_at") WHERE status IN (\'REQUESTED\', \'AWAITING_CUSTOMER\', \'OUT_FOR_DELIVERY\', \'READY_FOR_PICKUP\');',
+  },
+  {
+    id: '0010_prescription_on_off',
+    sql: 'ALTER TABLE "dose_events" ADD COLUMN "on_hold" boolean DEFAULT false NOT NULL;--> statement-breakpoint\nALTER TABLE "prescriptions" ADD COLUMN "stopped_at" timestamp with time zone;',
+  },
 ];

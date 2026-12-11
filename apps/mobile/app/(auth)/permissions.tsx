@@ -13,8 +13,10 @@ import {
   getReminderHealth,
   requestNotificationPermission,
 } from '../../src/notifications/reminders';
+import { useSession } from '../../src/store/session';
 import { colors, type TintName } from '../../src/theme/colors';
 import { toBn } from '../../src/utils/bangla';
+import { onboardingPlanForRole } from '../../src/utils/onboarding';
 import { openAppSettings } from '../../src/utils/permissions';
 
 interface Step {
@@ -66,6 +68,9 @@ const ADVANCE_MS = 600;
  */
 export default function Permissions() {
   const t = useT();
+  const role = useSession((s) => s.user?.role);
+  const setOnboarded = useSession((s) => s.setOnboarded);
+  const plan = onboardingPlanForRole(role);
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [i, setI] = useState(0);
   const [granted, setGranted] = useState<Record<string, boolean>>({});
@@ -74,26 +79,36 @@ export default function Permissions() {
   const [busy, setBusy] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const finishPermissions = async () => {
+    if (plan.needsBatterySetup) {
+      router.replace('/battery-setup?first=1');
+    } else {
+      await setOnboarded(true);
+      router.replace('/');
+    }
+  };
+
   useEffect(() => {
     let alive = true;
+    const allowed = new Set(plan.permissions);
     void alreadyGranted().then((have) => {
       if (!alive) return;
-      const left = STEPS.filter((s) => !have.has(s.key));
-      if (left.length === 0) router.replace('/battery-setup?first=1');
+      const left = STEPS.filter((s) => allowed.has(s.key) && !have.has(s.key));
+      if (left.length === 0) void finishPermissions();
       else setSteps(left);
     });
     return () => {
       alive = false;
       if (timer.current) clearTimeout(timer.current);
     };
-  }, []);
+  }, [role]);
 
   if (!steps) return null;
   const step = steps[i] as Step;
 
   const next = () => {
     if (i + 1 < steps.length) setI(i + 1);
-    else router.replace('/battery-setup?first=1');
+    else void finishPermissions();
   };
 
   const allow = async () => {
@@ -178,7 +193,11 @@ export default function Permissions() {
           {t(TITLE[step.key])}
         </Text>
         <Text variant="bodyLarge" style={{ textAlign: 'center' }}>
-          {t(WHY[step.key])}
+          {t(
+            step.key === 'notifications' && role === 'PHARMACY_OWNER'
+              ? 'auth.permissions.notificationsWhyPharmacy'
+              : WHY[step.key],
+          )}
         </Text>
       </View>
       {done ? (

@@ -25,7 +25,9 @@ export default function PharmacySubscription() {
     <>
       <Header
         title={t('pharmacy.subTitle')}
-        onBack={() => router.navigate('/(pharmacy)/dashboard')}
+        onBack={() =>
+          router.canGoBack() ? router.back() : router.replace('/(pharmacy)/dashboard')
+        }
       />
       <Screen edges={[]}>
         <Card style={{ gap: 10 }}>

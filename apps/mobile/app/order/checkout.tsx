@@ -35,9 +35,14 @@ import { toBn, toLatinDigits } from '../../src/utils/bangla';
 import { formatShortDateBn } from '../../src/utils/dates';
 import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
 import { errorMessage } from '../../src/utils/errors';
-import { taka } from '../../src/utils/orders';
-
-const BD_MOBILE = /^(\+?88)?01[3-9]\d{8}$/;
+import {
+  localBdMobile,
+  orderLinesEqual,
+  orderStoresForCheckout,
+  pickDefaultStore,
+  taka,
+  validateCheckoutForm,
+} from '../../src/utils/orders';
 
 /**
  * Ordering, on one screen: the medicines (quantities can change), delivery or pickup, contact
@@ -56,21 +61,28 @@ export default function Checkout() {
   const [locating, setLocating] = useState(false);
   const [picking, setPicking] = useState(false);
   const [name, setName] = useState(contact.name || user?.name || '');
-  const [phone, setPhone] = useState(
-    contact.phone || (user?.msisdn ? `0${user.msisdn.slice(3)}` : ''),
-  );
+  const [phone, setPhone] = useState(contact.phone || localBdMobile(user?.msisdn));
   const [address, setAddress] = useState(contact.address);
   const [note, setNote] = useState('');
   const [prescriptionId, setPrescriptionId] = useState<string | null>(null);
   // A store chosen in Explore ("Order online from this store") comes first until changed.
-  const params = useLocalSearchParams<{ store?: string }>();
-  const [storeId, setStoreId] = useState<string | null>(
-    typeof params.store === 'string' ? params.store : null,
-  );
+  // When retrying after a decline/expiry, `exclude` deprioritizes the store that couldn't take it.
+  const params = useLocalSearchParams<{ store?: string; exclude?: string }>();
+  const requestedStoreId = typeof params.store === 'string' ? params.store : null;
+  const excludeStoreId = typeof params.exclude === 'string' ? params.exclude : null;
+  const [storeId, setStoreId] = useState<string | null>(requestedStoreId);
+  const [touched, setTouched] = useState<{ name?: boolean; phone?: boolean; address?: boolean }>({});
   const [message, setMessage] = useState<string | null>(null);
 
   const delivery = fulfilment === 'DELIVERY';
   const lines = useMemo(() => items.map((i) => ({ drugId: i.drugId, qty: i.qty })), [items]);
+  // Debounce quote refetches while the customer taps +/- on quantities so we don't fire a network
+  // call per tap. Keep previous quote data visible until the debounced quote settles.
+  const [quoteLines, setQuoteLines] = useState(lines);
+  useEffect(() => {
+    const id = setTimeout(() => setQuoteLines(lines), 450);
+    return () => clearTimeout(id);
+  }, [lines]);
 
   const locate = async () => {
     setLocating(true);
@@ -114,11 +126,12 @@ export default function Checkout() {
   }, []);
 
   const quote = useQuery({
-    queryKey: ['orderQuote', fulfilment, coords?.lat, coords?.lng, lines],
-    enabled: lines.length > 0 && (!delivery || !!coords),
+    queryKey: ['orderQuote', fulfilment, coords?.lat, coords?.lng, quoteLines],
+    enabled: quoteLines.length > 0 && (!delivery || !!coords),
+    placeholderData: (prev) => prev,
     queryFn: () =>
       api.orders.quote({
-        items: lines,
+        items: quoteLines,
         fulfilment,
         ...(coords ? { lat: coords.lat, lng: coords.lng } : {}),
       }),
@@ -128,10 +141,20 @@ export default function Checkout() {
     queryKey: qk.prescriptions,
     queryFn: () => api.orders.prescriptions(),
   });
+  // A switched-off prescription is not offered (the server refuses it too).
+  const attachable = (prescriptions.data?.prescriptions ?? []).filter((p) => p.active !== false);
 
-  const stores = quote.data?.stores ?? [];
-  // The best store is chosen until the customer picks another.
-  const chosen: QuoteStore | undefined = stores.find((s) => s.pharmacyId === storeId) ?? stores[0];
+  const stores = useMemo(
+    () => orderStoresForCheckout(quote.data?.stores ?? [], excludeStoreId),
+    [quote.data?.stores, excludeStoreId],
+  );
+  // The best non-excluded store is chosen until the customer picks another.
+  const chosen: QuoteStore | undefined = pickDefaultStore(stores, storeId, excludeStoreId);
+  const requestedStoreMissing =
+    !!quote.data &&
+    !!requestedStoreId &&
+    storeId === requestedStoreId &&
+    !stores.some((s) => s.pharmacyId === requestedStoreId);
 
   const place = useMutation({
     mutationFn: () => {
@@ -160,13 +183,14 @@ export default function Checkout() {
     onError: (e) => setMessage(errorMessage(e, t)),
   });
 
-  const phoneOk = BD_MOBILE.test(toLatinDigits(phone).replace(/[\s-]/g, ''));
+  const validation = validateCheckoutForm({ name, phone, address, delivery });
+  const quoteStale = !orderLinesEqual(lines, quoteLines) || quote.isFetching;
   const ready =
     !!chosen &&
     chosen.total !== null &&
-    name.trim().length > 0 &&
-    phoneOk &&
-    (!delivery || (!!coords && address.trim().length > 0));
+    !quoteStale &&
+    validation.isValid &&
+    (!delivery || !!coords);
 
   if (items.length === 0) {
     return (
@@ -199,7 +223,7 @@ export default function Checkout() {
             size="lg"
             icon="send-outline"
             disabled={!ready}
-            loading={place.isPending}
+            loading={place.isPending || quoteStale}
             onPress={() => place.mutate()}
           />
         }
@@ -287,22 +311,45 @@ export default function Checkout() {
             <TextField
               label={t('order.address')}
               value={address}
-              onChangeText={setAddress}
+              onChangeText={(v) => {
+                setAddress(v);
+                setTouched((prev) => ({ ...prev, address: true }));
+              }}
+              onBlur={() => setTouched((prev) => ({ ...prev, address: true }))}
+              error={touched.address && validation.addressMissing ? t('order.addressRequired') : undefined}
               multiline
             />
           ) : null}
-          <TextField label={t('order.name')} value={name} onChangeText={setName} />
+          <TextField
+            label={t('order.name')}
+            value={name}
+            onChangeText={(v) => {
+              setName(v);
+              setTouched((prev) => ({ ...prev, name: true }));
+            }}
+            onBlur={() => setTouched((prev) => ({ ...prev, name: true }))}
+            error={touched.name && validation.nameMissing ? t('auth.signup.nameRequired') : undefined}
+          />
           <TextField
             label={t('order.phone')}
             value={phone}
-            onChangeText={setPhone}
+            onChangeText={(v) => {
+              setPhone(v);
+              setTouched((prev) => ({ ...prev, phone: true }));
+            }}
+            onBlur={() => setTouched((prev) => ({ ...prev, phone: true }))}
             keyboardType="phone-pad"
             hint={t('order.phoneHint')}
+            error={
+              (touched.phone || phone.trim().length > 0) && validation.phoneInvalid
+                ? t('auth.phone.invalid')
+                : undefined
+            }
           />
           <TextField label={t('order.note')} value={note} onChangeText={setNote} />
         </Card>
 
-        {prescriptions.data && prescriptions.data.prescriptions.length > 0 ? (
+        {attachable.length > 0 ? (
           <Card style={{ gap: 10 }}>
             <Text variant="titleMedium">{t('order.prescription')}</Text>
             <Text variant="caption">{t('order.prescriptionHint')}</Text>
@@ -312,7 +359,7 @@ export default function Checkout() {
                 selected={prescriptionId === null}
                 onPress={() => setPrescriptionId(null)}
               />
-              {prescriptions.data.prescriptions.map((p) => (
+              {attachable.map((p) => (
                 <Chip
                   key={p.id}
                   icon="file-document-outline"
@@ -333,6 +380,9 @@ export default function Checkout() {
         ) : null}
         {quote.data && stores.length === 0 ? (
           <EmptyState icon="store-off-outline" title={t('order.noStores')} />
+        ) : null}
+        {requestedStoreMissing && stores.length > 0 ? (
+          <Banner icon="information-outline" text={t('order.storeUnavailable')} />
         ) : null}
         {stores.map((s) => (
           <StoreChoice

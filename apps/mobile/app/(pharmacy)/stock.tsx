@@ -14,6 +14,7 @@ import {
   Loading,
   SectionTitle,
 } from '../../src/components/Misc';
+import { Segmented } from '../../src/components/Segmented';
 import { AnimatedSwitch } from '../../src/components/Switch56';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
@@ -24,6 +25,7 @@ import { MIN_TOUCH } from '../../src/theme/spacing';
 import { relativeAgoBn } from '../../src/utils/dates';
 import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
 import { errorMessage } from '../../src/utils/errors';
+import { filterStockRows, type StockFilter } from '../../src/utils/pharmacyProfile';
 
 /** Soft green with dark green text (6.2:1). */
 const IN_STOCK = { bg: colors.takenSoft, fg: colors.onTakenSoft };
@@ -52,6 +54,7 @@ export default function Stock() {
   const t = useT();
   const qc = useQueryClient();
   const [q, setQ] = useState('');
+  const [filter, setFilter] = useState<StockFilter>('ALL');
   const dq = useDebounced(q.trim(), 350);
   const [message, setMessage] = useState<string | null>(null);
   const { data, isLoading, isError, error, refetch } = useQuery({
@@ -91,12 +94,10 @@ export default function Stock() {
     onSettled: () => void qc.invalidateQueries({ queryKey: qk.pharmacyMe }),
   });
 
-  const rows = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return (data?.stock ?? []).filter(
-      (r) => !s || r.nameEn.toLowerCase().includes(s) || r.nameBn.includes(q.trim()),
-    );
-  }, [data, q]);
+  const rows = useMemo(
+    () => filterStockRows(data?.stock ?? [], q, filter),
+    [data, q, filter],
+  );
 
   /** Catalogue matches the store has not listed yet. */
   const additions = useMemo(() => {
@@ -122,7 +123,30 @@ export default function Stock() {
           onChangeText={setQ}
           placeholder={t('pharmacy.stockSearch')}
           accessibilityLabel={t('pharmacy.stockSearch')}
+          trailing={
+            q.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('pharmacy.clearSearch')}
+                onPress={() => setQ('')}
+                hitSlop={10}
+              >
+                <Icon name="close-circle" size={22} color={colors.onSurfaceVariant} />
+              </Pressable>
+            ) : undefined
+          }
         />
+        {data && data.stock.length > 0 ? (
+          <Segmented
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: 'ALL', label: t('pharmacy.stockAll') },
+              { value: 'IN_STOCK', label: t('pharmacy.inStock') },
+              { value: 'OUT_OF_STOCK', label: t('pharmacy.outOfStock') },
+            ]}
+          />
+        ) : null}
         {message ? <Banner icon="alert-circle-outline" text={message} /> : null}
         {isLoading ? <Loading label={t('common.loading')} /> : null}
         {isError && !data ? <ErrorState error={error} onRetry={() => void refetch()} /> : null}

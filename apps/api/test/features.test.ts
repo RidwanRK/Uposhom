@@ -332,6 +332,86 @@ describe('symptom journal and doctor summary', () => {
     await t.h.app.close();
   });
 
+  it('names the medicines each symptom was recorded under, kept through a later change', async () => {
+    const t = await setup();
+    vi.spyOn(t.h.app.services.entitlements, 'useFeature').mockResolvedValue({
+      allowed: true,
+      via: 'PREMIUM',
+    });
+    const confirm = async (brandName: string) =>
+      (
+        await t.h.api(t.user, 'POST', '/prescriptions/new/confirm', {
+          profileId: t.self.id,
+          items: [
+            {
+              brandName,
+              dosageStrength: '500mg',
+              form: 'Tablet',
+              parsedPattern: '1+0+1',
+              mealRelation: 'PC',
+              durationDays: 10,
+              isCritical: false,
+            },
+          ],
+        })
+      ).json().prescriptionId as string;
+    const at = (local: string) => (t.h.clock.now = new Date(`2026-11-${local}:00+06:00`));
+
+    const old = await confirm('Napa');
+    at('22T21:35');
+    const [dose] = (await t.h.api(t.user, 'GET', '/doses/today')).json().doses;
+    await t.h.api(t.user, 'POST', `/doses/${dose.id}/action`, { action: 'TAKEN' });
+    at('22T23:00');
+    const first = await finishJournal(t);
+
+    // The doctor changes the medicine the next day; a new symptom follows.
+    at('23T10:00');
+    await t.h.api(t.user, 'PUT', `/prescriptions/${old}/active`, { active: false });
+    await confirm('Losartan');
+    at('23T12:00');
+    await finishJournal(t);
+
+    const res = doctorSummaryResponse.parse((await period(t, 7)).json());
+    expect(res.summary.entries!.map((e) => e.medicines!.map((m) => m.name))).toEqual([
+      ['Napa 500mg'],
+      ['Losartan 500mg'],
+    ]);
+    expect(res.summary.entries![0]!.medicines![0]).toMatchObject({
+      pattern: '1+0+1',
+      since: '2026-11-22',
+      lastDose: {
+        dueAt: '2026-11-22T21:30:00+06:00',
+        status: 'TAKEN',
+        takenAt: '2026-11-22T21:35:00+06:00',
+      },
+    });
+
+    const one = doctorSummaryResponse.parse(
+      (
+        await t.h.api(t.user, 'POST', '/summaries/doctor', {
+          profileId: t.self.id,
+          summaryId: first.summary!.id,
+        })
+      ).json(),
+    );
+    expect(one.summary.loggedAt).toBe('2026-11-22T23:00:00+06:00');
+    expect(one.summary.medicinesThen!.map((m) => m.name)).toEqual(['Napa 500mg']);
+    expect(one.summary.currentMedicines).toEqual(['Losartan 500mg']);
+    await t.h.app.close();
+  });
+
+  it('works out the medicines of an entry that was saved without them', async () => {
+    const t = await setup();
+    vi.spyOn(t.h.app.services.entitlements, 'useFeature').mockResolvedValue({
+      allowed: true,
+      via: 'PREMIUM',
+    });
+    await logEntry(t, 2, 'জ্বর');
+    const res = doctorSummaryResponse.parse((await period(t, 7)).json());
+    expect(res.summary.entries![0]!.medicines).toEqual([]);
+    await t.h.app.close();
+  });
+
   it('with no journal yet the summary says so instead of failing', async () => {
     const t = await setup();
     vi.spyOn(t.h.app.services.entitlements, 'useFeature').mockResolvedValue({
@@ -751,6 +831,82 @@ describe('pharmacies', () => {
     expect(await area('Dhanmondi')).toEqual([
       expect.objectContaining({ name: 'Dhanmondi Drug House', distanceKm: null }),
     ]);
+    await t.h.app.close();
+  });
+
+  it('normalizes Bangla digits in store phone numbers to Latin digits', async () => {
+    const t = await setup();
+    const owner = await t.h.addUser('tel:8801788888888', {
+      msisdn: '8801788888888',
+      accountType: 'PHARMACY',
+    });
+    const put = await t.h.api(owner, 'PUT', '/pharmacies/me/profile', {
+      name: 'Bangla Digit Pharmacy',
+      address: 'Mirpur 10',
+      phone: '০১৭৮৮৮৮৮৮৮৮',
+      openingHours: '9am - 11pm',
+    });
+    expect(put.statusCode).toBe(200);
+    const me = myPharmacyResponse.parse((await t.h.api(owner, 'GET', '/pharmacies/me')).json());
+    expect(me.profile.phone).toBe('01788888888');
+    // Also verify URL-encoded non-ASCII drug IDs in stock updates succeed end-to-end.
+    const nonAsciiId = 'dgda-min痛-10';
+    const stockRes = await t.h.api(
+      owner,
+      'PUT',
+      `/pharmacies/me/stock/${encodeURIComponent(nonAsciiId)}`,
+      { status: 'IN_STOCK' },
+    );
+    expect(stockRes.statusCode).toBe(200);
+    const updated = myPharmacyResponse.parse(
+      (await t.h.api(owner, 'GET', '/pharmacies/me')).json(),
+    );
+    expect(updated.stock).toContainEqual(
+      expect.objectContaining({ drugId: nonAsciiId, status: 'IN_STOCK' }),
+    );
+    await t.h.app.close();
+  });
+
+  it('finds pharmacies in cities outside Dhaka (e.g. Chattogram) while falling back to Dhaka for abroad emulators', async () => {
+    const t = await setup();
+    const ctgOwner = await t.h.addUser('tel:8801799990001', {
+      msisdn: '8801799990001',
+      accountType: 'PHARMACY',
+    });
+    const dhakaOwner = await t.h.addUser('tel:8801799990002', {
+      msisdn: '8801799990002',
+      accountType: 'PHARMACY',
+    });
+    // Chattogram (GEC Circle: ~215 km from Dhaka)
+    await t.h.api(ctgOwner, 'PUT', '/pharmacies/me/profile', {
+      name: 'Chattogram Pharma',
+      address: 'GEC Circle, Chattogram',
+      phone: '01799990001',
+      openingHours: '9am - 11pm',
+      lat: 22.3591,
+      lng: 91.8215,
+    });
+    // Central Dhaka
+    await t.h.api(dhakaOwner, 'PUT', '/pharmacies/me/profile', {
+      name: 'Dhaka Central Pharma',
+      address: 'Gulshan, Dhaka',
+      phone: '01799990002',
+      openingHours: '9am - 11pm',
+      lat: 23.8103,
+      lng: 90.4125,
+    });
+
+    const ctg = pharmaciesResponse.parse(
+      (await t.h.api(t.user, 'GET', '/pharmacies?lat=22.36&lng=91.82&radiusKm=5')).json(),
+    );
+    expect(ctg.pharmacies.map((p) => p.name)).toEqual(['Chattogram Pharma']);
+
+    // Abroad emulator (Mountain View, CA) still falls back to central Dhaka
+    const abroad = pharmaciesResponse.parse(
+      (await t.h.api(t.user, 'GET', '/pharmacies?lat=37.422&lng=-122.084&radiusKm=5')).json(),
+    );
+    expect(abroad.pharmacies.map((p) => p.name)).toEqual(['Dhaka Central Pharma']);
+
     await t.h.app.close();
   });
 });

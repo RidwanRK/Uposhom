@@ -20,10 +20,17 @@ import { qk, useNow } from '../../src/hooks/queries';
 import { tCount, useT } from '../../src/i18n';
 import { colors } from '../../src/theme/colors';
 import { MIN_TOUCH, radius } from '../../src/theme/spacing';
-import { toBn } from '../../src/utils/bangla';
+import { toBn, toLatinDigits } from '../../src/utils/bangla';
 import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
 import { errorMessage } from '../../src/utils/errors';
-import { minutesLeft, statusTone, taka } from '../../src/utils/orders';
+import {
+  minutesLeft,
+  pharmacyOrderTotals,
+  shouldCollectCash,
+  statusLabelKey,
+  statusTone,
+  taka,
+} from '../../src/utils/orders';
 
 const DECLINE: DeclineReason[] = ['OUT_OF_STOCK', 'CLOSED', 'TOO_FAR', 'OTHER'];
 const FAIL: FailReason[] = ['CUSTOMER_UNREACHABLE', 'CUSTOMER_REFUSED', 'NO_SHOW', 'OTHER'];
@@ -55,6 +62,15 @@ export default function PharmacyOrderDetail() {
     refetchInterval: 30_000,
   });
 
+  // Reset local availability toggles whenever the viewed order changes.
+  useEffect(() => {
+    setHave({});
+    setSheet(null);
+    setCode('');
+    setCodeError(null);
+    setMessage(null);
+  }, [orderId]);
+
   // Every medicine starts as "have it": the owner only taps the ones the store lacks.
   useEffect(() => {
     if (data?.status === 'REQUESTED') {
@@ -79,8 +95,20 @@ export default function PharmacyOrderDetail() {
       notify(t('orders.done'));
     },
     onError: (e) => {
+      const details = (e instanceof ApiError ? e.details : undefined) as
+        { attemptsLeft?: number; retryAfterMinutes?: number } | undefined;
+      // Too many wrong codes: entering a code pauses for a few minutes, then works again.
+      const lockedFor =
+        e instanceof ApiError &&
+        (e.code === 'RATE_LIMITED' || (e.code === 'INVALID_CODE' && details?.attemptsLeft === 0))
+          ? Math.max(1, details?.retryAfterMinutes ?? 15)
+          : null;
+      if (lockedFor !== null && sheet === 'code') {
+        setCodeError(t('orders.codeLocked', { min: toBn(lockedFor) }));
+        return;
+      }
       if (e instanceof ApiError && e.code === 'INVALID_CODE') {
-        const left = (e.details as { attemptsLeft?: number } | undefined)?.attemptsLeft;
+        const left = details?.attemptsLeft;
         setCodeError(
           typeof left === 'number'
             ? tCount(t, 'orders.attemptsLeft', left)
@@ -110,13 +138,10 @@ export default function PharmacyOrderDetail() {
   const o = data;
   const delivery = o.fulfilment === 'DELIVERY';
   const requested = o.status === 'REQUESTED';
-  const haveCount = o.items.filter((i) => have[i.drugId] ?? true).length;
-  // While answering, totals follow the choices; afterwards they are the server's.
-  const itemsTotal = requested
-    ? o.items.filter((i) => have[i.drugId] ?? true).reduce((s, i) => s + i.lineTotal, 0)
-    : o.itemsTotal;
-  const total = Math.round((itemsTotal + o.deliveryFee) * 100) / 100;
+  const { haveCount, itemsTotal, deliveryFee, total } = pharmacyOrderTotals(o, have);
   const left = requested ? minutesLeft(o.expiresAt, now) : null;
+  // How long the customer has to agree to the smaller order.
+  const customerLeft = o.status === 'AWAITING_CUSTOMER' ? minutesLeft(o.expiresAt, now) : null;
   const closed = ![
     'REQUESTED',
     'AWAITING_CUSTOMER',
@@ -151,6 +176,8 @@ export default function PharmacyOrderDetail() {
       />
       <Button label={t('orders.decline')} variant="ghost" onPress={() => setSheet('decline')} />
     </>
+  ) : o.status === 'AWAITING_CUSTOMER' ? (
+    <Button label={t('orders.decline')} variant="ghost" onPress={() => setSheet('decline')} />
   ) : o.status === 'ACCEPTED' ? (
     <>
       <Button
@@ -170,7 +197,11 @@ export default function PharmacyOrderDetail() {
         icon="numeric"
         onPress={() => setSheet('code')}
       />
-      <Button label={t('orders.failed')} variant="ghost" onPress={() => setSheet('fail')} />
+      <Button
+        label={delivery ? t('orders.failed') : t('orders.failedPickup')}
+        variant="ghost"
+        onPress={() => setSheet('fail')}
+      />
     </>
   ) : undefined;
 
@@ -181,7 +212,7 @@ export default function PharmacyOrderDetail() {
         {message ? <Banner icon="alert-circle-outline" text={message} /> : null}
 
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <Badge label={t(`orders.status.${o.status}`)} tone={statusTone(o.status)} />
+          <Badge label={t(`orders.status.${statusLabelKey(o)}`)} tone={statusTone(o.status)} />
           <Badge
             icon={delivery ? 'moped-outline' : 'storefront-outline'}
             tone="gray"
@@ -192,6 +223,13 @@ export default function PharmacyOrderDetail() {
               icon="timer-sand"
               tone={left <= 10 ? 'red' : 'amber'}
               label={left > 0 ? t('orders.replyWithin', { min: toBn(left) }) : t('orders.replyNow')}
+            />
+          ) : null}
+          {customerLeft !== null && customerLeft > 0 ? (
+            <Badge
+              icon="timer-sand"
+              tone="amber"
+              label={t('orders.customerWithin', { min: toBn(customerLeft) })}
             />
           ) : null}
         </View>
@@ -207,7 +245,7 @@ export default function PharmacyOrderDetail() {
                 : 'information-outline'
             }
             tone={o.status === 'DELIVERED' || o.status === 'COLLECTED' ? 'mint' : undefined}
-            text={t(`orders.closed.${o.status as 'DELIVERED'}`)}
+            text={t(`orders.closed.${statusLabelKey(o) as 'DELIVERED'}`)}
           />
         ) : null}
 
@@ -219,7 +257,7 @@ export default function PharmacyOrderDetail() {
               {o.contactPhone ? <Text variant="bodyLarge">{toBn(o.contactPhone)}</Text> : null}
               {o.address ? <Text variant="bodyLarge">{o.address}</Text> : null}
               {o.distanceKm !== null ? (
-                <Text variant="caption">{`${toBn(o.distanceKm)} km`}</Text>
+                <Text variant="caption">{t('order.km', { n: toBn(o.distanceKm) })}</Text>
               ) : null}
               <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
                 {o.contactPhone && !closed ? (
@@ -228,7 +266,11 @@ export default function PharmacyOrderDetail() {
                     icon="phone"
                     variant="secondary"
                     fullWidth={false}
-                    onPress={() => void Linking.openURL(`tel:${o.contactPhone}`)}
+                    onPress={() =>
+                      void Linking.openURL(
+                        `tel:${toLatinDigits(o.contactPhone!).replace(/\s+/g, '')}`,
+                      )
+                    }
                   />
                 ) : null}
                 {delivery && o.lat !== null && o.lng !== null && !closed ? (
@@ -328,10 +370,10 @@ export default function PharmacyOrderDetail() {
 
         <Card style={{ gap: 8 }}>
           <Row label={t('orders.itemsTotal')} value={taka(itemsTotal)} />
-          {delivery ? <Row label={t('orders.deliveryFee')} value={taka(o.deliveryFee)} /> : null}
+          {delivery ? <Row label={t('orders.deliveryFee')} value={taka(deliveryFee)} /> : null}
           <View style={{ height: 1, backgroundColor: colors.outline }} />
           <Row label={t('orders.total')} value={taka(total)} strong />
-          {!closed && haveCount > 0 ? (
+          {shouldCollectCash(o.status, haveCount) ? (
             <Banner
               icon="cash"
               tone="mint"
@@ -352,6 +394,7 @@ export default function PharmacyOrderDetail() {
             key={r}
             label={t(`orders.declineReason.${r}`)}
             variant="secondary"
+            disabled={step.isPending}
             onPress={() => step.mutate(() => api.pharmacyOrders.decline(o.id, r))}
           />
         ))}
@@ -367,6 +410,7 @@ export default function PharmacyOrderDetail() {
             key={r}
             label={t(`orders.failReason.${r}`)}
             variant="secondary"
+            disabled={step.isPending}
             onPress={() => step.mutate(() => api.pharmacyOrders.fail(o.id, r))}
           />
         ))}
@@ -383,7 +427,7 @@ export default function PharmacyOrderDetail() {
           <Button
             label={t('orders.confirmCode')}
             size="lg"
-            disabled={code.length !== 4}
+            disabled={code.length !== 4 || step.isPending}
             loading={step.isPending}
             onPress={() => step.mutate(() => api.pharmacyOrders.complete(o.id, code))}
           />

@@ -14,15 +14,21 @@ import { Icon } from '../../src/components/Icon';
 import { Banner, ErrorState, Loading, SectionTitle } from '../../src/components/Misc';
 import { Screen } from '../../src/components/Screen';
 import { Text } from '../../src/components/Text';
-import { qk } from '../../src/hooks/queries';
+import { qk, useNow } from '../../src/hooks/queries';
 import { useT } from '../../src/i18n';
 import { useCart } from '../../src/store/cart';
 import { colors } from '../../src/theme/colors';
 import { radius } from '../../src/theme/spacing';
-import { toBn } from '../../src/utils/bangla';
+import { toBn, toLatinDigits } from '../../src/utils/bangla';
 import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
 import { errorMessage } from '../../src/utils/errors';
-import { statusTone, taka } from '../../src/utils/orders';
+import {
+  minutesLeft,
+  shouldShowHandoverCode,
+  statusTone,
+  taka,
+  statusLabelKey,
+} from '../../src/utils/orders';
 
 const OPEN: OrderStatus[] = [
   'REQUESTED',
@@ -40,6 +46,7 @@ const OPEN: OrderStatus[] = [
 export default function OrderDetail() {
   const t = useT();
   const qc = useQueryClient();
+  const now = useNow(30_000);
   const { id } = useLocalSearchParams<{ id: string }>();
   const orderId = String(id);
   const replaceCart = useCart((s) => s.replace);
@@ -82,6 +89,10 @@ export default function OrderDetail() {
   const o = data;
   const delivery = o.fulfilment === 'DELIVERY';
   const open = OPEN.includes(o.status);
+  const left =
+    o.status === 'REQUESTED' || o.status === 'AWAITING_CUSTOMER'
+      ? minutesLeft(o.expiresAt, now)
+      : null;
   const canCancel = ['REQUESTED', 'AWAITING_CUSTOMER', 'ACCEPTED'].includes(o.status);
   const retry = o.status === 'DECLINED' || o.status === 'EXPIRED';
 
@@ -98,7 +109,7 @@ export default function OrderDetail() {
         qty: i.qty,
       })),
     );
-    router.push('/order/checkout');
+    router.push({ pathname: '/order/checkout', params: { exclude: o.pharmacy.id } });
   };
 
   const footer =
@@ -135,12 +146,19 @@ export default function OrderDetail() {
         {message ? <Banner icon="alert-circle-outline" text={message} /> : null}
 
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-          <Badge label={t(`order.status.${o.status}`)} tone={statusTone(o.status)} />
+          <Badge label={t(`order.status.${statusLabelKey(o)}`)} tone={statusTone(o.status)} />
           <Badge
             icon={delivery ? 'moped-outline' : 'storefront-outline'}
             tone="gray"
             label={delivery ? t('order.delivery') : t('order.pickup')}
           />
+          {left !== null ? (
+            <Badge
+              icon="timer-sand"
+              tone={left <= 10 ? 'red' : 'amber'}
+              label={left > 0 ? t('order.expiresIn', { min: toBn(left) }) : t('order.expiringSoon')}
+            />
+          ) : null}
         </View>
 
         {open ? <Steps order={o} /> : null}
@@ -162,11 +180,11 @@ export default function OrderDetail() {
                 : 'information-outline'
             }
             tone={o.status === 'DELIVERED' || o.status === 'COLLECTED' ? 'mint' : undefined}
-            text={t(`order.closed.${o.status as 'DELIVERED'}`)}
+            text={t(`order.closed.${statusLabelKey(o) as 'DELIVERED'}`)}
           />
         ) : null}
 
-        {o.handoverCode ? (
+        {o.handoverCode && shouldShowHandoverCode(o.status) ? (
           <Card style={{ gap: 8, alignItems: 'center' }} borderColor={colors.primary}>
             <Text variant="titleMedium">{t('order.codeTitle')}</Text>
             <View
@@ -212,7 +230,9 @@ export default function OrderDetail() {
               label={`${t('order.callStore')} · ${toBn(o.pharmacy.phone)}`}
               icon="phone"
               variant="tonal"
-              onPress={() => void Linking.openURL(`tel:${o.pharmacy.phone}`)}
+              onPress={() =>
+                void Linking.openURL(`tel:${toLatinDigits(o.pharmacy.phone).replace(/\s+/g, '')}`)
+              }
             />
           ) : null}
         </Card>

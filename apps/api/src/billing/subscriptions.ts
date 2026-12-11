@@ -106,15 +106,17 @@ export function createSubscriptionService(deps: ServiceDeps, unregister: Unregis
   async function view(user: UserRecord): Promise<SubscriptionView> {
     const sub = user.subscriberId ? await stores.subscriptions.get(user.subscriberId) : null;
     const confirmed = sub?.lastConfirmedAt?.toISOString() ?? null;
-    if (!sub) return { status: 'INACTIVE', lastConfirmedAt: null };
-
-    const plan = sub.plan ?? undefined;
-    const price = plan ? billing.plans[plan] : undefined;
+    // Always return the user's applicable plan and configured price so the consent screen never
+    // falls back to a hardcoded default before the first subscription exists.
+    const plan = sub?.plan ?? planFor(user);
+    const price = billing.plans[plan];
     const withPlan = {
-      ...(plan ? { plan } : {}),
-      ...(price ? { amount: price.amount, currency: price.currency } : {}),
+      plan,
+      amount: price.amount,
+      currency: price.currency,
       lastConfirmedAt: confirmed,
     };
+    if (!sub) return { status: 'INACTIVE', ...withPlan };
 
     if (awaitingConfirmation(sub, deps.now())) return { status: 'PENDING', ...withPlan };
     if (sub.status === 'TEMPORARY_BLOCKED') {
@@ -123,7 +125,7 @@ export function createSubscriptionService(deps: ServiceDeps, unregister: Unregis
     if (ACTIVE_STATES.has(sub.status)) {
       return (await isPremium(user))
         ? { status: 'ACTIVE', ...withPlan }
-        : { status: 'INACTIVE', lastConfirmedAt: confirmed }; // free sign-up: registered, not Premium
+        : { status: 'INACTIVE', ...withPlan }; // free sign-up: registered, not Premium
     }
     // Cancelled only when the stop came after our request, not when a request simply was never
     // confirmed.
@@ -135,7 +137,7 @@ export function createSubscriptionService(deps: ServiceDeps, unregister: Unregis
     ) {
       return { status: 'CANCELLED', ...withPlan };
     }
-    return { status: 'INACTIVE', lastConfirmedAt: confirmed };
+    return { status: 'INACTIVE', ...withPlan };
   }
 
   /**

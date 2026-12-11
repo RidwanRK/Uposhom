@@ -255,6 +255,8 @@ export const prescriptions = pgTable(
     createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
     confirmedBy: text('confirmed_by').references(() => users.id, { onDelete: 'set null' }),
     confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    /** Set while a person has the prescription switched off (its medicines are not current). */
+    stoppedAt: timestamp('stopped_at', { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -322,6 +324,11 @@ export const doseEvents = pgTable(
     stage: text('stage', { enum: DOSE_STAGES }).notNull().default('PENDING'),
     snoozedUntil: timestamp('snoozed_until', { withTimezone: true }),
     actedAt: timestamp('acted_at', { withTimezone: true }),
+    /**
+     * The prescription was switched off before this dose was answered. A held dose is in no list,
+     * reminder or count. Switching on again releases only the doses still to come.
+     */
+    onHold: boolean('on_hold').notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -580,6 +587,8 @@ export const pharmacyOrders = pgTable(
     /** Four digits the customer gives at the door or the counter; the pharmacy enters it. */
     handoverCode: text('handover_code').notNull(),
     codeAttempts: integer('code_attempts').notNull().default(0),
+    /** After too many wrong codes, entering a code is paused until then; attempts then reset. */
+    codeLockedUntil: timestamp('code_locked_until', { withTimezone: true }),
     closeReason: text('close_reason'),
     createdAt: createdAt(),
     expiresAt: timestamp('expires_at', { withTimezone: true }),
@@ -593,7 +602,9 @@ export const pharmacyOrders = pgTable(
     index('pharmacy_orders_pharmacy').on(t.pharmacyId, t.createdAt),
     index('pharmacy_orders_open')
       .on(t.expiresAt)
-      .where(sql`status IN ('REQUESTED', 'AWAITING_CUSTOMER')`),
+      .where(
+        sql`status IN ('REQUESTED', 'AWAITING_CUSTOMER', 'OUT_FOR_DELIVERY', 'READY_FOR_PICKUP')`,
+      ),
     check('pharmacy_orders_status', inList('status', ORDER_STATUSES)),
     check('pharmacy_orders_fulfilment', inList('fulfilment', FULFILMENTS)),
     check('pharmacy_orders_money', sql`items_total_paisa >= 0 AND delivery_fee_paisa >= 0`),

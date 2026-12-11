@@ -18,9 +18,18 @@ import { Text } from '../src/components/Text';
 import { Divider } from '../src/components/ui/divider';
 import { Pressable } from '../src/components/ui/pressable';
 import { cache } from '../src/db/cache';
-import { qk, useEntitlements, useSubscription } from '../src/hooks/queries';
+import {
+  invalidateSubscriptionDependents,
+  qk,
+  useEntitlements,
+  useSubscription,
+} from '../src/hooks/queries';
 import { useT } from '../src/i18n';
-import { getReminderHealth, type ReminderHealth } from '../src/notifications/reminders';
+import {
+  cancelAllReminders,
+  getReminderHealth,
+  type ReminderHealth,
+} from '../src/notifications/reminders';
 import { useSession } from '../src/store/session';
 import { useSettings } from '../src/store/settings';
 import { colors, type TintName } from '../src/theme/colors';
@@ -71,6 +80,7 @@ export default function Settings() {
     await cache.clear();
     if (afterDelete) await useSession.getState().forgetAccount();
     await clear();
+    await cancelAllReminders().catch(() => undefined);
     // Signed out: offer this account again (password only). Deleted: back to the start.
     router.replace(afterDelete ? '/(auth)/account-type' : '/(auth)/sign-in');
   };
@@ -91,7 +101,7 @@ export default function Settings() {
       await api.account.optOut('SMS');
       setMessage(t('settings.stopSmsDone'));
       void qc.invalidateQueries({ queryKey: qk.subscription });
-      void qc.invalidateQueries({ queryKey: qk.entitlements });
+      invalidateSubscriptionDependents(qc);
     } catch (e) {
       setMessage(errorMessage(e, t));
     }

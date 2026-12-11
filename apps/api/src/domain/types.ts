@@ -55,6 +55,8 @@ export interface PrescriptionRecord {
   createdBy: string | null;
   confirmedBy: string | null;
   confirmedAt: Date | null;
+  /** When it was switched off. Null while its medicines are current. */
+  stoppedAt: Date | null;
   createdAt: Date;
 }
 
@@ -94,6 +96,11 @@ export interface DoseRecord {
   stage: DoseStage;
   snoozedUntil: Date | null;
   actedAt: Date | null;
+  /**
+   * Unanswered when its prescription was switched off. Left out of every list below (not of
+   * findById), so it rings, alerts and counts for nothing.
+   */
+  onHold: boolean;
 }
 
 /** A dose with the medicine it is for, for timelines. */
@@ -216,6 +223,8 @@ export interface OrderRecord {
   note: string | null;
   handoverCode: string;
   codeAttempts: number;
+  /** Set when the attempts run out: no code is checked until then, and the count then resets. */
+  codeLockedUntil: Date | null;
   closeReason: string | null;
   createdAt: Date;
   expiresAt: Date | null;
@@ -254,6 +263,7 @@ export type OrderPatch = Partial<
     OrderRecord,
     | 'itemsTotalPaisa'
     | 'codeAttempts'
+    | 'codeLockedUntil'
     | 'closeReason'
     | 'expiresAt'
     | 'remindedAt'
@@ -489,23 +499,35 @@ export interface DomainStore {
       items: PrescriptionItemRecord[];
       doses: DoseRecord[];
     }): Promise<void>;
+    /** The profile's CONFIRMED prescriptions with their items in order, newest first. */
+    listConfirmed(
+      profileId: string,
+    ): Promise<Array<{ prescription: PrescriptionRecord; items: PrescriptionItemRecord[] }>>;
+    /**
+     * Switches a CONFIRMED prescription off or on, with its doses, in one transaction. Off: every
+     * unanswered (SCHEDULED or SNOOZED) dose is put on hold. On: held doses due after `at` are
+     * released; those that fell in the off period stay held for good. False when nothing changed
+     * (it was in that state already, or is not a confirmed prescription).
+     */
+    setActive(id: string, active: boolean, at: Date): Promise<boolean>;
   };
   doses: {
     findById(id: string): Promise<DoseView | null>;
-    /** Doses for a profile due in [from, to), oldest first. */
+    /** Doses for a profile due in [from, to), oldest first. Held doses are left out. */
     listForProfile(profileId: string, from: Date, to: Date): Promise<DoseView[]>;
     /** Applies the patch and appends the log row, atomically. */
     applyAction(id: string, patch: DosePatch, log: DoseLogRecord): Promise<DoseRecord | null>;
     /**
      * Doses the ladder still has to look at: stage not CLOSED and due (or snoozed until) at or
-     * before `now`. Oldest first, at most `limit`.
+     * before `now`. Oldest first, at most `limit`. Held doses are left out.
      */
     listOpen(now: Date, limit: number): Promise<DoseRecord[]>;
     /** Profiles with at least one dose due in [from, to). For the weekly digest. */
     profilesWithDoses(from: Date, to: Date): Promise<string[]>;
     /**
      * Compare-and-set for the ladder: applies the patch only if the dose is still at `from` (stage
-     * and status), so two workers can never both act on one rung. Null when it had moved on.
+     * and status) and not on hold, so two workers can never both act on one rung. Null when it had
+     * moved on.
      */
     advance(
       id: string,
@@ -566,12 +588,18 @@ export interface DomainStore {
     markReminded(id: string): Promise<boolean>;
   };
   items: {
-    /** Items of the profile's CONFIRMED prescriptions confirmed since then, newest first. */
+    /**
+     * Items of the profile's CONFIRMED prescriptions confirmed since then, newest first. Those of
+     * switched-off prescriptions are history too: `active` says whether the medicine is current.
+     */
     confirmedForProfile(
       profileId: string,
       since: Date,
-    ): Promise<Array<{ item: PrescriptionItemRecord; confirmedAt: Date }>>;
-    /** Items of CONFIRMED prescriptions whose refill date falls in [fromDate, toDate] (YYYY-MM-DD). */
+    ): Promise<Array<{ item: PrescriptionItemRecord; confirmedAt: Date; active: boolean }>>;
+    /**
+     * Items of switched-on CONFIRMED prescriptions whose refill date falls in [fromDate, toDate]
+     * (YYYY-MM-DD).
+     */
     refillDueBetween(
       fromDate: string,
       toDate: string,
@@ -611,6 +639,10 @@ export interface DomainStore {
       pharmacyId: string,
       limit: number,
     ): Promise<Array<{ order: OrderRecord; items: OrderItemRecord[] }>>;
+    /** All open (non-closed) orders for the pharmacy, newest first, uncapped. */
+    listOpenForPharmacy(
+      pharmacyId: string,
+    ): Promise<Array<{ order: OrderRecord; items: OrderItemRecord[] }>>;
     /**
      * Compare-and-set: applies the patch only while the order is in one of `from`. Returns the
      * updated order, or null when it is not (another request or the sweep got there first).
@@ -622,7 +654,21 @@ export interface DomainStore {
       patch: OrderPatch,
       availability?: Array<{ drugBrandId: string; available: boolean }>,
     ): Promise<OrderRecord | null>;
-    /** REQUESTED or AWAITING_CUSTOMER orders whose `expiresAt` is at or before `now`. */
+    /**
+     * Atomically increments `codeAttempts` while in `from` and below `maxAttempts`, and sets
+     * `codeLockedUntil` to `lockUntil` in the same write when this attempt reaches the cap. Returns
+     * the new attempt count, or null if the status changed or the cap was already reached.
+     */
+    incrementCodeAttempts(
+      id: string,
+      from: OrderStatus[],
+      maxAttempts: number,
+      lockUntil: Date,
+    ): Promise<number | null>;
+    /**
+     * Open orders with a deadline (REQUESTED, AWAITING_CUSTOMER, OUT_FOR_DELIVERY,
+     * READY_FOR_PICKUP) whose `expiresAt` is at or before `now`.
+     */
     listExpired(now: Date): Promise<OrderRecord[]>;
     /** REQUESTED orders placed at or before `before` that have not been reminded about. */
     listUnreminded(before: Date): Promise<OrderRecord[]>;

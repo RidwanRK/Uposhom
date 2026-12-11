@@ -26,7 +26,8 @@ export const MAX_QTY = 500;
 interface CartState {
   items: CartItem[];
   contact: OrderContact;
-  add: (item: Omit<CartItem, 'qty'>, qty?: number) => void;
+  /** Returns false when the cart is already at MAX_ITEMS and this medicine is not in it. */
+  add: (item: Omit<CartItem, 'qty'>, qty?: number) => boolean;
   setQty: (drugId: string, qty: number) => void;
   remove: (drugId: string) => void;
   /** Starts over with these medicines (e.g. sending a declined order to another store). */
@@ -44,7 +45,8 @@ export const useCart = create<CartState>()(
     (set) => ({
       items: [],
       contact: { name: '', phone: '', address: '' },
-      add: (item, qty = 10) =>
+      add: (item, qty = 10) => {
+        let added = true;
         set((s) => {
           const found = s.items.find((i) => i.drugId === item.drugId);
           if (found) {
@@ -54,9 +56,14 @@ export const useCart = create<CartState>()(
               ),
             };
           }
-          if (s.items.length >= MAX_ITEMS) return s;
+          if (s.items.length >= MAX_ITEMS) {
+            added = false;
+            return s;
+          }
           return { items: [...s.items, { ...item, qty: clampQty(qty) }] };
-        }),
+        });
+        return added;
+      },
       setQty: (drugId, qty) =>
         set((s) => ({
           items: s.items.map((i) => (i.drugId === drugId ? { ...i, qty: clampQty(qty) } : i)),

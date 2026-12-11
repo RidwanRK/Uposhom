@@ -23,7 +23,7 @@ import type {
   QuoteStore,
 } from '@uposhom/shared';
 import { DomainError } from './errors.js';
-import { km } from './features.js';
+import { ensurePharmacyStore, km } from './features.js';
 import type {
   DomainStore,
   OrderItemRecord,
@@ -47,9 +47,18 @@ export const ORDER_RULES = {
   /** Pickup stores are offered within this distance of the customer. */
   pickupMaxKm: 10,
   maxOpenPerCustomer: 2,
-  /** This many failed deliveries in the window pause a customer's ordering. */
+  /**
+   * This many failed deliveries in the window pause a customer's ordering, only when they come
+   * from at least `failedStoresToPause` different stores (one store alone cannot pause anyone)
+   * and only for reasons that are the customer's (not OTHER).
+   */
   failedToPause: 2,
+  failedStoresToPause: 2,
   failedWindowDays: 30,
+  /** A sent-out or ready order the store never completes closes on its own after this long. */
+  completeWithinHours: 48,
+  /** After `maxCodeAttempts` wrong codes, entering a code pauses this long, then starts over. */
+  codeLockMinutes: 15,
   /** The pharmacy stops seeing the customer's contact this long after the order ends. */
   contactHiddenAfterDays: 7,
   maxCodeAttempts: 5,
@@ -129,11 +138,33 @@ export interface OrderDeps {
   encryptPhone: (phone: string) => string;
   decryptPhone: (enc: string) => string | null;
   delivery: DeliveryRates;
-  log: { info: (obj: object, msg: string) => void };
+  log: { info: (obj: object, msg: string) => void; warn?: (obj: object, msg: string) => void };
 }
+
+const QUOTE_STAT_DEDUP_MS = 5 * MIN;
+const QUOTE_STAT_DEDUP_MAX = 2000;
 
 export function createOrderService(deps: OrderDeps) {
   const { store } = deps;
+  const recentQuoteStats = new Map<string, number>();
+
+  /** True once per (customer, Dhaka day, set of medicines) within 5 minutes so qty taps don't inflate stats. */
+  function shouldCountQuoteStat(
+    userId: string,
+    day: string,
+    drugIds: string[],
+    nowMs: number,
+  ): boolean {
+    const key = `${userId}|${day}|${[...drugIds].sort().join(',')}`;
+    const prev = recentQuoteStats.get(key);
+    if (prev !== undefined && nowMs - prev < QUOTE_STAT_DEDUP_MS) return false;
+    if (recentQuoteStats.size >= QUOTE_STAT_DEDUP_MAX) {
+      const oldest = recentQuoteStats.keys().next().value;
+      if (oldest !== undefined) recentQuoteStats.delete(oldest);
+    }
+    recentQuoteStats.set(key, nowMs);
+    return true;
+  }
 
   // ---------------------------------------------------------------- pricing
 
@@ -239,21 +270,33 @@ export function createOrderService(deps: OrderDeps) {
     const shown = rows.slice(0, ORDER_RULES.quoteStores);
 
     // For each store's dashboard: shown, and shown for each medicine it did not have.
-    const day = toDhakaDate(deps.now().getTime());
-    await store.pharmacyStats
-      .bump(
-        shown.flatMap((s) => [
-          { pharmacyId: s.pharmacyId, day, drugBrandId: '', shown: 1, missed: 0 },
-          ...lines.map((l) => ({
-            pharmacyId: s.pharmacyId,
-            day,
-            drugBrandId: l.drugId,
-            shown: 1,
-            missed: has.get(s.pharmacyId)?.has(l.drugId) ? 0 : 1,
-          })),
-        ]),
+    // Deduplicated per customer + medicine set within 5 minutes so +/- quantity taps don't inflate metrics.
+    const nowMs = deps.now().getTime();
+    const day = toDhakaDate(nowMs);
+    if (
+      shown.length > 0 &&
+      shouldCountQuoteStat(
+        userId,
+        day,
+        lines.map((l) => l.drugId),
+        nowMs,
       )
-      .catch(() => undefined);
+    ) {
+      await store.pharmacyStats
+        .bump(
+          shown.flatMap((s) => [
+            { pharmacyId: s.pharmacyId, day, drugBrandId: '', shown: 1, missed: 0 },
+            ...lines.map((l) => ({
+              pharmacyId: s.pharmacyId,
+              day,
+              drugBrandId: l.drugId,
+              shown: 1,
+              missed: has.get(s.pharmacyId)?.has(l.drugId) ? 0 : 1,
+            })),
+          ]),
+        )
+        .catch(() => undefined);
+    }
 
     return {
       lines: lines.map(({ unitPricePaisa: _, ...l }) => l),
@@ -275,9 +318,16 @@ export function createOrderService(deps: OrderDeps) {
     }
     const since = now.getTime() - ORDER_RULES.failedWindowDays * DAY;
     const failed = recent.filter(
-      (r) => r.order.status === 'FAILED' && (r.order.closedAt?.getTime() ?? 0) >= since,
-    ).length;
-    if (failed >= ORDER_RULES.failedToPause) {
+      (r) =>
+        r.order.status === 'FAILED' &&
+        r.order.closeReason !== 'OTHER' &&
+        (r.order.closedAt?.getTime() ?? 0) >= since,
+    );
+    const failedStores = new Set(failed.map((r) => r.order.pharmacyId)).size;
+    if (
+      failed.length >= ORDER_RULES.failedToPause &&
+      failedStores >= ORDER_RULES.failedStoresToPause
+    ) {
       throw new DomainError('FORBIDDEN', 403, { message: 'ORDERING_PAUSED' });
     }
 
@@ -299,6 +349,9 @@ export function createOrderService(deps: OrderDeps) {
       const rx = await store.prescriptions.findById(body.prescriptionId);
       const role = rx ? await store.profiles.roleOf(userId, rx.profileId) : null;
       if (!rx || rx.status !== 'CONFIRMED' || !role) throw new DomainError('NOT_FOUND', 404);
+      if (rx.stoppedAt) {
+        throw new DomainError('INVALID_INPUT', 400, { message: 'PRESCRIPTION_OFF' });
+      }
       prescriptionId = rx.id;
     }
 
@@ -321,6 +374,7 @@ export function createOrderService(deps: OrderDeps) {
       note: body.note?.trim() || null,
       handoverCode: String(randomInt(10_000)).padStart(4, '0'),
       codeAttempts: 0,
+      codeLockedUntil: null,
       closeReason: null,
       createdAt: now,
       expiresAt: new Date(now.getTime() + ORDER_RULES.respondMinutes * MIN),
@@ -358,17 +412,19 @@ export function createOrderService(deps: OrderDeps) {
     type Found = {
       profileName: string;
       confirmedAt: Date;
+      active: boolean;
       items: Array<{ brandName: string; strength: string | null; position: number }>;
     };
     const byId = new Map<string, Found>();
     for (const { profile } of await store.profiles.listForUser(userId)) {
-      for (const { item, confirmedAt } of await store.items.confirmedForProfile(
+      for (const { item, confirmedAt, active } of await store.items.confirmedForProfile(
         profile.id,
         since,
       )) {
         const rx = byId.get(item.prescriptionId) ?? {
           profileName: profile.name,
           confirmedAt,
+          active,
           items: [],
         };
         rx.items.push({
@@ -386,6 +442,7 @@ export function createOrderService(deps: OrderDeps) {
         id,
         profileName: rx.profileName,
         confirmedAt: iso(rx.confirmedAt)!,
+        active: rx.active,
         items: rx.items
           .sort((a, b) => a.position - b.position)
           .map(({ brandName, strength }) => ({ brandName, strength })),
@@ -417,9 +474,42 @@ export function createOrderService(deps: OrderDeps) {
     return customerView(order, items, await store.pharmacies.findById(order.pharmacyId));
   }
 
+  /** If an order has already passed expiresAt before the 5-minute sweep ran, expire it now and throw ORDER_STATE. */
+  async function refuseIfExpired(order: OrderRecord, now: Date): Promise<void> {
+    if (!order.expiresAt || order.expiresAt.getTime() > now.getTime()) return;
+    const next = await store.orders.update(order.id, [order.status], {
+      status: 'EXPIRED',
+      closeReason: order.status === 'REQUESTED' ? 'NO_RESPONSE' : 'NO_APPROVAL',
+      closedAt: now,
+      expiresAt: null,
+    });
+    // The sweep only looks at open orders, so the other side hears about it from here.
+    if (next) await tellExpired(next, order.status === 'REQUESTED');
+    throw new DomainError('ORDER_STATE', 409);
+  }
+
+  /** The message for an order that ran out: the customer when the store never answered, else the store. */
+  async function tellExpired(order: OrderRecord, waitingForStore: boolean): Promise<void> {
+    if (waitingForStore) {
+      await tellCustomer(order, 'expired', {
+        title: 'ফার্মেসি উত্তর দেয়নি',
+        body: `অর্ডার ${order.code} বাতিল হয়েছে। অন্য দোকানে পাঠিয়ে দেখুন।`,
+      });
+      return;
+    }
+    const pharmacy = await store.pharmacies.findById(order.pharmacyId);
+    if (pharmacy) {
+      await tellPharmacy(pharmacy, order, 'expired', {
+        title: 'অর্ডার বাতিল',
+        body: `${order.code}: গ্রাহক সময়মতো রাজি হননি।`,
+      });
+    }
+  }
+
   /** POST /orders/:id/approve: the customer takes the smaller order. */
   async function approve(userId: string, id: string): Promise<CustomerOrder> {
     const { order } = await customerOrder(userId, id);
+    if (order.status === 'AWAITING_CUSTOMER') await refuseIfExpired(order, deps.now());
     const next = await transition(order.id, ['AWAITING_CUSTOMER'], {
       status: 'ACCEPTED',
       expiresAt: null,
@@ -457,9 +547,7 @@ export function createOrderService(deps: OrderDeps) {
 
   async function ownStore(userId: string): Promise<PharmacyRecord> {
     if ((await deps.accountType(userId)) !== 'PHARMACY') throw new DomainError('FORBIDDEN', 403);
-    const p = await store.pharmacies.findByOwner(userId);
-    if (!p) throw new DomainError('NOT_FOUND', 404);
-    return p;
+    return ensurePharmacyStore(store, userId, await deps.isPremium(userId), deps.now());
   }
 
   async function storeOrder(userId: string, id: string) {
@@ -471,9 +559,21 @@ export function createOrderService(deps: OrderDeps) {
 
   async function listForStore(userId: string): Promise<{ orders: PharmacyOrder[] }> {
     const pharmacy = await ownStore(userId);
-    const rows = await store.orders.listForPharmacy(pharmacy.id, ORDER_RULES.listLimit);
+    // Always include every open order even if >50 closed orders exist, merged newest-first.
+    const [openRows, recentRows] = await Promise.all([
+      store.orders.listOpenForPharmacy(pharmacy.id),
+      store.orders.listForPharmacy(pharmacy.id, ORDER_RULES.listLimit),
+    ]);
+    const byId = new Map<string, (typeof openRows)[number]>();
+    for (const r of openRows) byId.set(r.order.id, r);
+    for (const r of recentRows) if (!byId.has(r.order.id)) byId.set(r.order.id, r);
+    const merged = [...byId.values()].sort(
+      (a, b) =>
+        b.order.createdAt.getTime() - a.order.createdAt.getTime() ||
+        b.order.id.localeCompare(a.order.id),
+    );
     const out: PharmacyOrder[] = [];
-    for (const { order, items } of rows) out.push(await pharmacyView(order, items));
+    for (const { order, items } of merged) out.push(await pharmacyView(order, items));
     return { orders: out };
   }
 
@@ -503,6 +603,7 @@ export function createOrderService(deps: OrderDeps) {
       }
     }
     const now = deps.now();
+    if (order.status === 'REQUESTED') await refuseIfExpired(order, now);
     const have = items.filter((i) => byDrug.get(i.drugBrandId));
     const availability = items.map((i) => ({
       drugBrandId: i.drugBrandId,
@@ -554,6 +655,10 @@ export function createOrderService(deps: OrderDeps) {
   /** POST /pharmacies/me/orders/:id/decline */
   async function decline(userId: string, id: string, reason: string): Promise<PharmacyOrder> {
     const { pharmacy, order } = await storeOrder(userId, id);
+    // An order already past its time is expired, not declined (it did not ask the store in time).
+    if (order.status === 'REQUESTED' || order.status === 'AWAITING_CUSTOMER') {
+      await refuseIfExpired(order, deps.now());
+    }
     const next = await transition(order.id, ['REQUESTED', 'AWAITING_CUSTOMER', 'ACCEPTED'], {
       status: 'DECLINED',
       closeReason: reason,
@@ -572,9 +677,13 @@ export function createOrderService(deps: OrderDeps) {
   async function dispatch(userId: string, id: string): Promise<PharmacyOrder> {
     const { pharmacy, order } = await storeOrder(userId, id);
     const delivery = order.fulfilment === 'DELIVERY';
+    const now = deps.now();
     const next = await transition(order.id, ['ACCEPTED'], {
       status: delivery ? 'OUT_FOR_DELIVERY' : 'READY_FOR_PICKUP',
-      dispatchedAt: deps.now(),
+      dispatchedAt: now,
+      // Not left open forever if the store never enters the code (it would hold one of the
+      // customer's two open orders, which they cannot cancel once it has left the store).
+      expiresAt: new Date(now.getTime() + ORDER_RULES.completeWithinHours * 60 * MIN),
     });
     await tellCustomer(
       next,
@@ -597,18 +706,46 @@ export function createOrderService(deps: OrderDeps) {
     const { order } = await storeOrder(userId, id);
     const from: OrderStatus[] = ['OUT_FOR_DELIVERY', 'READY_FOR_PICKUP'];
     if (!from.includes(order.status)) throw new DomainError('ORDER_STATE', 409);
+    const now = deps.now();
+    const locked = (until: Date | null) => {
+      const minutes = until ? Math.ceil((until.getTime() - now.getTime()) / MIN) : 0;
+      return new DomainError('RATE_LIMITED', 429, { details: { retryAfterMinutes: minutes } });
+    };
     if (order.codeAttempts >= ORDER_RULES.maxCodeAttempts) {
-      throw new DomainError('RATE_LIMITED', 429);
+      // Paused for a while, never for good: the customer may still be at the counter.
+      if (order.codeLockedUntil && order.codeLockedUntil.getTime() > now.getTime()) {
+        throw locked(order.codeLockedUntil);
+      }
+      const reset = await store.orders.update(order.id, from, {
+        codeAttempts: 0,
+        codeLockedUntil: null,
+      });
+      if (!reset) throw new DomainError('ORDER_STATE', 409);
     }
     if (code !== order.handoverCode) {
-      await store.orders.update(order.id, from, { codeAttempts: order.codeAttempts + 1 });
+      const lockUntil = new Date(now.getTime() + ORDER_RULES.codeLockMinutes * MIN);
+      const nextAttempts = await store.orders.incrementCodeAttempts(
+        order.id,
+        from,
+        ORDER_RULES.maxCodeAttempts,
+        lockUntil,
+      );
+      if (nextAttempts === null) {
+        const fresh = await store.orders.findById(order.id);
+        throw locked(fresh?.order.codeLockedUntil ?? lockUntil);
+      }
+      const attemptsLeft = ORDER_RULES.maxCodeAttempts - nextAttempts;
       throw new DomainError('INVALID_CODE', 400, {
-        details: { attemptsLeft: ORDER_RULES.maxCodeAttempts - order.codeAttempts - 1 },
+        details: {
+          attemptsLeft,
+          ...(attemptsLeft === 0 ? { retryAfterMinutes: ORDER_RULES.codeLockMinutes } : {}),
+        },
       });
     }
     const next = await transition(order.id, from, {
       status: order.fulfilment === 'DELIVERY' ? 'DELIVERED' : 'COLLECTED',
-      closedAt: deps.now(),
+      closedAt: now,
+      expiresAt: null,
     });
     await tellCustomer(next, 'completed', {
       title: 'অর্ডার সম্পন্ন',
@@ -624,6 +761,7 @@ export function createOrderService(deps: OrderDeps) {
       status: 'FAILED',
       closeReason: reason,
       closedAt: deps.now(),
+      expiresAt: null,
     });
     await tellCustomer(next, 'failed', {
       title: 'অর্ডার সম্পন্ন হয়নি',
@@ -651,6 +789,13 @@ export function createOrderService(deps: OrderDeps) {
     const done = rows.filter((r) => DONE.includes(r.order.status));
     const answered = rows.filter((r) => r.order.respondedAt !== null);
     const accepted = answered.filter((r) => r.order.status !== 'DECLINED');
+    // Still-pending REQUESTED orders haven't been decided yet, and an order the customer cancelled
+    // before the store answered was never the store's to decide: neither counts against it.
+    const decided = rows.filter(
+      (r) =>
+        r.order.status !== 'REQUESTED' &&
+        !(r.order.status === 'CANCELLED' && r.order.respondedAt === null),
+    );
     const responseMinutes = answered.map(
       (r) => (r.order.respondedAt!.getTime() - r.order.createdAt.getTime()) / MIN,
     );
@@ -708,7 +853,7 @@ export function createOrderService(deps: OrderDeps) {
         .slice(0, 5);
     }
 
-    const open = await store.orders.listForPharmacy(pharmacy.id, ORDER_RULES.listLimit);
+    const open = await store.orders.listOpenForPharmacy(pharmacy.id);
     return {
       days,
       partner,
@@ -721,7 +866,7 @@ export function createOrderService(deps: OrderDeps) {
       missed: rows.filter((r) => r.order.status === 'EXPIRED' && r.order.respondedAt === null)
         .length,
       declined: rows.filter((r) => r.order.status === 'DECLINED').length,
-      acceptanceRate: rows.length ? Math.round((accepted.length / rows.length) * 100) : null,
+      acceptanceRate: decided.length ? Math.round((accepted.length / decided.length) * 100) : null,
       avgResponseMinutes: responseMinutes.length
         ? Math.round(responseMinutes.reduce((a, b) => a + b, 0) / responseMinutes.length)
         : null,
@@ -767,27 +912,31 @@ export function createOrderService(deps: OrderDeps) {
     }
     for (const o of await store.orders.listExpired(now)) {
       const waitingForStore = o.status === 'REQUESTED';
+      const sentOut = o.status === 'OUT_FOR_DELIVERY' || o.status === 'READY_FOR_PICKUP';
       const next = await store.orders.update(o.id, [o.status], {
         status: 'EXPIRED',
-        closeReason: waitingForStore ? 'NO_RESPONSE' : 'NO_APPROVAL',
+        closeReason: waitingForStore ? 'NO_RESPONSE' : sentOut ? 'NOT_COMPLETED' : 'NO_APPROVAL',
         closedAt: now,
         expiresAt: null,
       });
       if (!next) continue;
       expired++;
-      if (waitingForStore) {
-        await tellCustomer(next, 'expired', {
-          title: 'ফার্মেসি উত্তর দেয়নি',
-          body: `অর্ডার ${next.code} বাতিল হয়েছে। অন্য দোকানে পাঠিয়ে দেখুন।`,
-        });
-      } else {
+      if (sentOut) {
+        // Neither side is blamed: it does not count as a failed delivery for the customer.
         const pharmacy = await store.pharmacies.findById(o.pharmacyId);
         if (pharmacy) {
-          await tellPharmacy(pharmacy, next, 'expired', {
-            title: 'অর্ডার বাতিল',
-            body: `${next.code}: গ্রাহক সময়মতো রাজি হননি।`,
+          // Event names differ per side: the push idempotency key is per order and event.
+          await tellPharmacy(pharmacy, next, 'not-completed-store', {
+            title: 'অর্ডার বন্ধ হয়েছে',
+            body: `${next.code}: ${toBnDigits(ORDER_RULES.completeWithinHours)} ঘণ্টায় কোড দেওয়া হয়নি, তাই অর্ডারটি বন্ধ হয়েছে।`,
           });
         }
+        await tellCustomer(next, 'not-completed', {
+          title: 'অর্ডার বন্ধ হয়েছে',
+          body: `অর্ডার ${next.code} সম্পন্ন হয়নি বলে বন্ধ হয়েছে। প্রয়োজনে আবার অর্ডার করুন।`,
+        });
+      } else {
+        await tellExpired(next, waitingForStore);
       }
     }
     if (reminded || expired) deps.log.info({ reminded, expired }, 'order sweep');
@@ -820,22 +969,37 @@ export function createOrderService(deps: OrderDeps) {
     const owner = pharmacy.ownerUserId;
     if (!owner) return;
     const key = `order:${order.id}:${event}`;
-    await deps.push({
-      userId: owner,
-      title: msg.title,
-      body: msg.body,
-      data: { type: 'ORDER', orderId: order.id },
-      idempotencyKey: key,
-    });
-    if (!msg.sms || !(await deps.isPremium(owner))) return;
-    const sub = await deps.subscriberOf(owner);
-    if (!sub || !(await deps.useSms(owner)).allowed) return;
-    await deps.sendSms({
-      subscriberId: sub,
-      message: msg.sms,
-      purpose: 'ORDER',
-      idempotencyKey: key,
-    });
+    const warn = deps.log.warn ?? deps.log.info;
+    try {
+      await deps.push({
+        userId: owner,
+        title: msg.title,
+        body: msg.body,
+        data: { type: 'ORDER', orderId: order.id },
+        idempotencyKey: key,
+      });
+    } catch (err) {
+      warn(
+        { orderId: order.id, event, err: err instanceof Error ? err.message : String(err) },
+        'order pharmacy push failed after commit',
+      );
+    }
+    try {
+      if (!msg.sms || !(await deps.isPremium(owner))) return;
+      const sub = await deps.subscriberOf(owner);
+      if (!sub || !(await deps.useSms(owner)).allowed) return;
+      await deps.sendSms({
+        subscriberId: sub,
+        message: msg.sms,
+        purpose: 'ORDER',
+        idempotencyKey: key,
+      });
+    } catch (err) {
+      warn(
+        { orderId: order.id, event, err: err instanceof Error ? err.message : String(err) },
+        'order pharmacy sms failed after commit',
+      );
+    }
   }
 
   /** Push to the customer; an SMS too for some steps, when they have an Applink number. */
@@ -848,17 +1012,37 @@ export function createOrderService(deps: OrderDeps) {
     const user = order.customerUserId;
     if (!user) return;
     const key = `order:${order.id}:${event}`;
-    await deps.push({
-      userId: user,
-      title: msg.title,
-      body: msg.body,
-      data: { type: 'ORDER', orderId: order.id },
-      idempotencyKey: key,
-    });
-    if (!sms) return;
-    const sub = await deps.subscriberOf(user);
-    if (!sub || !(await deps.useSms(user)).allowed) return;
-    await deps.sendSms({ subscriberId: sub, message: sms, purpose: 'ORDER', idempotencyKey: key });
+    const warn = deps.log.warn ?? deps.log.info;
+    try {
+      await deps.push({
+        userId: user,
+        title: msg.title,
+        body: msg.body,
+        data: { type: 'ORDER', orderId: order.id },
+        idempotencyKey: key,
+      });
+    } catch (err) {
+      warn(
+        { orderId: order.id, event, err: err instanceof Error ? err.message : String(err) },
+        'order customer push failed after commit',
+      );
+    }
+    try {
+      if (!sms) return;
+      const sub = await deps.subscriberOf(user);
+      if (!sub || !(await deps.useSms(user)).allowed) return;
+      await deps.sendSms({
+        subscriberId: sub,
+        message: sms,
+        purpose: 'ORDER',
+        idempotencyKey: key,
+      });
+    } catch (err) {
+      warn(
+        { orderId: order.id, event, err: err instanceof Error ? err.message : String(err) },
+        'order customer sms failed after commit',
+      );
+    }
   }
 
   function base(order: OrderRecord, items: OrderItemRecord[]) {

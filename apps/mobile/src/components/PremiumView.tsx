@@ -11,7 +11,11 @@ import { Banner, ErrorState, Loading } from '../components/Misc';
 import { SubscribeOtpSheet } from '../components/SubscribeOtpSheet';
 import { Text } from '../components/Text';
 import { PROFILE_LIMITS } from '@uposhom/shared';
-import { qk, useEntitlements, useSubscription } from '../hooks/queries';
+import {
+  invalidateSubscriptionDependents,
+  useEntitlements,
+  useSubscription,
+} from '../hooks/queries';
 import { trList, useT } from '../i18n';
 import { useSession } from '../store/session';
 import { colors } from '../theme/colors';
@@ -42,10 +46,8 @@ export function PremiumView() {
   // Keep polling while the carrier has not confirmed yet.
   useEffect(() => {
     setWaiting(status === 'PENDING');
-    if (status === 'ACTIVE') {
-      void qc.invalidateQueries({ queryKey: qk.circle });
-      void qc.invalidateQueries({ queryKey: qk.entitlements });
-      void qc.invalidateQueries({ queryKey: ['pharmacyMe'] });
+    if (status === 'ACTIVE' || status === 'CANCELLED') {
+      invalidateSubscriptionDependents(qc);
     }
   }, [status, qc]);
 
@@ -67,6 +69,7 @@ export function PremiumView() {
     try {
       await api.billing.unsubscribe();
       await refetch();
+      invalidateSubscriptionDependents(qc);
       setAgreed(false);
     } catch (e) {
       setMessage(errorMessage(e, t));

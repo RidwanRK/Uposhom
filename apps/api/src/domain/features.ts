@@ -42,6 +42,8 @@ import {
   type StoreProfile,
   type SummaryDays,
   type SummaryEntry,
+  type MedicineAtTime,
+  DOSE_ACTABLE_BEFORE_MINUTES,
   type TimelineEntry,
   type UploadAndParseResponse,
 } from '@uposhom/shared';
@@ -107,6 +109,55 @@ const toDrugBrand = (d: DgdaDrugRecord): DrugBrand => ({
 
 export const DHAKA_CENTER = { lat: 23.8103, lng: 90.4125 };
 
+/** Approximate bounding box of Bangladesh, used only to detect abroad emulator GPS coordinates. */
+export function isInBangladesh(p: { lat: number; lng: number }): boolean {
+  return p.lat >= 20.5 && p.lat <= 26.7 && p.lng >= 88.0 && p.lng <= 92.7;
+}
+
+/**
+ * Finds the owner's pharmacy row or lazily creates an empty one, keeping partner/priority flags
+ * aligned with the owner's current Subscription. Safe under concurrent first-login requests
+ * (e.g. GET /pharmacies/me and GET /pharmacies/me/dashboard running in parallel).
+ */
+export async function ensurePharmacyStore(
+  store: DomainStore,
+  userId: string,
+  premium: boolean,
+  now: Date,
+): Promise<PharmacyRecord> {
+  const found = await store.pharmacies.findByOwner(userId);
+  if (found) {
+    if (found.isPartner !== premium || found.priorityListing !== premium) {
+      const updated: PharmacyRecord = { ...found, isPartner: premium, priorityListing: premium };
+      await store.pharmacies.save(updated);
+      return updated;
+    }
+    return found;
+  }
+  const created: PharmacyRecord = {
+    id: newId('phm'),
+    ownerUserId: userId,
+    name: '',
+    address: null,
+    lat: null,
+    lng: null,
+    phone: null,
+    openingHours: null,
+    isPartner: premium,
+    priorityListing: premium,
+    createdAt: now,
+  };
+  try {
+    await store.pharmacies.save(created);
+    return created;
+  } catch (err) {
+    // Another concurrent first-login request created the row first; re-read instead of failing 500.
+    const raced = await store.pharmacies.findByOwner(userId);
+    if (raced) return raced;
+    throw err;
+  }
+}
+
 /** Great-circle distance in km. */
 export function km(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const rad = (x: number) => (x * Math.PI) / 180;
@@ -125,6 +176,37 @@ function dataUri(file: UploadedFile): string {
 
 const medicineLabel = (i: Pick<PrescriptionItemRecord, 'brandName' | 'strength'>) =>
   [i.brandName, i.strength].filter(Boolean).join(' ');
+
+/** What a journal entry keeps about each medicine; the dose line is added when it is read. */
+type MedicineSnapshot = Omit<MedicineAtTime, 'lastDose'> & { itemId: string };
+
+type Prescriptions = Awaited<ReturnType<DomainStore['prescriptions']['listConfirmed']>>;
+
+/**
+ * The prescribed medicines running at `at`: confirmed by then, not switched off by then, and the
+ * course not over. The same medicine on two prescriptions is listed once, from the newest.
+ */
+function runningAt(prescriptions: Prescriptions, at: Date): MedicineSnapshot[] {
+  const day = toDhakaDate(at.getTime());
+  const byName = new Map<string, MedicineSnapshot>();
+  for (const { prescription: p, items } of prescriptions) {
+    if (!p.confirmedAt || p.confirmedAt > at || (p.stoppedAt && p.stoppedAt <= at)) continue;
+    for (const item of items) {
+      if (!item.asNeeded && (item.courseEndsOn ?? '') < day) continue;
+      const name = medicineLabel(item);
+      if (byName.has(name.toLowerCase())) continue;
+      byName.set(name.toLowerCase(), {
+        itemId: item.id,
+        name,
+        pattern: item.parsedPattern,
+        mealRelation: item.mealRelation,
+        asNeeded: item.asNeeded,
+        since: toDhakaDate(p.confirmedAt.getTime()),
+      });
+    }
+  }
+  return [...byName.values()];
+}
 
 export function createFeatureService(deps: FeatureDeps) {
   const { store, domain } = deps;
@@ -205,6 +287,7 @@ export function createFeatureService(deps: FeatureDeps) {
         createdBy: userId,
         confirmedBy: null,
         confirmedAt: null,
+        stoppedAt: null,
         createdAt: now,
       },
       items,
@@ -327,12 +410,17 @@ export function createFeatureService(deps: FeatureDeps) {
     await domain.access(userId, body.profileId, true);
     const res = await callAi('journal', () => processJournalTurn(body));
     const now = deps.now();
+    // Kept with the entry, so a later change of prescription cannot rewrite what they were on.
+    const medicines =
+      res.isRedFlag || res.doctorSummaryReady
+        ? runningAt(await store.prescriptions.listConfirmed(body.profileId), now)
+        : [];
     if (res.isRedFlag) {
       await store.symptoms.record({
         id: newId('sym'),
         profileId: body.profileId,
         source: body.channel,
-        data: { kind: 'RED_FLAG', slots: res.collectedSlots ?? {} },
+        data: { kind: 'RED_FLAG', slots: res.collectedSlots ?? {}, medicines },
         redFlag: true,
         loggedAt: now,
       });
@@ -343,12 +431,57 @@ export function createFeatureService(deps: FeatureDeps) {
         id,
         profileId: body.profileId,
         source: body.channel,
-        data: { kind: 'SUMMARY', slots: res.collectedSlots ?? {}, summary: res.summary },
+        data: { kind: 'SUMMARY', slots: res.collectedSlots ?? {}, summary: res.summary, medicines },
         redFlag: false,
         loggedAt: now,
       });
     }
     return journalResponse.parse(res);
+  }
+
+  /**
+   * For each journal entry, the medicines it was recorded under and each one's latest dose up to
+   * then. An entry from before the medicines were kept with it is worked out from the
+   * prescriptions.
+   */
+  async function medicinesForEntries(
+    profileId: string,
+    logs: Array<{ loggedAt: Date; data: Record<string, unknown> }>,
+  ): Promise<MedicineAtTime[][]> {
+    const prescriptions = await store.prescriptions.listConfirmed(profileId);
+    return Promise.all(
+      logs.map(async (log) => {
+        const at = log.loggedAt;
+        const kept = log.data['medicines'] as MedicineSnapshot[] | undefined;
+        const running = kept ?? runningAt(prescriptions, at);
+        if (!running.length) return [];
+        // A dose can be taken a little before it is due.
+        const doses = await store.doses.listForProfile(
+          profileId,
+          new Date(at.getTime() - 2 * DAY),
+          new Date(at.getTime() + DOSE_ACTABLE_BEFORE_MINUTES * 60_000),
+        );
+        return running.map(({ itemId, ...medicine }) => {
+          const last = doses
+            .filter(
+              (d) =>
+                d.prescriptionItemId === itemId &&
+                (d.dueAt <= at || (d.actedAt !== null && d.actedAt <= at)),
+            )
+            .at(-1);
+          if (!last) return medicine;
+          const taken = last.status === 'TAKEN' || last.status === 'TAKEN_LATE';
+          return {
+            ...medicine,
+            lastDose: {
+              dueAt: toDhakaIso(last.dueAt.getTime()),
+              status: last.status,
+              ...(taken && last.actedAt ? { takenAt: toDhakaIso(last.actedAt.getTime()) } : {}),
+            },
+          };
+        });
+      }),
+    );
   }
 
   /** Current medicines and the prescriptions of the last 90 days, from confirmed prescriptions. */
@@ -362,7 +495,9 @@ export function createFeatureService(deps: FeatureDeps) {
     const current = [
       ...new Set(
         rows
-          .filter(({ item }) => item.asNeeded || (item.courseEndsOn ?? '') >= today)
+          .filter(
+            ({ item, active }) => active && (item.asNeeded || (item.courseEndsOn ?? '') >= today),
+          )
           .map(({ item }) => medicineLabel(item)),
       ),
     ];
@@ -416,7 +551,11 @@ export function createFeatureService(deps: FeatureDeps) {
       createdAt: toDhakaIso(deps.now().getTime()),
       ...(from.qa?.length ? { qa: from.qa } : {}),
     });
-    return { summary };
+    if (!source) return { summary };
+    const [medicinesThen = []] = await medicinesForEntries(body.profileId, [source]);
+    return {
+      summary: { ...summary, loggedAt: toDhakaIso(source.loggedAt.getTime()), medicinesThen },
+    };
   }
 
   /**
@@ -465,7 +604,8 @@ export function createFeatureService(deps: FeatureDeps) {
       .filter((l) => l.redFlag || l.data['kind'] === 'SUMMARY')
       .sort((a, b) => a.loggedAt.getTime() - b.loggedAt.getTime());
 
-    const entries: SummaryEntry[] = logs.map((l) => {
+    const medicines = await medicinesForEntries(profileId, logs);
+    const entries: SummaryEntry[] = logs.map((l, i) => {
       const s = (l.data['summary'] ?? {}) as Partial<DoctorSummary>;
       const slots = (l.data['slots'] ?? {}) as Record<string, string | undefined>;
       return {
@@ -477,6 +617,7 @@ export function createFeatureService(deps: FeatureDeps) {
         ...(s.triggers ? { triggers: s.triggers } : {}),
         ...(s.associated ? { associated: s.associated } : {}),
         redFlag: l.redFlag,
+        medicines: medicines[i]!,
       };
     });
 
@@ -724,8 +865,9 @@ export function createFeatureService(deps: FeatureDeps) {
       q.lat !== undefined && q.lng !== undefined && Number.isFinite(q.lat) && Number.isFinite(q.lng)
         ? { lat: q.lat, lng: q.lng }
         : DHAKA_CENTER;
-    // An emulator reports a location abroad: search from central Dhaka instead, as the mock does.
-    if (km(origin, DHAKA_CENTER) > 60) origin = DHAKA_CENTER;
+    // An emulator reports a location abroad: fall back to central Dhaka, while keeping every city
+    // inside Bangladesh (Chattogram, Sylhet, Rajshahi, Khulna, Rangpur, etc.).
+    if (!isInBangladesh(origin)) origin = DHAKA_CENTER;
     const radius = q.radiusKm && q.radiusKm > 0 ? Math.min(q.radiusKm, 50) : 3;
     const area = q.area?.trim().toLowerCase() ?? '';
 
@@ -822,27 +964,7 @@ export function createFeatureService(deps: FeatureDeps) {
 
   /** The owner's store, made on first use. Partner and priority follow the store's Subscription. */
   async function ownStore(userId: string): Promise<PharmacyRecord> {
-    const premium = await deps.isPremium(userId);
-    const found = await store.pharmacies.findByOwner(userId);
-    const p: PharmacyRecord = found
-      ? { ...found, isPartner: premium, priorityListing: premium }
-      : {
-          id: newId('phm'),
-          ownerUserId: userId,
-          name: '',
-          address: null,
-          lat: null,
-          lng: null,
-          phone: null,
-          openingHours: null,
-          isPartner: premium,
-          priorityListing: premium,
-          createdAt: deps.now(),
-        };
-    if (!found || found.isPartner !== premium || found.priorityListing !== premium) {
-      await store.pharmacies.save(p);
-    }
-    return p;
+    return ensurePharmacyStore(store, userId, await deps.isPremium(userId), deps.now());
   }
 
   async function myPharmacy(userId: string): Promise<MyPharmacyResponse> {
@@ -877,14 +999,22 @@ export function createFeatureService(deps: FeatureDeps) {
     };
   }
 
+  const toLatinDigits = (s: string) => s.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
+
   async function updatePharmacyProfile(
     userId: string,
     body: StoreProfile,
   ): Promise<{ success: boolean }> {
     await requireOwner(userId);
     const name = body.name.trim();
-    if (!name || name.length > 100 || body.address.length > 300 || body.phone.length > 30) {
+    const phone = toLatinDigits(body.phone).trim();
+    if (!name || name.length > 100 || body.address.length > 300 || phone.length > 30) {
       throw new DomainError('INVALID_INPUT', 400);
+    }
+    // Customers call this number: a Bangladeshi mobile or landline (0 then 8–10 digits), with or
+    // without +88, spaces or dashes. Empty means not filled in yet.
+    if (phone && !/^(\+?88)?0\d{8,10}$/.test(phone.replace(/[\s-]/g, ''))) {
+      throw new DomainError('INVALID_INPUT', 400, { message: 'PHONE' });
     }
     const lat = body.lat ?? null;
     const lng = body.lng ?? null;
@@ -896,7 +1026,7 @@ export function createFeatureService(deps: FeatureDeps) {
       ...p,
       name,
       address: body.address.trim(),
-      phone: body.phone.trim(),
+      phone,
       openingHours: body.openingHours.trim().slice(0, 100),
       lat,
       lng,

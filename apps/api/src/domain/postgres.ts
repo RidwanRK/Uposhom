@@ -1,4 +1,18 @@
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  lte,
+  ne,
+  sql,
+} from 'drizzle-orm';
 import {
   accountSettings,
   agentTraces,
@@ -111,6 +125,7 @@ const toDose = (r: DoseRow): DoseRecord => ({
   stage: r.stage,
   snoozedUntil: r.snoozedUntil,
   actedAt: r.actedAt,
+  onHold: r.onHold,
 });
 
 const toPrescription = (r: typeof prescriptions.$inferSelect): PrescriptionRecord => ({
@@ -121,6 +136,7 @@ const toPrescription = (r: typeof prescriptions.$inferSelect): PrescriptionRecor
   createdBy: r.createdBy,
   confirmedBy: r.confirmedBy,
   confirmedAt: r.confirmedAt,
+  stoppedAt: r.stoppedAt,
   createdAt: r.createdAt,
 });
 
@@ -213,6 +229,7 @@ const toOrder = (r: typeof pharmacyOrders.$inferSelect): OrderRecord => ({
   note: r.note,
   handoverCode: r.handoverCode,
   codeAttempts: r.codeAttempts,
+  codeLockedUntil: r.codeLockedUntil,
   closeReason: r.closeReason,
   createdAt: r.createdAt,
   expiresAt: r.expiresAt,
@@ -573,6 +590,61 @@ export function createPostgresDomainStore(db: Db): DomainStore {
           }
         });
       },
+      async listConfirmed(profileId) {
+        const rows = await db
+          .select()
+          .from(prescriptions)
+          .where(and(eq(prescriptions.profileId, profileId), eq(prescriptions.status, 'CONFIRMED')))
+          .orderBy(desc(prescriptions.confirmedAt), desc(prescriptions.id));
+        if (!rows.length) return [];
+        const itemRows = await db
+          .select()
+          .from(prescriptionItems)
+          .where(
+            inArray(
+              prescriptionItems.prescriptionId,
+              rows.map((r) => r.id),
+            ),
+          )
+          .orderBy(asc(prescriptionItems.position));
+        return rows.map((r) => ({
+          prescription: toPrescription(r),
+          items: itemRows.filter((i) => i.prescriptionId === r.id).map(toItem),
+        }));
+      },
+      async setActive(id, active, at) {
+        return db.transaction(async (tx) => {
+          // The condition makes a repeated or simultaneous switch change nothing.
+          const changed = await tx
+            .update(prescriptions)
+            .set({ stoppedAt: active ? null : at })
+            .where(
+              and(
+                eq(prescriptions.id, id),
+                eq(prescriptions.status, 'CONFIRMED'),
+                active ? isNotNull(prescriptions.stoppedAt) : isNull(prescriptions.stoppedAt),
+              ),
+            )
+            .returning({ id: prescriptions.id });
+          if (!changed.length) return false;
+          const ofThis = inArray(
+            doseEvents.prescriptionItemId,
+            tx
+              .select({ id: prescriptionItems.id })
+              .from(prescriptionItems)
+              .where(eq(prescriptionItems.prescriptionId, id)),
+          );
+          await tx
+            .update(doseEvents)
+            .set({ onHold: !active, updatedAt: at })
+            .where(
+              active
+                ? and(ofThis, eq(doseEvents.onHold, true), gt(doseEvents.dueAt, at))
+                : and(ofThis, inArray(doseEvents.status, ['SCHEDULED', 'SNOOZED'])),
+            );
+          return true;
+        });
+      },
     },
     doses: {
       async findById(id) {
@@ -584,6 +656,7 @@ export function createPostgresDomainStore(db: Db): DomainStore {
           .where(
             and(
               eq(doseEvents.profileId, profileId),
+              eq(doseEvents.onHold, false),
               gte(doseEvents.dueAt, from),
               lt(doseEvents.dueAt, to),
             ),
@@ -607,7 +680,13 @@ export function createPostgresDomainStore(db: Db): DomainStore {
         const rows = await db
           .selectDistinct({ profileId: doseEvents.profileId })
           .from(doseEvents)
-          .where(and(gte(doseEvents.dueAt, from), lt(doseEvents.dueAt, to)))
+          .where(
+            and(
+              eq(doseEvents.onHold, false),
+              gte(doseEvents.dueAt, from),
+              lt(doseEvents.dueAt, to),
+            ),
+          )
           .orderBy(asc(doseEvents.profileId));
         return rows.map((r) => r.profileId);
       },
@@ -616,7 +695,7 @@ export function createPostgresDomainStore(db: Db): DomainStore {
         const rows = await db
           .select()
           .from(doseEvents)
-          .where(and(ne(doseEvents.stage, 'CLOSED'), lte(base, now)))
+          .where(and(ne(doseEvents.stage, 'CLOSED'), eq(doseEvents.onHold, false), lte(base, now)))
           .orderBy(asc(base), asc(doseEvents.id))
           .limit(limit);
         return rows.map(toDose);
@@ -631,6 +710,7 @@ export function createPostgresDomainStore(db: Db): DomainStore {
                 eq(doseEvents.id, id),
                 eq(doseEvents.stage, from.stage),
                 eq(doseEvents.status, from.status),
+                eq(doseEvents.onHold, false),
               ),
             )
             .returning();
@@ -831,7 +911,11 @@ export function createPostgresDomainStore(db: Db): DomainStore {
     items: {
       async confirmedForProfile(profileId, since) {
         const rows = await db
-          .select({ item: prescriptionItems, confirmedAt: prescriptions.confirmedAt })
+          .select({
+            item: prescriptionItems,
+            confirmedAt: prescriptions.confirmedAt,
+            stoppedAt: prescriptions.stoppedAt,
+          })
           .from(prescriptionItems)
           .innerJoin(prescriptions, eq(prescriptions.id, prescriptionItems.prescriptionId))
           .where(
@@ -842,7 +926,11 @@ export function createPostgresDomainStore(db: Db): DomainStore {
             ),
           )
           .orderBy(desc(prescriptions.confirmedAt), asc(prescriptionItems.position));
-        return rows.map((r) => ({ item: toItem(r.item), confirmedAt: r.confirmedAt! }));
+        return rows.map((r) => ({
+          item: toItem(r.item),
+          confirmedAt: r.confirmedAt!,
+          active: r.stoppedAt === null,
+        }));
       },
       async refillDueBetween(fromDate, toDate) {
         const rows = await db
@@ -852,6 +940,7 @@ export function createPostgresDomainStore(db: Db): DomainStore {
           .where(
             and(
               eq(prescriptions.status, 'CONFIRMED'),
+              isNull(prescriptions.stoppedAt),
               gte(prescriptionItems.refillDueOn, fromDate),
               lte(prescriptionItems.refillDueOn, toDate),
             ),
@@ -1043,6 +1132,26 @@ export function createPostgresDomainStore(db: Db): DomainStore {
             .limit(limit),
         );
       },
+      async listOpenForPharmacy(pharmacyId) {
+        return withItems(
+          await db
+            .select()
+            .from(pharmacyOrders)
+            .where(
+              and(
+                eq(pharmacyOrders.pharmacyId, pharmacyId),
+                inArray(pharmacyOrders.status, [
+                  'REQUESTED',
+                  'AWAITING_CUSTOMER',
+                  'ACCEPTED',
+                  'OUT_FOR_DELIVERY',
+                  'READY_FOR_PICKUP',
+                ]),
+              ),
+            )
+            .orderBy(desc(pharmacyOrders.createdAt), desc(pharmacyOrders.id)),
+        );
+      },
       async update(id, from, patch, availability) {
         return db.transaction(async (tx) => {
           const [r] = await tx
@@ -1065,13 +1174,37 @@ export function createPostgresDomainStore(db: Db): DomainStore {
           return toOrder(r);
         });
       },
+      async incrementCodeAttempts(id, from, maxAttempts, lockUntil) {
+        const [r] = await db
+          .update(pharmacyOrders)
+          .set({
+            codeAttempts: sql`${pharmacyOrders.codeAttempts} + 1`,
+            // Set in the same write as the last allowed attempt, so no request sees the cap
+            // reached without a lock time.
+            codeLockedUntil: sql`CASE WHEN ${pharmacyOrders.codeAttempts} + 1 >= ${maxAttempts} THEN ${lockUntil.toISOString()}::timestamptz ELSE ${pharmacyOrders.codeLockedUntil} END`,
+          })
+          .where(
+            and(
+              eq(pharmacyOrders.id, id),
+              inArray(pharmacyOrders.status, from),
+              lt(pharmacyOrders.codeAttempts, maxAttempts),
+            ),
+          )
+          .returning({ codeAttempts: pharmacyOrders.codeAttempts });
+        return r ? r.codeAttempts : null;
+      },
       async listExpired(now) {
         const rows = await db
           .select()
           .from(pharmacyOrders)
           .where(
             and(
-              inArray(pharmacyOrders.status, ['REQUESTED', 'AWAITING_CUSTOMER']),
+              inArray(pharmacyOrders.status, [
+                'REQUESTED',
+                'AWAITING_CUSTOMER',
+                'OUT_FOR_DELIVERY',
+                'READY_FOR_PICKUP',
+              ]),
               lte(pharmacyOrders.expiresAt, now),
             ),
           )
@@ -1206,6 +1339,39 @@ export function createPostgresDomainStore(db: Db): DomainStore {
         }
         await tx.delete(links).where(eq(links.userId, userId));
         await tx.delete(deviceTokens).where(eq(deviceTokens.userId, userId));
+        // If this user owned a pharmacy, cancel its open orders so customers aren't stuck holding
+        // open slots forever, and clear the store's contact phone along with ownerUserId.
+        const ownedShops = await tx
+          .select({ id: pharmacies.id })
+          .from(pharmacies)
+          .where(eq(pharmacies.ownerUserId, userId));
+        if (ownedShops.length) {
+          const shopIds = ownedShops.map((s) => s.id);
+          await tx
+            .update(pharmacyOrders)
+            .set({
+              status: 'CANCELLED',
+              closeReason: 'STORE_CLOSED',
+              closedAt: new Date(),
+              expiresAt: null,
+            })
+            .where(
+              and(
+                inArray(pharmacyOrders.pharmacyId, shopIds),
+                inArray(pharmacyOrders.status, [
+                  'REQUESTED',
+                  'AWAITING_CUSTOMER',
+                  'ACCEPTED',
+                  'OUT_FOR_DELIVERY',
+                  'READY_FOR_PICKUP',
+                ]),
+              ),
+            );
+          await tx
+            .update(pharmacies)
+            .set({ ownerUserId: null, phone: null })
+            .where(inArray(pharmacies.id, shopIds));
+        }
         // The pharmacy keeps the order (what was sold), not who bought it or where they live.
         await tx
           .update(pharmacyOrders)

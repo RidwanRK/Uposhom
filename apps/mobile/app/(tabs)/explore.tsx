@@ -25,10 +25,11 @@ import { tCount, useLang, useT } from '../../src/i18n';
 import { defaultQty, useCart } from '../../src/store/cart';
 import { useSession } from '../../src/store/session';
 import { colors } from '../../src/theme/colors';
-import { toBn } from '../../src/utils/bangla';
+import { bilingualLabel, toBn } from '../../src/utils/bangla';
 import { relativeAgoBn } from '../../src/utils/dates';
 import { formAndStrengthBn, medicineNames, savingPercent } from '../../src/utils/drug';
 import { formatMoneyBn } from '../../src/utils/bangla';
+import { canStartOrderFromStore, EXPLORE_RADIUS_KM } from '../../src/utils/orders';
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -200,7 +201,7 @@ function DrugCard({ drug, saving }: { drug: DrugBrand; saving?: number | null })
       </View>
       <Text variant="bodyLarge">
         {t('explore.price')} ({t('explore.indicative')}):{' '}
-        <Text variant="monoSmall" style={{ fontSize: 16, lineHeight: 24, color: colors.onSurface }}>
+        <Text variant="monoSmall" style={{ fontSize: 14, lineHeight: 21, color: colors.onSurface }}>
           {/* 0 means the catalogue has no price. Solid forms are priced per piece; liquids,
               injections and the like per container (bottle, vial), so no unit is shown for them. */}
           {drug.indicativePrice > 0 ? formatMoneyBn(drug.indicativePrice) : '—'}
@@ -222,7 +223,7 @@ function DrugCard({ drug, saving }: { drug: DrugBrand; saving?: number | null })
           icon="cart-plus"
           variant="tonal"
           onPress={() => {
-            add(
+            const added = add(
               {
                 drugId: drug.id,
                 nameEn: drug.nameEn,
@@ -233,7 +234,8 @@ function DrugCard({ drug, saving }: { drug: DrugBrand; saving?: number | null })
               },
               defaultQty(drug.form),
             );
-            notify(t('order.added'));
+            if (added) notify(t('order.added'));
+            else notify(t('order.cartFull'), 'error');
           }}
         />
       ) : null}
@@ -288,7 +290,7 @@ function Pharmacies({ drug }: { drug: DrugBrand | null }) {
         lng: coords?.lng,
         area: darea || undefined,
         drugId,
-        radiusKm: 3,
+        radiusKm: EXPLORE_RADIUS_KM,
       }),
   });
 
@@ -334,10 +336,16 @@ function Pharmacies({ drug }: { drug: DrugBrand | null }) {
 /** A store near you. Ordering is online: the chosen medicine goes into the order, this store first. */
 function PharmacyCard({ p, drug }: { p: NearbyPharmacy; drug: DrugBrand | null }) {
   const t = useT();
+  const notify = useNotify();
   const canOrder = useSession((s) => s.user?.role === 'FAMILY_ADMIN');
   const add = useCart((s) => s.add);
+  const cartCount = useCart((s) => s.items.length);
   const inOrder = useCart((s) => (drug ? s.items.some((i) => i.drugId === drug.id) : false));
   const orderHere = () => {
+    if (!canStartOrderFromStore(drug, cartCount)) {
+      notify(t('explore.selectDrug'));
+      return;
+    }
     if (drug && drug.indicativePrice > 0 && !inOrder) {
       add(
         {
@@ -363,7 +371,7 @@ function PharmacyCard({ p, drug }: { p: NearbyPharmacy; drug: DrugBrand | null }
             <Badge
               tone="primary"
               icon="check-decagram"
-              label={`${t('explore.partner')} (Partner)`}
+              label={bilingualLabel(t('explore.partner'), 'Partner')}
             />
           ) : null}
         </View>
@@ -378,7 +386,11 @@ function PharmacyCard({ p, drug }: { p: NearbyPharmacy; drug: DrugBrand | null }
       {p.stockStatus ? (
         <View style={{ gap: 4 }}>
           {p.stockStatus === 'IN_STOCK' ? (
-            <Badge tone="green" icon="check-circle" label={`${t('explore.inStock')} (In Stock)`} />
+            <Badge
+              tone="green"
+              icon="check-circle"
+              label={bilingualLabel(t('explore.inStock'), 'In Stock')}
+            />
           ) : (
             <Badge tone="red" icon="close-circle" label={t('explore.outOfStock')} />
           )}
