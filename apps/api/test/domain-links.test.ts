@@ -233,7 +233,7 @@ describe('roles, removal and the secondary caregiver', () => {
   it('an invited caregiver gets the T+30 alert for a missed critical dose', async () => {
     const t = await withCarer();
     vi.spyOn(t.h.app.services.subscriptions, 'isPremium').mockResolvedValue(true);
-    await t.h.api(t.admin, 'POST', '/prescriptions/new/confirm', {
+    await t.h.prescribe(t.admin, {
       profileId: t.self.id,
       items: [
         {

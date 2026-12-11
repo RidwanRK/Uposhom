@@ -237,6 +237,36 @@ describe('symptom journal and doctor summary', () => {
     await t.h.app.close();
   });
 
+  it('a finished journal says which doctor to see, from the last two weeks of entries', async () => {
+    const t = await setup();
+    const daysAgo = (n: number) => new Date(Date.parse('2026-11-22T10:00:00Z') - n * 86_400_000);
+    const earlier = (id: string, n: number) =>
+      t.store.symptoms.record({
+        id,
+        profileId: t.self.id,
+        source: 'TEXT',
+        data: { kind: 'SUMMARY', slots: {}, summary: { symptoms: 'জ্বর' } },
+        redFlag: false,
+        loggedAt: daysAgo(n),
+      });
+    await earlier('sym_old3', 3);
+    await earlier('sym_old6', 6);
+    await earlier('sym_old20', 20); // outside the two weeks
+
+    const res = await finishJournal(t);
+    expect(res.summary?.care).toMatchObject({
+      department: 'MEDICINE',
+      // Fever on three separate days in two weeks: see a doctor, whatever the model says.
+      urgency: 'ROUTINE',
+      symptomDays: 3,
+      windowDays: 14,
+    });
+    // Kept with the entry, but the doctor's summary leaves it out.
+    const kept = (await t.store.symptoms.findById(res.summary!.id!))!.data['summary'];
+    expect((kept as { care?: unknown }).care).toBeDefined();
+    await t.h.app.close();
+  });
+
   it('a red flag answers at once with 999 and is kept as a red-flag log', async () => {
     const t = await setup();
     const res = journalResponse.parse(
@@ -257,7 +287,7 @@ describe('symptom journal and doctor summary', () => {
   it('the doctor summary uses the journal and the confirmed medicines, and is paid for on Free', async () => {
     const t = await setup();
     const journal = await finishJournal(t);
-    await t.h.api(t.user, 'POST', '/prescriptions/new/confirm', {
+    await t.h.prescribe(t.user, {
       profileId: t.self.id,
       items: [
         {
@@ -290,6 +320,9 @@ describe('symptom journal and doctor summary', () => {
     expect(res.summary.currentMedicines).toEqual(['Napa 500mg']);
     expect(res.summary.recentPrescriptions).toEqual(['Napa 500mg (২২ নভেম্বর)']);
     expect(res.summary.qa).toEqual(journal.summary!.qa);
+    // Which doctor to see is for the person, not for the doctor reading the summary.
+    expect(journal.summary!.care).toBeDefined();
+    expect(res.summary.care).toBeUndefined();
 
     const other = await t.h.api(t.user, 'POST', '/summaries/doctor', {
       profileId: t.self.id,
@@ -340,7 +373,7 @@ describe('symptom journal and doctor summary', () => {
     });
     const confirm = async (brandName: string) =>
       (
-        await t.h.api(t.user, 'POST', '/prescriptions/new/confirm', {
+        await t.h.prescribe(t.user, {
           profileId: t.self.id,
           items: [
             {
@@ -529,7 +562,7 @@ describe('voice', () => {
     const notAudio = await t.upload('/voice/transcribe', 'audio', IMAGE);
     expect(notAudio.json().error.message).toBe('FILE_TYPE');
 
-    await t.h.api(t.user, 'POST', '/prescriptions/new/confirm', {
+    await t.h.prescribe(t.user, {
       profileId: t.self.id,
       items: [
         {
@@ -565,7 +598,7 @@ describe('voice', () => {
 
   it('answers the app’s suggested questions from the schedule, in the app’s language', async () => {
     const t = await setup();
-    await t.h.api(t.user, 'POST', '/prescriptions/new/confirm', {
+    await t.h.prescribe(t.user, {
       profileId: t.self.id,
       items: [
         {
@@ -639,7 +672,7 @@ describe('insights', () => {
     expect(before.timeline).toEqual([]);
     expect(before.patterns).toEqual([]);
 
-    await t.h.api(t.user, 'POST', '/prescriptions/new/confirm', {
+    await t.h.prescribe(t.user, {
       profileId: t.self.id,
       items: [
         {
@@ -930,7 +963,7 @@ describe('account settings', () => {
       (await t.h.api(t.user, 'PUT', '/account/settings', { discreetSms: 'yes' })).statusCode,
     ).toBe(400);
 
-    await t.h.api(t.user, 'POST', '/prescriptions/new/confirm', {
+    await t.h.prescribe(t.user, {
       profileId: t.self.id,
       items: [
         {

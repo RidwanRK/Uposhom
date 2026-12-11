@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, BackHandler, View } from 'react-native';
 import { Button } from '../src/components/Button';
+import { Card } from '../src/components/Card';
 import { Halo } from '../src/components/Misc';
 import { Screen } from '../src/components/Screen';
 import { Text } from '../src/components/Text';
@@ -20,9 +21,9 @@ import { formatTimeBn } from '../src/utils/dates';
 import { medicineNames } from '../src/utils/drug';
 
 /**
- * The ringing medicine alarm, over the lock screen if need be. The sound belongs to the notification
- * and stops when it is answered. Medicines due together are answered one at a time, so nothing is
- * recorded as taken that the person has not seen.
+ * The ringing medicine alarm, over the lock screen if need be. Every medicine due at that time is
+ * listed in this one alarm, and either answer applies to all of them. The sound belongs to the
+ * notification and stops when it is answered.
  */
 export default function Alarm() {
   const t = useT();
@@ -63,12 +64,11 @@ export default function Alarm() {
   const alarm = alarms?.[0];
   if (!alarm) return null;
 
-  const names = medicineNames(alarm.dose.medicine, alarm.dose.medicineBn);
   const more = (alarms?.length ?? 1) - 1;
-  const busy = answering === alarm.dose.id;
+  const busy = answering === alarm.notificationId;
 
   const answer = (action: ReminderAction) => {
-    setAnswering(alarm.dose.id);
+    setAnswering(alarm.notificationId);
     void handleReminderAction(action, alarm.data)
       .then(() => {
         void qc.invalidateQueries({ queryKey: ['doses'] });
@@ -107,13 +107,20 @@ export default function Alarm() {
       <Text variant="headlineMedium" style={{ textAlign: 'center' }} accessibilityRole="header">
         {t('notif.title')}
       </Text>
-      <Text variant="titleLarge">{formatTimeBn(alarm.dose.dueAt)}</Text>
-      <View style={{ alignItems: 'center', gap: 4 }} accessibilityLiveRegion="assertive">
-        <Text variant="headlineLarge" style={{ textAlign: 'center' }}>
-          {names.primary}
-        </Text>
-        {names.secondary ? <Text variant="bodyLarge">{names.secondary}</Text> : null}
-        {alarm.profileName ? <Text variant="titleMedium">{alarm.profileName}</Text> : null}
+      <Text variant="titleLarge">{formatTimeBn(alarm.dueAt)}</Text>
+      <View style={{ alignSelf: 'stretch', gap: 12 }} accessibilityLiveRegion="assertive">
+        {alarm.items.map((item) => {
+          const names = medicineNames(item.medicine, item.medicineBn);
+          return (
+            <Card key={item.id} style={{ alignItems: 'center', gap: 2 }}>
+              <Text variant="headlineMedium" style={{ textAlign: 'center' }}>
+                {names.primary}
+              </Text>
+              {names.secondary ? <Text variant="bodyLarge">{names.secondary}</Text> : null}
+              {item.profileName ? <Text variant="titleMedium">{item.profileName}</Text> : null}
+            </Card>
+          );
+        })}
       </View>
       {more > 0 ? <Text variant="caption">{tCount(t, 'notif.moreWaiting', more)}</Text> : null}
     </Screen>

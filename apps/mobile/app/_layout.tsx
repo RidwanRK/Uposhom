@@ -90,7 +90,8 @@ export default function RootLayout() {
         showRingingAlarm();
         void refreshReminders();
       } else if (type === n.EventType.PRESS) {
-        if (data?.kind === ALARM_MARKER) showRingingAlarm();
+        // Only an alarm opens the alarm screen; a plain notification opens the app.
+        if (data?.kind === ALARM_MARKER && data.mode !== 'notification') showRingingAlarm();
         else router.push('/');
       }
     });
@@ -223,7 +224,15 @@ function useAuthGate(ready: boolean) {
  * Screens a family member's own phone may open: its medicines, vault and services, nothing that
  * manages the family or spends the admin's money (scans, voice, symptom checks).
  */
-const MEMBER_ALLOWED = new Set(['(auth)', 'alarm', 'legal', 'battery-setup', 'report', 'insights']);
+const MEMBER_ALLOWED = new Set([
+  '(auth)',
+  'alarm',
+  'legal',
+  'battery-setup',
+  'reminder-style',
+  'report',
+  'insights',
+]);
 const MEMBER_ALLOWED_TABS = new Set(['index', 'schedule', 'vault', 'explore']);
 
 /**

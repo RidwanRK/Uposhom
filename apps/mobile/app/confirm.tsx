@@ -45,8 +45,6 @@ export default function Confirm() {
   const [message, setMessage] = useState<string | null>(null);
   const [success, setSuccess] = useState<{ count: number; summary: string } | null>(null);
 
-  /** A scanned prescription; without a photo the medicines were typed in by hand. */
-  const hasImage = !!imageUri;
   const topHeight = Math.round(height * 0.4);
 
   const validate = (): boolean => {
@@ -73,10 +71,15 @@ export default function Confirm() {
       return;
     }
     if (!profile) return;
+    // Medicines come only from a scanned prescription: without its draft there is nothing to confirm.
+    if (!draftId) {
+      router.replace('/scan');
+      return;
+    }
     setBusy(true);
     try {
       const res = await api.prescriptions.confirm(
-        draftId ?? 'new',
+        draftId,
         profile.id,
         items.map((i) => ({
           brandName: i.brandName.trim(),
@@ -123,11 +126,11 @@ export default function Confirm() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Header
-        title={hasImage ? t('confirm.title') : t('confirm.titleManual')}
+        title={t('confirm.title')}
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))}
       />
 
-      {hasImage ? (
+      {imageUri ? (
         <View style={{ height: topHeight, padding: 10, gap: 8 }}>
           <View style={{ flex: 1 }}>
             <ZoomableImage uri={imageUri} />
@@ -167,10 +170,8 @@ export default function Confirm() {
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
         >
-          <Text variant="bodyLarge">
-            {hasImage ? t('confirm.reviewHint') : t('confirm.reviewHintManual')}
-          </Text>
-          {hasImage ? <Text variant="caption">{t('confirm.pinchHint')}</Text> : null}
+          <Text variant="bodyLarge">{t('confirm.reviewHint')}</Text>
+          {imageUri ? <Text variant="caption">{t('confirm.pinchHint')}</Text> : null}
 
           {profiles.length > 1 ? (
             <View style={{ gap: 6 }}>
@@ -210,7 +211,7 @@ export default function Confirm() {
               {t('confirm.noItems')}
             </Text>
           ) : null}
-          {/* Adding another medicine belongs after the last one, where the list ends. */}
+          {/* A medicine on the prescription that the scan missed goes after the last one. */}
           <Button label={t('confirm.addMore')} variant="secondary" icon="plus" onPress={add} />
         </ScrollView>
 
@@ -225,8 +226,7 @@ export default function Confirm() {
             </Text>
           ) : null}
           <Button
-            // Typed in by hand there may be no prescription at all, only medicines.
-            label={hasImage ? t('confirm.confirm') : t('confirm.confirmManual')}
+            label={t('confirm.confirm')}
             size="lg"
             icon="check-all"
             loading={busy}

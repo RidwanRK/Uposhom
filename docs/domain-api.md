@@ -15,7 +15,7 @@ All paths are under `/api/v1` and need a signed-in user.
 
 | Endpoint                            | Notes                                                                                                                                                                                           |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /prescriptions/:id/confirm`   | `new` as the id for a typed-in prescription. Unschedulable items answer `422 NEEDS_MANUAL_INPUT` with `details: [{ index, reasons }]`, and nothing is saved.                                    |
+| `POST /prescriptions/:id/confirm`   | The id is a draft from upload-and-parse; `new` (a typed-in prescription) answers `403 PRESCRIPTION_REQUIRED`. Unschedulable items answer `422 NEEDS_MANUAL_INPUT` with `details: [{ index, reasons }]`, and nothing is saved.                                    |
 | `GET /doses/today?profileId=&days=` | From today's midnight in Dhaka for `days` days (1 to 14). A snoozed dose keeps its `dueAt`.                                                                                                     |
 | `POST /doses/:id/action`            | `409 DOSE_NOT_DUE` more than 2 hours early, `409 DOSE_CLOSED` once taken or skipped. Taken more than 30 minutes late is `TAKEN_LATE`. Notifee buttons may send `X-Action-Source: notification`. |
 

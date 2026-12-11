@@ -28,6 +28,7 @@ import { useT } from '../src/i18n';
 import {
   cancelAllReminders,
   getReminderHealth,
+  refreshReminders,
   type ReminderHealth,
 } from '../src/notifications/reminders';
 import { useSession } from '../src/store/session';
@@ -45,8 +46,12 @@ export default function Settings() {
   const clear = useSession((s) => s.clear);
   const largeText = useSettings((s) => s.largeText);
   const setLargeText = useSettings((s) => s.setLargeText);
+  const readAloud = useSettings((s) => s.readAloud);
+  const setReadAloud = useSettings((s) => s.setReadAloud);
   const language = useSettings((s) => s.language);
   const setLanguage = useSettings((s) => s.setLanguage);
+  const reminderStyle = useSettings((s) => s.reminderStyle);
+  const setReminderStyle = useSettings((s) => s.setReminderStyle);
   const [health, setHealth] = useState<ReminderHealth | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<'signOut' | 'stopSms' | 'delete' | null>(null);
@@ -138,6 +143,23 @@ export default function Settings() {
                 }
                 ok={notifOk}
               />
+              <View style={{ gap: 8 }}>
+                <Text variant="titleMedium">{t('settings.reminderType')}</Text>
+                <Segmented
+                  options={[
+                    { value: 'alarm', label: t('reminderStyle.alarmTitle') },
+                    { value: 'notification', label: t('reminderStyle.notificationTitle') },
+                  ]}
+                  value={reminderStyle}
+                  onChange={(style) => {
+                    if (style === reminderStyle) return;
+                    setReminderStyle(style);
+                    // Every waiting reminder is set again in the new kind.
+                    void refreshReminders();
+                  }}
+                />
+                <Text variant="caption">{t('settings.reminderTypeHint')}</Text>
+              </View>
               <Button
                 label={t('settings.fixBattery')}
                 variant="secondary"
@@ -191,6 +213,14 @@ export default function Settings() {
             onValueChange={setLargeText}
             label={t('settings.largeText')}
           />
+          {isPharmacy ? null : (
+            <Switch56
+              value={readAloud}
+              onValueChange={setReadAloud}
+              label={t('settings.readAloud')}
+              hint={t('settings.readAloudHint')}
+            />
+          )}
         </Card>
 
         <SectionTitle>{t('settings.subscription')}</SectionTitle>

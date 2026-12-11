@@ -18,6 +18,7 @@ import {
   processPrescriptionIntake,
   runTriageRouter,
   transcribeBanglaAudio,
+  type CareContext,
   type DgdaDrugRecord,
   type DoseEventInfo,
 } from '@uposhom/ai';
@@ -43,6 +44,7 @@ import {
   type SummaryDays,
   type SummaryEntry,
   type MedicineAtTime,
+  CARE_HISTORY_DAYS,
   DOSE_ACTABLE_BEFORE_MINUTES,
   type TimelineEntry,
   type UploadAndParseResponse,
@@ -405,10 +407,18 @@ export function createFeatureService(deps: FeatureDeps) {
    * POST /symptoms/journal: after the complaint, the AI asks up to ten follow-ups a doctor would ask
    * for it, with the red-flag guard first on every turn. A finished journal (every question and
    * answer included) and any red flag are kept in symptom_logs; the summary id is that row's.
+   * A finished journal also says which department to see and how soon, from this journal and the
+   * profile's entries of the last CARE_HISTORY_DAYS days.
    */
   async function journal(userId: string, body: JournalBody): Promise<JournalResponse> {
-    await domain.access(userId, body.profileId, true);
-    const res = await callAi('journal', () => processJournalTurn(body));
+    const { profile } = await domain.access(userId, body.profileId, true);
+    const res = await callAi('journal', () =>
+      processJournalTurn(
+        body,
+        {},
+        { loadCareContext: () => careContext(body.profileId, profile.age) },
+      ),
+    );
     const now = deps.now();
     // Kept with the entry, so a later change of prescription cannot rewrite what they were on.
     const medicines =
@@ -437,6 +447,34 @@ export function createFeatureService(deps: FeatureDeps) {
       });
     }
     return journalResponse.parse(res);
+  }
+
+  /**
+   * The profile's journal entries and emergency warnings of the last CARE_HISTORY_DAYS days (today's
+   * included), and its age: what the department advice reads besides the journal just finished.
+   */
+  async function careContext(profileId: string, ageYears: number | null): Promise<CareContext> {
+    const nowMs = deps.now().getTime();
+    const today = toDhakaDate(nowMs);
+    const startMs = addDays(dhakaMidnight(today)!, -(CARE_HISTORY_DAYS - 1));
+    const logs = (await store.symptoms.listForProfile(profileId, PERIOD_LOG_LIMIT)).filter(
+      (l) => l.loggedAt.getTime() >= startMs && (l.redFlag || l.data['kind'] === 'SUMMARY'),
+    );
+    return {
+      today,
+      ageYears,
+      history: logs.map((l) => {
+        const s = (l.data['summary'] ?? {}) as Partial<DoctorSummary>;
+        const slots = (l.data['slots'] ?? {}) as Record<string, string | undefined>;
+        return {
+          day: toDhakaDate(l.loggedAt.getTime()),
+          symptoms: s.symptoms || slots['chiefComplaint'] || 'জরুরি লক্ষণ',
+          severity: s.severity,
+          duration: s.duration,
+          redFlag: l.redFlag,
+        };
+      }),
+    };
   }
 
   /**

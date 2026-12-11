@@ -1,53 +1,83 @@
+import type { AndroidStyle } from '@notifee/react-native';
 import type { CircleResponse, Dose, Profile } from '@uposhom/shared';
 import { api } from '../api/endpoints';
 import { cache } from '../db/cache';
 import { tr } from '../i18n';
 import { useSession } from '../store/session';
-import { settingsHydrated, useSettings } from '../store/settings';
+import { settingsHydrated, useSettings, type ReminderStyle } from '../store/settings';
 import { dhakaDateKey, formatTimeBn } from '../utils/dates';
 import { getDoseAlarm } from './doseAlarm';
 import { getNotifee, type NotifeeModule } from './notifee';
 import { medicineNames } from '../utils/drug';
 
-/** Channel id fixed by Master Plan section 17 D. Used only when the native alarm module is missing. */
+/** Channel id fixed by Master Plan section 17 D: the plain notification (a short default sound). */
 export const CHANNEL_ID = 'medication_reminders';
 /**
  * The ringing channel (alarm sound on the alarm volume). A new id because Android never lets the
  * sound of an existing channel change.
  */
 export const ALARM_CHANNEL_ID = 'medication_reminders_alarm';
-/** Marks a dose alarm's data and its full-screen intent (read natively by DoseAlarmPackage). */
+/** Marks a dose reminder's data, and the full-screen intent of an alarm (read by DoseAlarmPackage). */
 export const ALARM_MARKER = 'dose-alarm';
 export const SNOOZE_MINUTES = 15;
-const SNOOZE_SUFFIX = ':snooze';
+/** Medicines due in the same minute share one reminder, with this id plus the minute. */
+const GROUP_PREFIX = 'g:';
+const SNOOZE_PREFIX = 'snz:';
 /** The battery setup screen's sample alarm: rings and snoozes, but is never sent to the server. */
 export const TEST_DOSE_ID = 'test:alarm';
 /** The most days GET /doses/today returns (the API's DOSE_RULES.maxTodayDays). */
 export const REMINDER_DAYS = 14;
 const HORIZON_MS = REMINDER_DAYS * 24 * 60 * 60 * 1000;
-/** Android allows an app 500 pending alarms: leave room for snoozes. The soonest doses win. */
+/** Android allows an app 500 pending alarms: leave room for snoozes. The soonest reminders win. */
 export const MAX_ALARMS = 400;
 
 export type ReminderAction = 'taken' | 'snooze' | 'skip';
 
 type AlarmDose = Pick<Dose, 'id' | 'medicine' | 'medicineBn' | 'dueAt' | 'profileId'>;
 
-/** A dose whose alarm is sounding now. */
+/** One medicine of a reminder. */
+export interface AlarmItem {
+  id: string;
+  medicine: string;
+  medicineBn?: string;
+  profileId?: string;
+  profileName?: string;
+}
+
+/** A reminder on screen: every medicine due at that time, in one. */
 export interface RingingAlarm {
   notificationId: string;
-  dose: AlarmDose;
-  profileName?: string;
+  dueAt: string;
+  items: AlarmItem[];
+  mode: ReminderStyle;
   /** What the notification carried: handleReminderAction takes it as it is. */
   data: Record<string, unknown>;
 }
 
-const doseIdOf = (notificationId: string) =>
-  notificationId.endsWith(SNOOZE_SUFFIX)
-    ? notificationId.slice(0, -SNOOZE_SUFFIX.length)
-    : notificationId;
+interface PendingAlarm {
+  id: string;
+  /** When it is due to go off (epoch ms). */
+  at: number;
+  alarm: RingingAlarm;
+}
+
+const isSnoozeId = (id: string) => id.startsWith(SNOOZE_PREFIX);
+const groupIdAt = (ms: number) => `${GROUP_PREFIX}${Math.floor(ms / 60_000)}`;
 
 const text = (v: unknown): string | undefined =>
   typeof v === 'string' && v !== '' ? v : undefined;
+
+const itemOf = (d: AlarmDose, profileName?: string): AlarmItem => ({
+  id: d.id,
+  medicine: d.medicine,
+  ...(d.medicineBn ? { medicineBn: d.medicineBn } : {}),
+  ...(d.profileId ? { profileId: d.profileId } : {}),
+  ...(profileName ? { profileName } : {}),
+});
+
+/** What the person chose in Settings; anything else is the alarm they have always had. */
+const currentStyle = (): ReminderStyle =>
+  useSettings.getState().reminderStyle === 'notification' ? 'notification' : 'alarm';
 
 const alarmListeners = new Set<() => void>();
 
@@ -64,11 +94,6 @@ export function notifyAlarmsChanged(): void {
 export async function ensureChannel(): Promise<void> {
   const n = getNotifee();
   if (!n) return;
-  const native = getDoseAlarm();
-  if (native) {
-    native.createAlarmChannel(ALARM_CHANNEL_ID, tr('notif.channelName'));
-    return;
-  }
   await n.default.createChannel({
     id: CHANNEL_ID,
     name: tr('notif.channelName'),
@@ -77,42 +102,66 @@ export async function ensureChannel(): Promise<void> {
     sound: 'default',
     bypassDnd: false,
   });
+  getDoseAlarm()?.createAlarmChannel(ALARM_CHANNEL_ID, tr('notif.channelNameAlarm'));
 }
 
+const labelOf = (i: AlarmItem) =>
+  `${medicineNames(i.medicine, i.medicineBn).primary}${i.profileName ? ` (${i.profileName})` : ''}`;
+
 /**
- * The alarm itself: the sound loops until the notification is cancelled, it cannot be swiped away,
- * and on a locked or idle phone it opens the alarm screen.
+ * One reminder for a time, listing every medicine due then. An alarm loops its sound until the
+ * notification is cancelled, cannot be swiped away, and on a locked or idle phone opens the alarm
+ * screen; a notification is the plain kind: a short sound, nothing more.
  */
-function buildNotification(n: NotifeeModule, id: string, dose: AlarmDose, profileName?: string) {
+function buildNotification(
+  n: NotifeeModule,
+  id: string,
+  dueAt: string,
+  items: AlarmItem[],
+  style: ReminderStyle,
+) {
+  const lines = items.map(labelOf);
+  const alarm = style === 'alarm';
   return {
     id,
     title: tr('notif.title'),
-    body: `${formatTimeBn(dose.dueAt)} · ${medicineNames(dose.medicine, dose.medicineBn).primary}${profileName ? ` (${profileName})` : ''}`,
+    body: `${formatTimeBn(dueAt)} · ${lines.join(', ')}`,
     // Everything a snooze or the alarm screen needs, since either may run with the app closed.
     data: {
       kind: ALARM_MARKER,
-      doseId: doseIdOf(dose.id),
-      profileId: dose.profileId ?? '',
-      medicine: dose.medicine,
-      medicineBn: dose.medicineBn ?? '',
-      dueAt: dose.dueAt,
-      profileName: profileName ?? '',
+      mode: style,
+      alarmId: id,
+      dueAt,
+      doses: JSON.stringify(items),
     },
     android: {
-      channelId: getDoseAlarm() ? ALARM_CHANNEL_ID : CHANNEL_ID,
+      channelId: alarm && getDoseAlarm() ? ALARM_CHANNEL_ID : CHANNEL_ID,
       importance: n.AndroidImportance.HIGH,
-      category: n.AndroidCategory.ALARM,
+      category: alarm ? n.AndroidCategory.ALARM : n.AndroidCategory.REMINDER,
       smallIcon: 'ic_launcher',
-      loopSound: true,
-      ongoing: true,
-      autoCancel: false,
-      lightUpScreen: true,
+      ...(items.length > 1
+        ? {
+            style: { type: n.AndroidStyle.BIGTEXT as AndroidStyle.BIGTEXT, text: lines.join('\n') },
+          }
+        : {}),
       pressAction: { id: 'default', launchActivity: 'default' },
-      fullScreenAction: { id: 'default', launchActivity: 'default', mainComponent: ALARM_MARKER },
       actions: [
         { title: tr('notif.taken'), pressAction: { id: 'taken' } },
         { title: tr('notif.snooze'), pressAction: { id: 'snooze' } },
       ],
+      ...(alarm
+        ? {
+            loopSound: true,
+            ongoing: true,
+            autoCancel: false,
+            lightUpScreen: true,
+            fullScreenAction: {
+              id: 'default',
+              launchActivity: 'default',
+              mainComponent: ALARM_MARKER,
+            },
+          }
+        : {}),
     },
   };
 }
@@ -145,22 +194,28 @@ async function arm(
   armed.set(notification.id, JSON.stringify([timestamp, exact, notification]));
 }
 
-/** Schedule one exact alarm. Idempotent: the same id replaces the earlier trigger. */
-export async function scheduleDoseAlarm(
-  dose: AlarmDose,
-  profileName?: string,
-  atMs?: number,
-  idSuffix = '',
+/** Set one reminder for these medicines at `atMs`. Idempotent: the same id replaces the earlier one. */
+async function scheduleItems(
+  items: AlarmItem[],
+  dueAt: string,
+  atMs: number,
+  id: string,
+  style: ReminderStyle = currentStyle(),
 ): Promise<void> {
   const n = getNotifee();
-  if (!n) return;
-  const timestamp = atMs ?? new Date(dose.dueAt).getTime();
-  if (timestamp <= Date.now()) return;
-  await arm(
-    n,
-    buildNotification(n, `${dose.id}${idSuffix}`, dose, profileName),
-    timestamp,
-    await canScheduleExact(n),
+  if (!n || atMs <= Date.now()) return;
+  await arm(n, buildNotification(n, id, dueAt, items, style), atMs, await canScheduleExact(n));
+}
+
+/** Rings these medicines again in 15 minutes, as one reminder. */
+async function snoozeItems(items: AlarmItem[], dueAt: string): Promise<void> {
+  const first = items[0];
+  if (!first) return;
+  await scheduleItems(
+    items,
+    dueAt,
+    Date.now() + SNOOZE_MINUTES * 60 * 1000,
+    `${SNOOZE_PREFIX}${Date.now()}:${first.id}`,
   );
 }
 
@@ -174,13 +229,155 @@ export function alarmProfiles({ circle, profiles }: CircleResponse): Profile[] {
     : profiles.filter((p) => p.myRole !== 'VIEWER');
 }
 
+function alarmFrom(
+  notificationId: string,
+  data: Record<string, unknown> | undefined,
+): RingingAlarm | null {
+  if (!data || data.kind !== ALARM_MARKER) return null;
+  let items: AlarmItem[] = [];
+  const raw = text(data.doses);
+  if (raw) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        items = parsed.filter(
+          (i): i is AlarmItem => !!i && typeof i === 'object' && typeof i.id === 'string' && !!i.id,
+        );
+      }
+    } catch {
+      // unreadable: treated as no alarm
+    }
+  } else if (text(data.doseId)) {
+    // An alarm set by an earlier version of the app: one medicine.
+    items = [
+      itemOf(
+        {
+          id: text(data.doseId)!,
+          medicine: text(data.medicine) ?? '',
+          dueAt: '',
+          ...(text(data.medicineBn) ? { medicineBn: text(data.medicineBn)! } : {}),
+          ...(text(data.profileId) ? { profileId: text(data.profileId)! } : {}),
+        },
+        text(data.profileName),
+      ),
+    ];
+  }
+  if (!items.length) return null;
+  return {
+    notificationId: notificationId || text(data.alarmId) || '',
+    dueAt: text(data.dueAt) ?? new Date().toISOString(),
+    items,
+    mode: data.mode === 'notification' ? 'notification' : 'alarm',
+    data,
+  };
+}
+
+/** Every dose reminder on screen now, alarm or notification. */
+async function findShown(): Promise<RingingAlarm[]> {
+  const n = getNotifee();
+  if (!n) return [];
+  const out: RingingAlarm[] = [];
+  for (const shown of await n.default.getDisplayedNotifications()) {
+    const alarm = alarmFrom(
+      shown.id ?? shown.notification.id ?? '',
+      shown.notification.data as Record<string, unknown> | undefined,
+    );
+    if (alarm) out.push(alarm);
+  }
+  return out;
+}
+
+/** The alarms sounding now (the ones that open the alarm screen), soonest first. */
+export async function findRingingAlarms(): Promise<RingingAlarm[]> {
+  return (await findShown())
+    .filter((a) => a.mode === 'alarm')
+    .sort((a, b) => a.dueAt.localeCompare(b.dueAt));
+}
+
+/** The reminders waiting to go off. */
+async function findPending(n: NotifeeModule): Promise<PendingAlarm[]> {
+  const out: PendingAlarm[] = [];
+  for (const t of await n.default.getTriggerNotifications()) {
+    const alarm = alarmFrom(
+      t.notification.id ?? '',
+      t.notification.data as Record<string, unknown> | undefined,
+    );
+    if (!alarm) continue;
+    const at = (t.trigger as { timestamp?: number }).timestamp ?? 0;
+    out.push({ id: t.notification.id ?? '', at, alarm });
+  }
+  return out;
+}
+
 /**
- * Bring the on-device alarms in line with the server's dose events. The app only schedules what the
- * server returned; it never computes a dose time itself. Notifee re-registers triggers after a
- * reboot.
+ * Take these doses out of every reminder, ringing or waiting. A reminder left with no medicine is
+ * cancelled (its sound stops); one left with some is rebuilt without them.
+ */
+export async function dropDoses(doseIds: string[]): Promise<void> {
+  const n = getNotifee();
+  if (!n || !doseIds.length) return;
+  const gone = new Set(doseIds);
+  const cancelled = new Set<string>();
+  for (const a of await findShown()) {
+    if (!a.items.some((i) => gone.has(i.id))) continue;
+    const left = a.items.filter((i) => !gone.has(i.id));
+    if (left.length) {
+      await n.default.displayNotification(
+        buildNotification(n, a.notificationId, a.dueAt, left, a.mode),
+      );
+    } else {
+      await n.default.cancelNotification(a.notificationId);
+      cancelled.add(a.notificationId);
+    }
+  }
+  const exact = await canScheduleExact(n);
+  for (const p of await findPending(n)) {
+    if (!p.alarm.items.some((i) => gone.has(i.id))) continue;
+    const left = p.alarm.items.filter((i) => !gone.has(i.id));
+    if (left.length) {
+      await arm(n, buildNotification(n, p.id, p.alarm.dueAt, left, p.alarm.mode), p.at, exact);
+    } else {
+      await n.default.cancelNotification(p.id);
+      armed.delete(p.id);
+    }
+  }
+  // A failure here must not stop the caller from setting a snooze.
+  await ringNextAlarm(cancelled).catch(() => undefined);
+  notifyAlarmsChanged();
+}
+
+/**
+ * Android plays one notification sound at a time: when an alarm is answered while another one is
+ * still on screen, that one is posted again so that it is heard.
+ */
+async function ringNextAlarm(answered: Set<string>): Promise<void> {
+  const n = getNotifee();
+  if (!n || !answered.size) return;
+  const next = (await findRingingAlarms()).find((a) => !answered.has(a.notificationId));
+  if (!next) return;
+  await n.default.displayNotification(
+    buildNotification(n, next.notificationId, next.dueAt, next.items, next.mode),
+  );
+}
+
+/** Stop this dose's reminder: it leaves the one ringing now and any still waiting. */
+export async function cancelDoseAlarm(doseId: string): Promise<void> {
+  await dropDoses([doseId]);
+}
+
+/** Stop this dose ringing and ring it again in 15 minutes (the in-app Snooze button). */
+export async function snoozeDoseAlarm(dose: AlarmDose, profileName?: string): Promise<void> {
+  await dropDoses([dose.id]);
+  await snoozeItems([itemOf(dose, profileName)], dose.dueAt);
+}
+
+/**
+ * Bring the on-device reminders in line with the server's dose events. The app only schedules what
+ * the server returned; it never computes a dose time itself. Doses due in the same minute become one
+ * reminder. Notifee re-registers triggers after a reboot.
  *
- * `ringFor` is every profile this phone rings for; alarms of any other are removed. `fetched` are
- * those of them whose doses are all in `doses`: the alarms of the rest are left as they are.
+ * `ringFor` is every profile this phone rings for; reminders of any other are removed. `fetched` are
+ * those of them whose doses are all in `doses`: the medicines of the rest are left as they are.
  */
 export async function syncReminders(
   doses: Dose[],
@@ -191,73 +388,96 @@ export async function syncReminders(
   if (!n) return;
   await ensureChannel();
   const now = Date.now();
-  const triggers = (await n.default.getTriggerNotifications()).map((t) => t.notification);
-  const pending = new Set(triggers.map((t) => t.id ?? ''));
-  const snoozed = new Set([...pending].filter((id) => id.endsWith(SNOOZE_SUFFIX)).map(doseIdOf));
-
-  // Answered somewhere else (an SMS reply, another phone): stop ringing and drop the snooze.
-  const ringing = new Set((await findRingingAlarms()).map((a) => a.dose.id));
-  for (const d of doses) {
-    const answered = d.status === 'TAKEN' || d.status === 'TAKEN_LATE' || d.status === 'SKIPPED';
-    if (answered && (ringing.has(d.id) || snoozed.has(d.id))) await cancelDoseAlarm(d.id);
-  }
-
   const ring = new Set(ringFor);
   const known = new Set(fetched);
-
-  // Gone from the server's list (its prescription was switched off): stop its ringing and drop its
-  // snooze. Only for the days the list covers, which start today.
   const listed = new Set(doses.map((d) => d.id));
-  const waiting = [
-    ...(await findRingingAlarms()),
-    ...triggers
-      .filter((t) => t.id?.endsWith(SNOOZE_SUFFIX))
-      .map((t) => alarmFrom(t.id!, t.data as Record<string, unknown> | undefined)),
-  ];
-  for (const a of waiting) {
-    const owner = a?.dose.profileId;
-    if (!a || !owner || !known.has(owner) || listed.has(a.dose.id)) continue;
-    if (dhakaDateKey(a.dose.dueAt) >= dhakaDateKey(now)) await cancelDoseAlarm(a.dose.id);
-  }
-  const unanswered = doses.filter((d) => d.status === 'SCHEDULED' || d.status === 'SNOOZED');
-  // Due but not delivered yet (an inexact alarm runs late): its trigger must stay.
-  const due = new Set(
-    unanswered.filter((d) => new Date(d.dueAt).getTime() <= now).map((d) => d.id),
-  );
-  // Alarms of a profile that could not be fetched stay, and count towards the limit.
-  const untouched = triggers.filter((t) => {
-    const owner = text(t.data?.profileId);
-    return !!owner && ring.has(owner) && !known.has(owner);
-  }).length;
-  const upcoming = unanswered
-    .map((d) => ({ dose: d, at: new Date(d.dueAt).getTime() }))
-    // A pending snooze is this dose's next ring: a second alarm would only double it.
-    .filter(({ dose, at }) => !snoozed.has(dose.id) && at > now && at < now + HORIZON_MS)
-    .sort((a, b) => a.at - b.at)
-    .slice(0, Math.max(0, MAX_ALARMS - untouched));
+  const today = dhakaDateKey(now);
 
-  const wanted = new Set(upcoming.map((u) => u.dose.id));
-  const everyone = ringFor.every((id) => known.has(id));
-  const stale = triggers
-    .filter((t) => {
-      const id = t.id ?? '';
-      if (!id || id.startsWith(TEST_DOSE_ID)) return false;
-      const owner = text(t.data?.profileId);
+  // Answered somewhere else (an SMS reply, another phone), or gone from the server's list (its
+  // prescription was switched off, only for the days the list covers): out of every reminder.
+  const answered = new Set(
+    doses
+      .filter((d) => d.status === 'TAKEN' || d.status === 'TAKEN_LATE' || d.status === 'SKIPPED')
+      .map((d) => d.id),
+  );
+  const waiting = [
+    ...(await findShown()),
+    ...(await findPending(n)).filter((p) => isSnoozeId(p.id)).map((p) => p.alarm),
+  ];
+  const drop = new Set<string>();
+  for (const a of waiting) {
+    for (const i of a.items) {
+      const missing =
+        !!i.profileId &&
+        known.has(i.profileId) &&
+        !listed.has(i.id) &&
+        dhakaDateKey(a.dueAt) >= today;
+      if (answered.has(i.id) || missing) drop.add(i.id);
+    }
+  }
+  if (drop.size) await dropDoses([...drop]);
+
+  const pending = await findPending(n);
+  const snoozed = new Set(
+    pending.filter((p) => isSnoozeId(p.id)).flatMap((p) => p.alarm.items.map((i) => i.id)),
+  );
+
+  // Everything that should be waiting: the server's coming doses, and the medicines of a profile
+  // that could not be fetched, as they already are.
+  interface Entry {
+    item: AlarmItem;
+    at: number;
+    dueAt: string;
+  }
+  const entries: Entry[] = doses
+    .filter((d) => d.status === 'SCHEDULED' || d.status === 'SNOOZED')
+    .map((d) => ({
+      item: itemOf(d, d.profileId ? profileNames[d.profileId] : undefined),
+      at: new Date(d.dueAt).getTime(),
+      dueAt: d.dueAt,
+    }))
+    // A pending snooze is this dose's next ring: a second reminder would only double it.
+    .filter((e) => !snoozed.has(e.item.id) && e.at > now && e.at < now + HORIZON_MS);
+  for (const p of pending) {
+    if (isSnoozeId(p.id) || p.id.includes(TEST_DOSE_ID) || p.at <= now) continue;
+    for (const item of p.alarm.items) {
+      if (item.profileId && ring.has(item.profileId) && !known.has(item.profileId)) {
+        entries.push({ item, at: p.at, dueAt: p.alarm.dueAt });
+      }
+    }
+  }
+
+  const groups = new Map<string, { at: number; dueAt: string; items: AlarmItem[] }>();
+  for (const e of entries.sort((a, b) => a.at - b.at || a.item.id.localeCompare(b.item.id))) {
+    const id = groupIdAt(e.at);
+    const g = groups.get(id);
+    if (g) g.items.push(e.item);
+    else groups.set(id, { at: e.at, dueAt: e.dueAt, items: [e.item] });
+  }
+  const upcoming = [...groups].slice(0, MAX_ALARMS);
+  const wanted = new Set(upcoming.map(([id]) => id));
+
+  const stale = pending
+    .filter((p) => {
+      if (p.id.includes(TEST_DOSE_ID)) return false;
       // A profile this phone no longer rings for: its snoozes go too.
-      if (owner && !ring.has(owner)) return true;
-      if (id.endsWith(SNOOZE_SUFFIX) || wanted.has(id) || due.has(id)) return false;
-      return owner ? known.has(owner) : everyone;
+      if (isSnoozeId(p.id)) {
+        return p.alarm.items.every((i) => !!i.profileId && !ring.has(i.profileId));
+      }
+      // Due but not delivered yet (an inexact alarm runs late): it must stay.
+      return p.at > now && !wanted.has(p.id);
     })
-    .map((t) => t.id as string);
+    .map((p) => p.id);
   if (stale.length) await n.default.cancelTriggerNotifications(stale);
 
   const exact = await canScheduleExact(n);
-  for (const { dose, at } of upcoming) {
-    const name = dose.profileId ? profileNames[dose.profileId] : undefined;
-    const notification = buildNotification(n, dose.id, dose, name);
+  const style = currentStyle();
+  const pendingIds = new Set(pending.map((p) => p.id));
+  for (const [id, g] of upcoming) {
+    const notification = buildNotification(n, id, g.dueAt, g.items, style);
     // Already set and unchanged: a fortnight of alarms is not rewritten on every refresh.
-    const same = armed.get(dose.id) === JSON.stringify([at, exact, notification]);
-    if (!same || !pending.has(dose.id)) await arm(n, notification, at, exact);
+    const same = armed.get(id) === JSON.stringify([g.at, exact, notification]);
+    if (!same || !pendingIds.has(id)) await arm(n, notification, g.at, exact);
   }
 }
 
@@ -333,7 +553,7 @@ async function removeAllAlarms(): Promise<void> {
   if (!n) return;
   const ids = (await n.default.getTriggerNotifications()).map((t) => t.notification.id ?? '');
   if (ids.length) await n.default.cancelTriggerNotifications(ids);
-  for (const a of await findRingingAlarms()) await n.default.cancelNotification(a.notificationId);
+  for (const a of await findShown()) await n.default.cancelNotification(a.notificationId);
   notifyAlarmsChanged();
 }
 
@@ -344,81 +564,6 @@ export async function cancelAllReminders(): Promise<void> {
   await removeAllAlarms();
 }
 
-/** Stop this dose's alarm: the one ringing now and any still waiting, snoozed or not. */
-export async function cancelDoseAlarm(doseId: string): Promise<void> {
-  const n = getNotifee();
-  if (!n) return;
-  const wasRinging = (await findRingingAlarms()).some((a) => a.dose.id === doseId);
-  await n.default.cancelNotification(doseId);
-  await n.default.cancelNotification(`${doseId}${SNOOZE_SUFFIX}`);
-  // A failure here must not stop the caller from setting the snooze.
-  if (wasRinging) await ringNextAlarm(doseId).catch(() => undefined);
-  notifyAlarmsChanged();
-}
-
-/** Stop the ringing and ring this dose again in 15 minutes. */
-export async function snoozeDoseAlarm(dose: AlarmDose, profileName?: string): Promise<void> {
-  await cancelDoseAlarm(dose.id);
-  await scheduleDoseAlarm(
-    dose,
-    profileName,
-    Date.now() + SNOOZE_MINUTES * 60 * 1000,
-    SNOOZE_SUFFIX,
-  );
-}
-
-function alarmFrom(
-  notificationId: string,
-  data: Record<string, unknown> | undefined,
-): RingingAlarm | null {
-  const doseId = text(data?.doseId);
-  if (!data || data.kind !== ALARM_MARKER || !doseId) return null;
-  const medicineBn = text(data.medicineBn);
-  const profileId = text(data.profileId);
-  const profileName = text(data.profileName);
-  return {
-    notificationId,
-    dose: {
-      id: doseId,
-      medicine: text(data.medicine) ?? '',
-      dueAt: text(data.dueAt) ?? new Date().toISOString(),
-      ...(medicineBn ? { medicineBn } : {}),
-      ...(profileId ? { profileId } : {}),
-    },
-    ...(profileName ? { profileName } : {}),
-    data,
-  };
-}
-
-/** The dose alarms sounding now, one per dose. */
-export async function findRingingAlarms(): Promise<RingingAlarm[]> {
-  const n = getNotifee();
-  if (!n) return [];
-  const byDose = new Map<string, RingingAlarm>();
-  for (const shown of await n.default.getDisplayedNotifications()) {
-    const alarm = alarmFrom(
-      shown.id ?? shown.notification.id ?? '',
-      shown.notification.data as Record<string, unknown> | undefined,
-    );
-    if (alarm) byDose.set(alarm.dose.id, alarm);
-  }
-  return [...byDose.values()].sort((a, b) => a.dose.dueAt.localeCompare(b.dose.dueAt));
-}
-
-/**
- * Android plays one notification sound at a time: when several medicines are due together and one is
- * answered, the next one is posted again so that it is heard.
- */
-async function ringNextAlarm(answeredDoseId: string): Promise<void> {
-  const n = getNotifee();
-  if (!n) return;
-  const next = (await findRingingAlarms()).find((a) => a.dose.id !== answeredDoseId);
-  if (!next) return;
-  await n.default.displayNotification(
-    buildNotification(n, next.notificationId, next.dose, next.profileName),
-  );
-}
-
 /** With the app closed nothing has loaded the session or the chosen language yet. */
 async function ensureAppStateLoaded() {
   const s = useSession.getState();
@@ -427,16 +572,17 @@ async function ensureAppStateLoaded() {
 }
 
 /**
- * Taken / Snooze 15m pressed on an alarm, on its screen or its notification, in the foreground or
- * with the app closed. Calls the same dose action API as the in-app buttons. If the phone is offline
- * the action is queued in SQLite and sent on the next open. 'skip' stays for older notifications.
+ * Taken / Snooze 15m pressed on a reminder, on the alarm screen or its notification, in the
+ * foreground or with the app closed. It answers every medicine in that reminder, through the same
+ * dose action API as the in-app buttons; offline, the answers are queued in SQLite and sent on the
+ * next open. 'skip' stays for older notifications.
  */
 export async function handleReminderAction(
   action: ReminderAction,
   data: Record<string, unknown> | undefined,
 ): Promise<void> {
-  const doseId = text(data?.doseId);
-  if (!doseId) return;
+  const alarm = alarmFrom(text(data?.alarmId) ?? '', data);
+  if (!alarm) return;
   await ensureAppStateLoaded();
   const body =
     action === 'taken'
@@ -446,19 +592,20 @@ export async function handleReminderAction(
         : ({ action: 'SKIP' } as const);
 
   // The phone first, so the sound stops and the snooze is set even if the network call hangs.
-  if (action === 'snooze') {
-    const alarm = alarmFrom(doseId, { ...data, kind: ALARM_MARKER });
-    if (alarm) await snoozeDoseAlarm(alarm.dose, alarm.profileName);
-  } else {
-    await cancelDoseAlarm(doseId);
-  }
+  await dropDoses(alarm.items.map((i) => i.id));
+  if (action === 'snooze') await snoozeItems(alarm.items, alarm.dueAt);
 
-  if (doseId === TEST_DOSE_ID) return;
-  try {
-    await api.doses.act(doseId, body, 'notification');
-  } catch {
-    await cache.enqueueAction(doseId, body);
-  }
+  await Promise.all(
+    alarm.items
+      .filter((i) => i.id !== TEST_DOSE_ID)
+      .map(async (i) => {
+        try {
+          await api.doses.act(i.id, body, 'notification');
+        } catch {
+          await cache.enqueueAction(i.id, body);
+        }
+      }),
+  );
 }
 
 /** Send actions taken while offline. Safe to call often. */
@@ -533,6 +680,20 @@ export async function openBatterySettings(): Promise<void> {
   await getNotifee()?.default.openBatteryOptimizationSettings();
 }
 
+/**
+ * Everything the chosen kind of reminder needs is on. The alarm opens over the lock screen, which
+ * Android 14+ can withhold; a plain notification does not need that.
+ */
+export function remindersReady(h: ReminderHealth, style: ReminderStyle): boolean {
+  return (
+    !h.supported ||
+    (h.notifications &&
+      h.exactAlarms &&
+      h.batteryExempt &&
+      (style === 'notification' || h.fullScreen))
+  );
+}
+
 export function openFullScreenSettings(): void {
   getDoseAlarm()?.openFullScreenIntentSettings();
 }
@@ -540,13 +701,11 @@ export function openFullScreenSettings(): void {
 /** Fire a sample reminder in 10 seconds so the person hears it before relying on it. */
 export async function scheduleTestAlarm(): Promise<void> {
   await ensureChannel();
-  await scheduleDoseAlarm(
-    {
-      id: TEST_DOSE_ID,
-      medicine: tr('notif.testBody'),
-      dueAt: new Date(Date.now() + 10000).toISOString(),
-    },
-    undefined,
-    Date.now() + 10000,
+  const at = Date.now() + 10000;
+  await scheduleItems(
+    [{ id: TEST_DOSE_ID, medicine: tr('notif.testBody') }],
+    new Date(at).toISOString(),
+    at,
+    TEST_DOSE_ID,
   );
 }

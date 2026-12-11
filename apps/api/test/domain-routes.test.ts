@@ -36,8 +36,11 @@ async function setup() {
   const user = await h.addUser(SUB);
   const circle = (await h.api(user, 'GET', '/circles')).json();
   const self = circle.profiles[0];
-  const confirm = (items: ConfirmItem[], id = 'new', profileId = self.id) =>
-    h.api(user, 'POST', `/prescriptions/${id}/confirm`, { profileId, items });
+  /** Confirms a scanned prescription's draft, or the draft `id` when given. */
+  const confirm = (items: ConfirmItem[], id?: string, profileId = self.id) =>
+    id === undefined
+      ? h.prescribe(user, { profileId, items })
+      : h.api(user, 'POST', `/prescriptions/${id}/confirm`, { profileId, items });
   const today = async (query = '') => (await h.api(user, 'GET', `/doses/today${query}`)).json();
   const act = (doseId: string, body: object) =>
     h.api(user, 'POST', `/doses/${doseId}/action`, body);
@@ -122,7 +125,7 @@ describe('circle and profiles', () => {
     const abba = (
       await h.api(user, 'POST', '/profiles', { name: 'Abba', relationship: 'father' })
     ).json();
-    expect((await confirm([NAPA], 'new', abba.id)).statusCode).toBe(201);
+    expect((await confirm([NAPA], undefined, abba.id)).statusCode).toBe(201);
 
     // Not their own profile, and not someone else's.
     expect((await h.api(user, 'DELETE', `/profiles/${self.id}`)).statusCode).toBe(409);
@@ -148,7 +151,7 @@ describe('circle and profiles', () => {
 });
 
 describe('POST /prescriptions/:id/confirm', () => {
-  it('schedules a typed-in prescription with the engine, from the profile’s meal times', async () => {
+  it('schedules a scanned prescription with the engine, from the profile’s meal times', async () => {
     const { h, confirm } = await setup();
     const res = await confirm([NAPA, SECLO]);
     expect(res.statusCode).toBe(201);
@@ -190,8 +193,17 @@ describe('POST /prescriptions/:id/confirm', () => {
     const { h, confirm, user, self } = await setup();
     expect((await confirm([NAPA], 'pre_nope')).statusCode).toBe(404);
     expect((await confirm([])).statusCode).toBe(400);
-    const bad = await h.api(user, 'POST', '/prescriptions/new/confirm', { profileId: self.id });
+    const bad = await h.prescribe(user, { profileId: self.id });
     expect(bad.json().error.code).toBe('INVALID_INPUT');
+    await h.app.close();
+  });
+
+  it('refuses medicines typed in without a prescription, and saves nothing', async () => {
+    const { h, confirm, today } = await setup();
+    const res = await confirm([NAPA], 'new');
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error.code).toBe('PRESCRIPTION_REQUIRED');
+    expect((await today('?days=14')).doses).toEqual([]);
     await h.app.close();
   });
 });

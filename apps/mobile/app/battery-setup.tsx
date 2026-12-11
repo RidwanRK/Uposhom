@@ -14,11 +14,13 @@ import {
   openAlarmSettings,
   openBatterySettings,
   openFullScreenSettings,
+  remindersReady,
   requestNotificationPermission,
   scheduleTestAlarm,
   type ReminderHealth,
 } from '../src/notifications/reminders';
 import { useSession } from '../src/store/session';
+import { useSettings } from '../src/store/settings';
 import { colors } from '../src/theme/colors';
 
 type StepId = 'notifications' | 'exactAlarms' | 'batteryExempt' | 'fullScreen';
@@ -33,6 +35,7 @@ export default function BatterySetup() {
   const { first } = useLocalSearchParams<{ first?: string }>();
   const isFirst = first === '1';
   const setOnboarded = useSession((s) => s.setOnboarded);
+  const style = useSettings((s) => s.reminderStyle);
   const [health, setHealth] = useState<ReminderHealth | null>(null);
   const [tried, setTried] = useState<Set<StepId>>(new Set());
   const [testSent, setTestSent] = useState(false);
@@ -76,8 +79,9 @@ export default function BatterySetup() {
       action: openBatterySettings,
     },
   ];
-  // Only Android 14+ can withhold it, and most phones grant it at install: shown when it matters.
-  if (health?.supported && (!health.fullScreen || tried.has('fullScreen'))) {
+  // Only an alarm needs it, only Android 14+ can withhold it, and most phones grant it at install:
+  // shown when it matters.
+  if (health?.supported && style === 'alarm' && (!health.fullScreen || tried.has('fullScreen'))) {
     steps.push({
       id: 'fullScreen',
       label: t('battery.stepFullScreen'),
@@ -97,10 +101,7 @@ export default function BatterySetup() {
   };
 
   // First run on a phone that is already set up (or cannot be): nothing to do here, so go on.
-  const allSet =
-    !!health &&
-    (!health.supported ||
-      (health.notifications && health.exactAlarms && health.batteryExempt && health.fullScreen));
+  const allSet = !!health && remindersReady(health, style);
   useEffect(() => {
     if (isFirst && allSet) void finish();
   }, [isFirst, allSet]);

@@ -41,7 +41,6 @@ export default function Scan() {
   const { profile } = useActiveProfile();
   const gate = usePaymentGate();
   const startDraft = useDraft((s) => s.start);
-  const startManual = useDraft((s) => s.startManual);
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   // Coming back from Settings (where a blocked camera is switched on): look again.
   useEffect(() => {
@@ -114,11 +113,6 @@ export default function Scan() {
       await process(r.assets[0].uri, r.assets[0].width, r.assets[0].height);
   };
 
-  const typeInstead = () => {
-    startManual();
-    router.replace('/confirm');
-  };
-
   if (!permission) return <View style={{ flex: 1, backgroundColor: '#000' }} />;
 
   if (!permission.granted) {
@@ -150,14 +144,13 @@ export default function Scan() {
             {permission.canAskAgain ? t('scan.permissionBody') : t('scan.blocked')}
           </Text>
         </View>
-        {/* Ways that work without the camera. */}
+        {/* A photo of the prescription works without the camera. */}
         <Button
           label={t('scan.gallery')}
           icon="image-outline"
           variant="secondary"
           onPress={pickFromGallery}
         />
-        <Button label={t('scan.typedFallback')} variant="ghost" onPress={typeInstead} />
       </Screen>
     );
   }
@@ -206,11 +199,6 @@ export default function Scan() {
             active={torch}
           />
         </View>
-        <Pressable accessibilityRole="button" onPress={typeInstead} style={styles.typeBtn}>
-          <Text variant="titleMedium" style={{ color: '#fff', textDecorationLine: 'underline' }}>
-            {t('scan.typedFallback')}
-          </Text>
-        </Pressable>
       </SafeAreaView>
 
       <Animated.View
@@ -289,7 +277,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   shutterInner: { width: 62, height: 62, borderRadius: 31, backgroundColor: '#fff' },
-  typeBtn: { minHeight: MIN_TOUCH, justifyContent: 'center' },
   busy: {
     ...ABS,
     backgroundColor: 'rgba(0,0,0,0.7)',

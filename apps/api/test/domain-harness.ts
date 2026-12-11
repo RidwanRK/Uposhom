@@ -2,6 +2,7 @@ import type { ApplinkClient } from '@uposhom/applink-client';
 import { buildApp, type AppConfig } from '../src/app.js';
 import { createTokenService } from '../src/auth/tokens.js';
 import type { PushSender } from '../src/domain/push.js';
+import { createMemoryDomainStore } from '../src/domain/memory.js';
 import type { DomainStore } from '../src/domain/types.js';
 import { createMemoryQueue } from '../src/queue/memory.js';
 import { createMemoryStores } from '../src/stores/memory.js';
@@ -26,6 +27,7 @@ export async function domainHarness(
     config?: Partial<AppConfig>;
   } = {},
 ) {
+  const store = opts.store ?? createMemoryDomainStore();
   const queue = createMemoryQueue({ retryDelayScale: 0 });
   const stores = createMemoryStores();
   const applink = fakeApplink(opts.applink);
@@ -40,13 +42,14 @@ export async function domainHarness(
       mailer: mail,
       now: () => clock.now,
       domain: {
-        ...(opts.store ? { store: opts.store } : {}),
+        store,
         ...(opts.push ? { push: opts.push } : {}),
       },
     },
   );
   await app.ready();
   const tokens = createTokenService(SECRET, () => clock.now);
+  let drafts = 0;
   const bearer = async (user: UserRecord) => ({
     authorization: `Bearer ${await tokens.signAccess({
       userId: user.id,
@@ -54,6 +57,20 @@ export async function domainHarness(
       isAdmin: user.isAdmin,
     })}`,
   });
+  /** Calls a route as a signed-in user. */
+  const api = async (
+    user: UserRecord,
+    method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+    url: string,
+    payload?: object,
+    headers: Record<string, string> = {},
+  ) =>
+    app.inject({
+      method,
+      url: `/api/v1${url}`,
+      headers: { ...(await bearer(user)), ...headers },
+      ...(payload ? { payload } : {}),
+    });
   return {
     app,
     queue,
@@ -72,20 +89,30 @@ export async function domainHarness(
       }),
     callback: async (path: string, payload: object) =>
       (await app.inject({ method: 'POST', url: `/api/applink/${path}`, payload })).json(),
-    /** Calls a route as a signed-in user. */
-    api: async (
-      user: UserRecord,
-      method: 'GET' | 'POST' | 'PUT' | 'DELETE',
-      url: string,
-      payload?: object,
-      headers: Record<string, string> = {},
-    ) =>
-      app.inject({
-        method,
-        url: `/api/v1${url}`,
-        headers: { ...(await bearer(user)), ...headers },
-        ...(payload ? { payload } : {}),
-      }),
+    api,
+    /**
+     * Confirms medicines the only way the app can: a scanned prescription's DRAFT (saved here as
+     * upload-and-parse would, without the AI call), then POST /prescriptions/:id/confirm.
+     */
+    prescribe: async (user: UserRecord, body: { profileId: string; items?: object[] }) => {
+      const id = `pre_draft${++drafts}`;
+      await store.prescriptions.saveConfirmed({
+        prescription: {
+          id,
+          profileId: body.profileId,
+          status: 'DRAFT',
+          startDate: null,
+          createdBy: user.id,
+          confirmedBy: null,
+          confirmedAt: null,
+          stoppedAt: null,
+          createdAt: clock.now,
+        },
+        items: [],
+        doses: [],
+      });
+      return api(user, 'POST', `/prescriptions/${id}/confirm`, body);
+    },
   };
 }
 

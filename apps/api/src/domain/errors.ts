@@ -11,6 +11,8 @@ export type DomainErrorCode =
   /** The schedule engine could not schedule some items exactly; `details` says which and why. */
   | 'NEEDS_MANUAL_INPUT'
   | 'ALREADY_CONFIRMED'
+  /** Medicines come only from a scanned prescription: there is no typed-in one ('new'). */
+  | 'PRESCRIPTION_REQUIRED'
   /** The dose was already taken or skipped. */
   | 'DOSE_CLOSED'
   /** Too far in the future to act on. */

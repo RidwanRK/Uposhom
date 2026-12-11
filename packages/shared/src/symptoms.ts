@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { doseStatus } from './doses.js';
+import { careAdvice } from './care.js';
 
 export const journalBody = z.object({
   profileId: z.string(),
@@ -77,6 +78,11 @@ export const doctorSummary = z.object({
   /** A single entry's summary: when it was recorded, and the medicines then. */
   loggedAt: z.string().optional(),
   medicinesThen: z.array(medicineAtTime).optional(),
+  /**
+   * For the person, not the doctor: which department to see and how soon, from this journal and the
+   * earlier days' entries. Set on a finished journal only; the doctor's summary leaves it out.
+   */
+  care: careAdvice.optional(),
 });
 export type DoctorSummary = z.infer<typeof doctorSummary>;
 
