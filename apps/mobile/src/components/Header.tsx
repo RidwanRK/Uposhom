@@ -6,7 +6,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH } from '../theme/spacing';
-import { ContourLines, Wave } from './Decor';
 import { IconButton } from './IconButton';
 import { Text } from './Text';
 
@@ -19,33 +18,27 @@ interface Props {
 }
 
 /**
- * Stack screen header on the light background: a rounded back tile, a centred title and an optional
- * right action. Root screens get the green panel with a curved edge instead, like the family top bar.
+ * Stack screen header on the ivory page: a plain back button, a centred title and an optional right
+ * action. Root screens get a large left-aligned title instead, with no back button.
  */
 export function Header({ title, right, onBack, noBack }: Props) {
   const t = useT();
   if (noBack) {
     return (
-      <View style={styles.safe}>
-        <StatusBar style="light" />
-        <View style={styles.green}>
-          <ContourLines />
-          <SafeAreaView edges={['top']}>
-            <View style={styles.rootRow}>
-              <Text
-                variant="headlineLarge"
-                style={{ flex: 1, color: colors.onPrimary }}
-                numberOfLines={1}
-                accessibilityRole="header"
-              >
-                {title}
-              </Text>
-              {right}
-            </View>
-          </SafeAreaView>
+      <SafeAreaView edges={['top']} style={styles.safe}>
+        <StatusBar style="dark" />
+        <View style={styles.rootRow}>
+          <Text
+            variant="displayLarge"
+            style={{ flex: 1 }}
+            numberOfLines={1}
+            accessibilityRole="header"
+          >
+            {title}
+          </Text>
+          {right}
         </View>
-        <Wave />
-      </View>
+      </SafeAreaView>
     );
   }
   return (
@@ -53,6 +46,7 @@ export function Header({ title, right, onBack, noBack }: Props) {
       <StatusBar style="dark" />
       <View style={styles.row}>
         <IconButton
+          tone="plain"
           icon="arrow-left"
           label={t('a11y.back')}
           onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))}
@@ -74,7 +68,6 @@ export function Header({ title, right, onBack, noBack }: Props) {
 
 const styles = StyleSheet.create({
   safe: { backgroundColor: colors.background },
-  green: { backgroundColor: colors.primary, overflow: 'hidden' },
   row: {
     minHeight: MIN_TOUCH + 12,
     flexDirection: 'row',
@@ -83,13 +76,14 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 4,
   },
-  title: { flex: 1, textAlign: 'center', paddingHorizontal: 4 },
+  title: { flex: 1, textAlign: 'center', paddingHorizontal: 4, fontSize: 17, lineHeight: 25 },
   side: { minWidth: MIN_TOUCH, alignItems: 'flex-end' },
   rootRow: {
     minHeight: MIN_TOUCH + 8,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 20,
-    paddingTop: 12,
+    paddingTop: 16,
+    paddingBottom: 4,
   },
 });

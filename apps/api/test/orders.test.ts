@@ -575,7 +575,7 @@ describe('privacy', () => {
   it('an attached prescription is shown to the store; only the customer’s own may be attached', async () => {
     const t = await setup();
     const self = (await t.h.api(t.customer, 'GET', '/circles')).json().profiles[0];
-    const confirmed = await t.h.api(t.customer, 'POST', '/prescriptions/new/confirm', {
+    const confirmed = await t.h.prescribe(t.customer, {
       profileId: self.id,
       items: [RX],
     });

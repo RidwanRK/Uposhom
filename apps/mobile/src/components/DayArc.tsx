@@ -1,16 +1,18 @@
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
+  interpolate,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withRepeat,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { doseOpensAt, type Dose } from '@uposhom/shared';
 import type { useDoseAction } from '../hooks/queries';
 import { tCount, useLang, useT } from '../i18n';
@@ -38,7 +40,8 @@ const P_MAX = 0.91;
 /** The least distance between two nodes on the arc, so a morning and a noon dose never overlap. */
 const P_GAP = 0.25;
 
-const PAD = 16;
+/** The page margin: the panel runs edge to edge, its content lines up with the page below. */
+const PAD = 20;
 const ARC_H = 170;
 /** With no stops there are no node labels under the arc to make room for: only the arc and a caption. */
 const ARC_H_EMPTY = 112;
@@ -151,8 +154,25 @@ export function DayArc({
   const [cardW, setCardW] = useState(0);
   const width = Math.max(0, cardW - PAD * 2);
   const sky = skyAt(deviceHour(now));
+  const dark = sky.darkMid;
   const ink = sky.darkTop ? '#FFFFFF' : colors.onSurface;
-  const inkSoft = sky.darkTop ? 'rgba(255,255,255,0.8)' : colors.onSurfaceVariant;
+  const inkSoft = sky.darkTop ? 'rgba(255,255,255,0.68)' : colors.onSurfaceVariant;
+
+  // The opening sweep: the sun rises along the arc from dawn to where the clock is, drawing its
+  // trail, while each part of the day fades up as the light reaches it. Played once, when the panel
+  // first appears.
+  const reduce = useReducedMotion();
+  const sweep = useSharedValue(reduce ? 1 : 0);
+  const measured = width > 0;
+  useEffect(() => {
+    if (!measured) return;
+    if (reduce) {
+      sweep.value = 1;
+      return;
+    }
+    sweep.value = 0;
+    sweep.value = withTiming(1, { duration: 1900, easing: Easing.bezier(0.22, 1, 0.36, 1) });
+  }, [measured, reduce, sweep]);
 
   const slots: Slot[] = useMemo(() => {
     const groups = groupByBucket(doses);
@@ -199,6 +219,21 @@ export function DayArc({
     return d;
   };
 
+  const lift = crowded ? SUN_LIFT_CLEAR : SUN_LIFT;
+  const sunX = xOf(sunP);
+  const sunStyle = useAnimatedStyle(() => {
+    const p = P_MIN + (sunP - P_MIN) * sweep.value;
+    const y = Y_END - (Y_END - Y_PEAK) * Math.sin(Math.PI * p);
+    return {
+      opacity: interpolate(sweep.value, [0, 0.12], [0, 1], 'clamp'),
+      transform: [{ translateX: p * width }, { translateY: Math.max(16, y - lift) }],
+    };
+  });
+  // The trail is drawn whole and uncovered from the left, in step with the sun.
+  const trailStyle = useAnimatedStyle(() => ({
+    width: (P_MIN + (sunP - P_MIN) * sweep.value) * width + 4,
+  }));
+
   return (
     <View style={styles.card} onLayout={(e) => setCardW(e.nativeEvent.layout.width)}>
       <SkyBackdrop sky={sky} width={cardW} glowX={cardW ? (PAD + xOf(sunP)) / cardW : 0.5} />
@@ -210,7 +245,7 @@ export function DayArc({
         <View
           style={[
             styles.clock,
-            { backgroundColor: sky.darkTop ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.6)' },
+            { backgroundColor: sky.darkTop ? 'rgba(255,255,255,0.1)' : 'rgba(255,255,255,0.6)' },
           ]}
         >
           <Icon name="clock-outline" size={14} color={ink} />
@@ -220,10 +255,10 @@ export function DayArc({
         </View>
       </View>
       <Text
-        variant="headlineMedium"
+        variant="headlineLarge"
         accessibilityRole="header"
         numberOfLines={2}
-        style={[{ color: ink }, sky.darkTop && styles.glow]}
+        style={[{ color: ink, marginTop: 6 }, sky.darkTop && styles.glow]}
       >
         {title}
       </Text>
@@ -239,43 +274,64 @@ export function DayArc({
       <View style={{ height: arcH }}>
         {width > 0 ? (
           <>
+            {/* The whole day: a fine dotted path. */}
             <Svg width={width} height={arcH} style={StyleSheet.absoluteFill}>
-              {/* The whole day, dotted; the part already gone, solid. */}
               <Path
                 d={path(0, 1)}
-                stroke={sky.darkMid ? 'rgba(255,255,255,0.55)' : 'rgba(24,29,27,0.42)'}
-                strokeWidth={2.5}
-                strokeDasharray="1 8"
-                strokeLinecap="round"
-                fill="none"
-              />
-              <Path
-                d={path(0, sunP)}
-                stroke={sky.darkMid ? 'rgba(255,255,255,0.38)' : 'rgba(255,255,255,0.75)'}
-                strokeWidth={4}
+                stroke={dark ? 'rgba(255,255,255,0.3)' : 'rgba(31,74,61,0.28)'}
+                strokeWidth={1.5}
+                strokeDasharray="0.5 7"
                 strokeLinecap="round"
                 fill="none"
               />
             </Svg>
 
-            <SunMoon
-              x={xOf(sunP)}
-              y={Math.max(16, yOf(sunP) - (crowded ? SUN_LIFT_CLEAR : SUN_LIFT))}
-              sky={sky}
-            />
+            {/* The part of the day gone by: a trail of light that brightens toward the sun. */}
+            <Animated.View pointerEvents="none" style={[styles.trailClip, { height: arcH }, trailStyle]}>
+              <Svg width={width} height={arcH}>
+                <Defs>
+                  <LinearGradient
+                    id="trail"
+                    gradientUnits="userSpaceOnUse"
+                    x1={0}
+                    y1={0}
+                    x2={Math.max(1, sunX)}
+                    y2={0}
+                  >
+                    <Stop offset="0" stopColor={sky.accent} stopOpacity={0} />
+                    <Stop offset="0.55" stopColor={sky.accent} stopOpacity={0.45} />
+                    <Stop offset="1" stopColor={sky.accent} stopOpacity={1} />
+                  </LinearGradient>
+                </Defs>
+                <Path
+                  d={path(0, sunP)}
+                  stroke="url(#trail)"
+                  strokeWidth={9}
+                  strokeOpacity={dark ? 0.16 : 0.22}
+                  strokeLinecap="round"
+                  fill="none"
+                />
+                <Path
+                  d={path(0, sunP)}
+                  stroke="url(#trail)"
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  fill="none"
+                />
+                <Circle cx={sunX} cy={yOf(sunP)} r={6} fill={sky.accent} opacity={0.25} />
+                <Circle cx={sunX} cy={yOf(sunP)} r={3} fill={sky.accent} />
+              </Svg>
+            </Animated.View>
+
+            <Animated.View pointerEvents="none" style={[styles.sunAnchor, sunStyle]}>
+              <SunMoon sky={sky} />
+            </Animated.View>
 
             {/* An empty path says what it is for, instead of being a dotted line to nowhere. */}
             {empty ? (
               <View style={styles.emptyCaptionWrap} pointerEvents="none">
                 <View
-                  style={[
-                    styles.emptyCaption,
-                    {
-                      backgroundColor: sky.darkTop
-                        ? 'rgba(255,255,255,0.16)'
-                        : 'rgba(255,255,255,0.7)',
-                    },
-                  ]}
+                  style={[styles.emptyCaption, dark ? styles.glassDark : styles.glassLight]}
                 >
                   <Text variant="labelSmall" style={{ color: ink }} numberOfLines={2}>
                     {t('home.emptyArc')}
@@ -285,15 +341,17 @@ export function DayArc({
             ) : null}
 
             {slots.map((s) => (
-              <ArcStop
-                key={s.bucket}
-                slot={s}
-                x={xOf(s.p)}
-                y={yOf(s.p)}
-                width={width}
-                time={clockOnly(s.items[0]!.dueAt, lang)}
-                onPress={() => setOpenBucket(s.bucket)}
-              />
+              <NodeReveal key={s.bucket} sweep={sweep} p={s.p}>
+                <ArcStop
+                  slot={s}
+                  x={xOf(s.p)}
+                  y={yOf(s.p)}
+                  width={width}
+                  dark={dark}
+                  time={clockOnly(s.items[0]!.dueAt, lang)}
+                  onPress={() => setOpenBucket(s.bucket)}
+                />
+              </NodeReveal>
             ))}
           </>
         ) : null}
@@ -311,15 +369,15 @@ export function DayArc({
             </View>
           ) : null}
           {totals.left > 0 ? (
-            <View style={[styles.summaryPill, styles.summaryPillLight]}>
-              <Icon name="clock-outline" size={14} color={colors.tertiary} />
-              <Text variant="labelLarge" style={{ color: colors.tertiary }}>
+            <View style={[styles.summaryPill, dark ? styles.summaryPillDark : styles.glassLight]}>
+              <Icon name="clock-outline" size={14} color={dark ? '#FFFFFF' : colors.tertiary} />
+              <Text variant="labelLarge" style={{ color: dark ? '#FFFFFF' : colors.tertiary }}>
                 {tCount(t, 'home.arcLeftCount', totals.left)}
               </Text>
             </View>
           ) : null}
           {totals.missed > 0 ? (
-            <View style={[styles.summaryPill, styles.summaryPillLight]}>
+            <View style={[styles.summaryPill, dark ? styles.summaryPillDark : styles.glassLight]}>
               <Icon name="alert" size={14} color={colors.emergency} />
               <Text variant="labelLarge" style={{ color: colors.emergency }}>
                 {tCount(t, 'home.arcMissedCount', totals.missed)}
@@ -351,7 +409,9 @@ export function DayArc({
  * Colour says where a part of the day stands, green only once it is done: orange when its medicines
  * can be taken now, deep amber when they are late, red when one was missed, blue for later today.
  */
-const NODE_LOOK: Record<SlotState, { bg: string; fg: string; border: string; ink: string }> = {
+type Look = { bg: string; fg: string; border: string; ink: string };
+
+const NODE_LOOK: Record<SlotState, Look> = {
   done: { bg: colors.taken, fg: colors.onTaken, border: '#FFFFFF', ink: colors.taken },
   due: {
     bg: colors.secondaryContainer,
@@ -361,9 +421,43 @@ const NODE_LOOK: Record<SlotState, { bg: string; fg: string; border: string; ink
   },
   late: { bg: colors.snooze, fg: colors.onSnooze, border: '#FFFFFF', ink: colors.snooze },
   missed: { bg: colors.emergency, fg: '#FFFFFF', border: '#FFFFFF', ink: colors.emergency },
-  next: { bg: colors.tertiary, fg: '#FFFFFF', border: '#FFFFFF', ink: colors.tertiary },
-  later: { bg: '#FFFFFF', fg: colors.tertiary, border: colors.tertiary, ink: colors.tertiary },
+  next: { bg: colors.primary, fg: '#FFFFFF', border: '#FFFFFF', ink: colors.primary },
+  later: { bg: '#FFFFFF', fg: colors.primary, border: colors.outlineVariant, ink: colors.onSurfaceVariant },
 };
+
+/** On the night sky the quiet states turn to glass; the ones that ask for action keep their colour. */
+const NODE_LOOK_DARK: Partial<Record<SlotState, Look>> = {
+  done: { bg: colors.taken, fg: colors.onTaken, border: 'rgba(255,255,255,0.7)', ink: '#BFE3CF' },
+  next: { bg: '#F3ECDD', fg: colors.primary, border: 'rgba(255,255,255,0.9)', ink: '#F3ECDD' },
+  later: {
+    bg: 'rgba(255,255,255,0.08)',
+    fg: '#FFFFFF',
+    border: 'rgba(255,255,255,0.45)',
+    ink: 'rgba(255,255,255,0.72)',
+  },
+};
+
+/** A part of the day fades up and settles as the opening sweep reaches it. */
+function NodeReveal({
+  sweep,
+  p,
+  children,
+}: {
+  sweep: SharedValue<number>;
+  p: number;
+  children: ReactNode;
+}) {
+  const style = useAnimatedStyle(() => {
+    const at = (p - P_MIN) / (P_MAX - P_MIN);
+    const v = interpolate(sweep.value, [at * 0.85 - 0.05, at * 0.85 + 0.12], [0, 1], 'clamp');
+    return { opacity: v, transform: [{ translateY: (1 - v) * 8 }, { scale: 0.92 + v * 0.08 }] };
+  });
+  return (
+    <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, style]}>
+      {children}
+    </Animated.View>
+  );
+}
 
 /** The states that ask for the user now: drawn larger, with a pulse. */
 const CALLING = new Set<SlotState>(['due', 'late']);
@@ -378,6 +472,7 @@ function ArcStop({
   x,
   y,
   width,
+  dark,
   time,
   onPress,
 }: {
@@ -385,11 +480,12 @@ function ArcStop({
   x: number;
   y: number;
   width: number;
+  dark: boolean;
   time: string;
   onPress: () => void;
 }) {
   const t = useT();
-  const look = NODE_LOOK[slot.state];
+  const look = (dark ? NODE_LOOK_DARK[slot.state] : undefined) ?? NODE_LOOK[slot.state];
   const calling = CALLING.has(slot.state);
   const size = calling || slot.state === 'next' ? NODE_NEXT : NODE;
   const labelLeft = Math.max(0, Math.min(width - LABEL_W, x - LABEL_W / 2));
@@ -463,12 +559,24 @@ function ArcStop({
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        <PressableScale onPress={onPress} hitSlop={6} style={styles.labelPill}>
+        <PressableScale
+          onPress={onPress}
+          hitSlop={6}
+          style={[styles.labelPill, dark ? styles.glassDark : styles.glassLight]}
+        >
           <View style={styles.labelTop}>
-            <Text variant="labelLarge" numberOfLines={1} style={{ color: colors.onSurface }}>
+            <Text
+              variant="labelLarge"
+              numberOfLines={1}
+              style={{ color: dark ? '#FFFFFF' : colors.onSurface }}
+            >
               {bucketWord(slot.bucket)}
             </Text>
-            <Icon name="chevron-right" size={16} color={colors.onSurfaceVariant} />
+            <Icon
+              name="chevron-right"
+              size={16}
+              color={dark ? 'rgba(255,255,255,0.7)' : colors.onSurfaceVariant}
+            />
           </View>
           <Text variant="labelSmall" numberOfLines={1} style={{ color: look.ink }}>
             {time}
@@ -722,11 +830,14 @@ function SheetRow({
 }
 
 const styles = StyleSheet.create({
+  // Edge to edge, under the top bar that wears the same sky: no corners, no frame. The extra room
+  // at the bottom is where the sky dissolves into the page.
   card: {
-    borderRadius: radius.xl,
+    marginHorizontal: -20,
+    marginTop: -16,
     paddingHorizontal: PAD,
-    paddingTop: 14,
-    paddingBottom: 6,
+    paddingTop: 6,
+    paddingBottom: 44,
     gap: 2,
     overflow: 'hidden',
   },
@@ -739,11 +850,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   /** White text on a dark sky keeps its edge over a passing cloud. */
-  glow: {
-    textShadowColor: 'rgba(10,18,48,0.45)',
-    textShadowRadius: 6,
-    textShadowOffset: { width: 0, height: 1 },
-  },
+  glow: {},
   clock: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -756,12 +863,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 3,
+    borderWidth: 2,
     shadowColor: '#000',
-    shadowOpacity: 0.28,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 7,
+    shadowOpacity: 0.18,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
   },
   lateBadge: {
     position: 'absolute',
@@ -771,7 +878,7 @@ const styles = StyleSheet.create({
     height: 22,
     borderRadius: 11,
     backgroundColor: '#FFFFFF',
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: colors.snooze,
     alignItems: 'center',
     justifyContent: 'center',
@@ -788,7 +895,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 5,
     borderRadius: 11,
     backgroundColor: colors.taken,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: '#FFFFFF',
   },
   summary: {
@@ -807,7 +914,23 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: radius.pill,
   },
-  summaryPillLight: { backgroundColor: 'rgba(255,255,255,0.9)' },
+  summaryPillDark: {
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
+  },
+  glassLight: {
+    backgroundColor: 'rgba(255,255,255,0.78)',
+    borderWidth: 1,
+    borderColor: 'rgba(31,74,61,0.08)',
+  },
+  glassDark: {
+    backgroundColor: 'rgba(255,255,255,0.09)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+  },
+  trailClip: { position: 'absolute', left: 0, top: 0, overflow: 'hidden' },
+  sunAnchor: { position: 'absolute', left: 0, top: 0, width: 0, height: 0 },
   pulse: { position: 'absolute' },
   labelBox: { position: 'absolute', alignItems: 'center' },
   labelPill: {
@@ -815,12 +938,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: radius.md,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 2,
   },
   labelTop: { flexDirection: 'row', alignItems: 'center', gap: 1 },
   lockNote: {
@@ -838,7 +955,7 @@ const styles = StyleSheet.create({
     minHeight: MIN_TOUCH + 12,
     padding: 10,
     borderRadius: radius.lg,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: colors.outlineVariant,
     backgroundColor: colors.surfaceContainerLowest,
   },
@@ -850,7 +967,7 @@ const styles = StyleSheet.create({
     gap: 6,
     minHeight: 48,
     paddingHorizontal: 14,
-    borderRadius: radius.pill,
+    borderRadius: radius.md,
     backgroundColor: colors.taken,
   },
   more: {

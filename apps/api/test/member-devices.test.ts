@@ -23,7 +23,7 @@ async function setup() {
   const self = (await h.api(admin, 'GET', '/circles')).json().profiles[0];
   const add = async (name: string, relationship: string) => {
     const p = (await h.api(admin, 'POST', '/profiles', { name, relationship })).json();
-    const rx = await h.api(admin, 'POST', '/prescriptions/new/confirm', {
+    const rx = await h.prescribe(admin, {
       profileId: p.id,
       items: [NAPA],
     });

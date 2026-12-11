@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Dose } from '@uposhom/shared';
 import { useT } from '../i18n';
-import { useDraft } from '../store/draft';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH, radius } from '../theme/spacing';
 import { formatClockBn, toBn } from '../utils/bangla';
@@ -15,37 +14,16 @@ import { IconTile } from './Misc';
 import { PressableScale } from './Motion';
 import { Text } from './Text';
 
-/** Typing a medicine in: the same blank draft the scan screen's "Type it in yourself" starts. */
-function useTypeIn(): () => void {
-  const startManual = useDraft((s) => s.startManual);
-  return () => {
-    startManual();
-    router.push('/confirm');
-  };
-}
-
-/** Both ways to add a medicine, side by side: scan a prescription, or type one in. */
+/** The one way to add a medicine: scan (or pick a photo of) a prescription. */
 function AddMedicineActions() {
   const t = useT();
-  const typeIn = useTypeIn();
   return (
-    <View style={styles.addRow}>
-      <Button
-        label={t('home.start.scan')}
-        icon="line-scan"
-        size="md"
-        onPress={() => router.push('/scan')}
-        style={{ flex: 1 }}
-      />
-      <Button
-        label={t('home.start.type')}
-        icon="keyboard-outline"
-        size="md"
-        variant="secondary"
-        onPress={typeIn}
-        style={{ flex: 1 }}
-      />
-    </View>
+    <Button
+      label={t('home.start.scan')}
+      icon="line-scan"
+      size="md"
+      onPress={() => router.push('/scan')}
+    />
   );
 }
 
@@ -57,7 +35,7 @@ interface Step {
   done: boolean;
   /** A short button at the row's end (Fix, Add), for a step not done yet. */
   action?: { label: string; onPress: () => void };
-  /** Content under the row (the two add buttons). */
+  /** Content under the row (the scan button). */
   children?: ReactNode;
 }
 
@@ -108,7 +86,7 @@ function StepRow({ step, last }: { step: Step; last: boolean }) {
 /**
  * Home for someone with no medicines yet: the few steps that make the app useful, each driven by
  * what the app already knows (reminder health, the family circle), not a tour to swipe through.
- * Adding a medicine is the step this card exists for, so its two buttons sit inside it.
+ * Adding a medicine is the step this card exists for, so its scan button sits inside it.
  */
 export function GettingStarted({
   remindersOk,
@@ -186,7 +164,7 @@ export function GettingStarted({
 
 /**
  * No medicines on a routine that is not starting out: a family member's with nothing added yet, or
- * the user's own between courses. Says which, and offers the same two ways in, without the
+ * the user's own between courses. Says which, and offers the same scan button, without the
  * first-run steps. (A member's own phone never sees this: adding is the admin's.)
  */
 export function AddMedicinesCard({ title, hint }: { title: string; hint: string }) {
@@ -302,7 +280,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkDone: { backgroundColor: colors.primary },
-  checkOpen: { backgroundColor: colors.tintMint, borderWidth: 1.5, borderColor: colors.primary },
+  checkOpen: { backgroundColor: colors.tintMint, borderWidth: 1, borderColor: colors.primary },
   rowAction: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -312,12 +290,11 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     paddingLeft: 8,
   },
-  addRow: { flexDirection: 'row', gap: 8 },
   preview: {
     gap: 10,
     padding: 16,
     borderRadius: radius.xl,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: colors.outlineVariant,
   },

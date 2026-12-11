@@ -51,7 +51,7 @@ async function setup() {
 describe('refill reminders', () => {
   it('two days ahead: one notice to the patient and one SMS, never twice', async () => {
     const t = await setup();
-    await t.h.api(t.patient, 'POST', '/prescriptions/new/confirm', {
+    await t.h.prescribe(t.patient, {
       profileId: t.self.id,
       items: [ITEM],
     });
@@ -73,7 +73,7 @@ describe('refill reminders', () => {
 
   it('no pill count, or enough pills for the course: nothing', async () => {
     const t = await setup();
-    await t.h.api(t.patient, 'POST', '/prescriptions/new/confirm', {
+    await t.h.prescribe(t.patient, {
       profileId: t.self.id,
       items: [
         { ...ITEM, pillCount: undefined },
@@ -151,7 +151,7 @@ describe('weekly caregiver digest', () => {
       createdAt: t.h.clock.now,
     });
     await t.h.api(t.patient, 'PUT', `/profiles/${t.self.id}`, { name: 'Rahim' });
-    await t.h.api(t.patient, 'POST', '/prescriptions/new/confirm', {
+    await t.h.prescribe(t.patient, {
       profileId: t.self.id,
       items: [{ ...ITEM, durationDays: 7, pillCount: undefined }],
     });
@@ -194,7 +194,7 @@ describe('weekly caregiver digest', () => {
       isSecondaryCaregiver: false,
       createdAt: t.h.clock.now,
     });
-    await t.h.api(t.patient, 'POST', '/prescriptions/new/confirm', {
+    await t.h.prescribe(t.patient, {
       profileId: t.self.id,
       items: [{ ...ITEM, durationDays: 2, pillCount: undefined }],
     });

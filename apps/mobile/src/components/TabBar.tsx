@@ -25,10 +25,9 @@ function filled(name: IconName): IconName {
 }
 
 /**
- * design.md tabs-with-icon: the floating capsule dock. A dark capsule (on-background) on the page
- * margin with the deep emerald shadow; the active tab is a primary-container pill that glides to
- * the tapped tab. Every item keeps a visible label. Used for the 4 family tabs and the 3 pharmacy
- * tabs.
+ * design.md tabs-with-icon: a light floating bar. White, with a hairline edge and a soft shadow; the
+ * active tab is a quiet evergreen-tinted pill that glides to the tapped tab. Every item keeps a
+ * visible label. Used for the 4 family tabs and the 3 pharmacy tabs.
  */
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const reduce = useReducedMotion();
@@ -74,7 +73,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
           const badge = formatTabBadge(
             (options as { tabBarBadgeCount?: number } | undefined)?.tabBarBadgeCount,
           );
-          const fg = focused ? colors.onPrimaryContainer : colors.surfaceContainerHighest;
+          const fg = focused ? colors.primary : colors.onSurfaceVariant;
           return (
             <Pressable
               key={route.key}
@@ -101,7 +100,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
               style={styles.item}
             >
               <View style={styles.iconBox}>
-                <Icon name={focused ? filled(icon) : icon} size={24} color={fg} />
+                <Icon name={focused ? filled(icon) : icon} size={22} color={fg} />
                 {badge ? (
                   <View style={styles.badge}>
                     <Text variant="labelSmall" style={styles.badgeText}>
@@ -110,7 +109,11 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
                   </View>
                 ) : null}
               </View>
-              <Text variant="labelSmall" numberOfLines={1} style={{ color: fg }}>
+              <Text
+                variant="labelSmall"
+                numberOfLines={1}
+                style={{ color: fg, fontWeight: focused ? '600' : '500' }}
+              >
                 {label}
               </Text>
             </Pressable>
@@ -122,11 +125,13 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
 }
 
 const styles = StyleSheet.create({
-  wrap: { backgroundColor: colors.background, paddingHorizontal: 20, paddingTop: 8 },
+  wrap: { backgroundColor: colors.background, paddingHorizontal: 16, paddingTop: 6 },
   bar: {
     flexDirection: 'row',
-    backgroundColor: colors.onBackground,
-    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
     padding: 6,
     gap: 4,
     ...elevation.bar,
@@ -136,13 +141,13 @@ const styles = StyleSheet.create({
     top: 6,
     bottom: 6,
     left: 0,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primaryContainer,
+    borderRadius: radius.md,
+    backgroundColor: colors.tintMint,
   },
   item: {
     flex: 1,
-    minHeight: MIN_TOUCH + 4,
-    borderRadius: radius.pill,
+    minHeight: MIN_TOUCH,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
@@ -157,9 +162,11 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 9,
     paddingHorizontal: 4,
-    backgroundColor: colors.tertiary,
+    backgroundColor: colors.secondary,
+    borderWidth: 1,
+    borderColor: colors.surfaceContainerLowest,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { color: colors.onPrimary, fontSize: 10, lineHeight: 12 },
+  badgeText: { color: colors.onSecondary, fontSize: 10, lineHeight: 12 },
 });

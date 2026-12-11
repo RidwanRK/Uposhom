@@ -51,7 +51,7 @@ async function setup() {
     });
   const confirm = async (item: ConfirmItem) =>
     (
-      await h.api(patient, 'POST', '/prescriptions/new/confirm', {
+      await h.prescribe(patient, {
         profileId: self.id,
         items: [item],
       })

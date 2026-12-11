@@ -10,10 +10,10 @@ export const spacing = {
 } as const;
 
 /**
- * design.md "Shapes" (tactile squircles): cards 28 (xl), nested tiles and inputs 16 (md) to 20 (lg),
- * buttons, pills, progress bars and the dock full capsules.
+ * design.md "Shapes": restrained, consistent corners. Cards 20 (xl), nested tiles and inputs 14 (md)
+ * to 16 (lg), buttons 14, small chips 10 (sm); status pills and progress bars stay full capsules.
  */
-export const radius = { sm: 12, md: 16, lg: 20, xl: 28, pill: 9999 } as const;
+export const radius = { sm: 10, md: 14, lg: 16, xl: 20, pill: 9999 } as const;
 
 /** Every interactive control is at least 56dp tall (design.md touch-min). */
 export const MIN_TOUCH = 56;
@@ -21,35 +21,34 @@ export const MIN_TOUCH = 56;
 /** Room under scrolling content so the last card clears the floating dock (design.md: 96px). */
 export const DOCK_CLEARANCE = 96;
 
-/** The soft card edge: 1.5dp in outline-variant (design.md "Elevation & Depth"). */
-export const BORDER_WIDTH = 1.5;
+/** The hairline card edge: 1dp in outline-variant (design.md "Elevation & Depth"). */
+export const BORDER_WIDTH = 1;
 
 /**
- * design.md "Elevation & Depth": emerald-tinted ambient shadows. Cards rest on rgba(0,97,79,0.08);
- * floating chrome (the dock and the action bar) on 0 12px 28px -6px rgba(0,97,79,0.18). Android
- * tints elevation shadows with shadowColor from API 28.
+ * design.md "Elevation & Depth": neutral, barely-there shadows. Depth mostly comes from the white
+ * card on the ivory page and its hairline edge; shadows only lift what floats (sheets, the dock).
  */
 export const elevation = {
   card: {
-    elevation: 2,
-    shadowColor: '#00614F',
-    shadowOpacity: 0.08,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 4 },
+    elevation: 1,
+    shadowColor: '#1A1C1B',
+    shadowOpacity: 0.04,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 2 },
   },
   raised: {
-    elevation: 6,
-    shadowColor: '#00614F',
-    shadowOpacity: 0.14,
-    shadowRadius: 22,
-    shadowOffset: { width: 0, height: 10 },
+    elevation: 4,
+    shadowColor: '#1A1C1B',
+    shadowOpacity: 0.08,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 },
   },
   bar: {
-    elevation: 12,
-    shadowColor: '#00614F',
-    shadowOpacity: 0.18,
-    shadowRadius: 28,
-    shadowOffset: { width: 0, height: 12 },
+    elevation: 8,
+    shadowColor: '#1A1C1B',
+    shadowOpacity: 0.08,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 8 },
   },
 } as const;
 

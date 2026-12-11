@@ -757,8 +757,9 @@ export function createDomainService(deps: DomainServiceDeps) {
   /**
    * The human confirmation gate (Master Plan 15.2): the confirmed items go through the schedule
    * engine and are saved with their doses in one transaction. `prescriptionId` is a draft from
-   * upload-and-parse, or 'new' for a typed-in prescription. If any item cannot be scheduled
-   * exactly, nothing is saved and the reasons go back to the confirm screen.
+   * upload-and-parse: medicines enter only through a scanned prescription, so a typed-in one
+   * ('new', which older apps send) is refused. If any item cannot be scheduled exactly, nothing is
+   * saved and the reasons go back to the confirm screen.
    */
   async function confirm(
     userId: string,
@@ -770,16 +771,14 @@ export function createDomainService(deps: DomainServiceDeps) {
       throw new DomainError('INVALID_INPUT', 400, { message: 'ITEM_COUNT' });
     }
 
-    let id = prescriptionId;
-    let createdAt = deps.now();
-    if (prescriptionId === 'new') {
-      id = newId('pre');
-    } else {
-      const existing = await store.prescriptions.findById(prescriptionId);
-      if (!existing || existing.profileId !== profile.id) throw new DomainError('NOT_FOUND', 404);
-      if (existing.status !== 'DRAFT') throw new DomainError('ALREADY_CONFIRMED', 409);
-      createdAt = existing.createdAt;
-    }
+    // No medicine without a prescription: only a draft from upload-and-parse can be confirmed.
+    // (Pharmacy stock is a separate set of routes and is not affected.)
+    if (prescriptionId === 'new') throw new DomainError('PRESCRIPTION_REQUIRED', 403);
+    const existing = await store.prescriptions.findById(prescriptionId);
+    if (!existing || existing.profileId !== profile.id) throw new DomainError('NOT_FOUND', 404);
+    if (existing.status !== 'DRAFT') throw new DomainError('ALREADY_CONFIRMED', 409);
+    const id = existing.id;
+    const createdAt = existing.createdAt;
 
     const now = deps.now();
     const startDate = toDhakaDate(now.getTime());

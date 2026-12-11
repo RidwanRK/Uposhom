@@ -12,9 +12,9 @@ import { Pressable } from './ui/pressable';
 import { Spinner } from './ui/spinner';
 
 const BANNER = {
-  amber: { bg: colors.snoozeSoft, border: 'rgba(180,83,9,0.35)', fg: colors.snooze },
-  mint: { bg: colors.tintMint, border: colors.outlineVariant, fg: colors.primary },
-  info: { bg: colors.tintSky, border: colors.outlineVariant, fg: colors.snooze },
+  amber: { bg: colors.snoozeSoft, border: 'rgba(154,100,22,0.22)', fg: colors.snooze },
+  mint: { bg: colors.tintMint, border: 'rgba(31,74,61,0.12)', fg: colors.primary },
+  info: { bg: colors.tintSky, border: 'rgba(61,90,108,0.14)', fg: colors.tertiary },
 } as const;
 
 /** Soft info banner (battery setup nudge, offline notice, results of an action). */
@@ -64,7 +64,7 @@ export function Disclaimer({ text }: { text: string }) {
   );
 }
 
-/** A soft illustrated circle: an icon on white inside a pastel ring. */
+/** A quiet circle holding one line icon (empty and error states, onboarding steps). */
 export function Halo({
   icon,
   tint = 'mint',
@@ -75,21 +75,27 @@ export function Halo({
   size?: number;
 }) {
   const c = tints[tint];
-  const inner = Math.round(size * 0.72);
+  const inner = Math.round(size * 0.78);
   return (
     <View
       style={[
         styles.halo,
-        { width: size, height: size, borderRadius: size / 2, backgroundColor: c.bg },
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          borderWidth: 1,
+          borderColor: colors.outlineVariant,
+        },
       ]}
     >
       <View
         style={[
           styles.halo,
-          { width: inner, height: inner, borderRadius: inner / 2, backgroundColor: colors.surface },
+          { width: inner, height: inner, borderRadius: inner / 2, backgroundColor: c.bg },
         ]}
       >
-        <Icon name={icon} size={Math.round(size * 0.36)} color={c.fg} />
+        <Icon name={icon} size={Math.round(size * 0.32)} color={c.fg} />
       </View>
     </View>
   );
@@ -207,13 +213,24 @@ export function Stepper({
   );
 }
 
+/** The first letter of a name, for a monogram ('Rahim' -> 'R', 'আমি' -> 'আ'). */
+function initialOf(name?: string | null): string | null {
+  const first = Array.from((name ?? '').trim())[0];
+  return first ? first.toLocaleUpperCase() : null;
+}
+
+/**
+ * A person's monogram: their initial in a quiet tinted circle (a person glyph when there is no
+ * name). `emoji` is accepted for older call sites and ignored: the app no longer draws emoji faces.
+ */
 export function Avatar({
-  emoji,
+  name,
   size = 52,
   ring,
   bg = colors.tintMint,
   border,
 }: {
+  name?: string | null;
   emoji?: string;
   size?: number;
   /** White ring, for avatars on a coloured background. */
@@ -222,8 +239,10 @@ export function Avatar({
   /** A hairline edge (outline-variant) for avatars on white. */
   border?: string;
 }) {
+  const initial = initialOf(name);
   return (
     <View
+      importantForAccessibility="no-hide-descendants"
       style={{
         width: size,
         height: size,
@@ -231,13 +250,25 @@ export function Avatar({
         backgroundColor: bg,
         alignItems: 'center',
         justifyContent: 'center',
-        borderWidth: ring ? 2.5 : border ? 1 : 0,
+        borderWidth: ring ? 2 : border ? 1 : 0,
         borderColor: border ?? colors.surface,
       }}
     >
-      <Text variant="headlineSmall" style={{ fontSize: size * 0.5, lineHeight: size * 0.7 }}>
-        {emoji ?? '🙂'}
-      </Text>
+      {initial ? (
+        <Text
+          variant="titleLarge"
+          style={{
+            fontSize: size * 0.4,
+            lineHeight: size * 0.56,
+            color: colors.primary,
+            fontWeight: '600',
+          }}
+        >
+          {initial}
+        </Text>
+      ) : (
+        <Icon name="account-outline" size={Math.round(size * 0.5)} color={colors.primary} />
+      )}
     </View>
   );
 }
@@ -270,8 +301,8 @@ export function IconTile({
 }
 
 /**
- * Quick action (redesign home "দ্রুত কাজ"): a pastel rounded tile with the icon and a short label
- * inside, four in a row, with the spring press.
+ * Quick action (home "দ্রুত কাজ"): a white tile with a hairline edge, the icon in a small tinted
+ * well and a short label under it, four in a row, with the spring press.
  */
 export function ActionTile({
   icon,
@@ -289,21 +320,19 @@ export function ActionTile({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={[styles.actionTile, { backgroundColor: tints[tint].bg }]}
+      style={styles.actionTile}
     >
-      <Icon name={icon} size={26} color={tints[tint].fg} />
-      <Text
-        variant="labelSmall"
-        style={[styles.actionLabel, { color: tints[tint].fg }]}
-        numberOfLines={2}
-      >
+      <View style={[styles.actionWell, { backgroundColor: tints[tint].bg }]}>
+        <Icon name={icon} size={22} color={tints[tint].fg} />
+      </View>
+      <Text variant="labelSmall" style={[styles.actionLabel, { color: colors.onSurface }]} numberOfLines={2}>
         {label}
       </Text>
     </PressableScale>
   );
 }
 
-/** A wide pastel card with an icon and a label (two side by side, as in the Vault). */
+/** A wide white card with a tinted icon well and a label (two side by side, as in the Vault). */
 export function ActionCard({
   icon,
   label,
@@ -320,9 +349,9 @@ export function ActionCard({
       accessibilityRole="button"
       accessibilityLabel={label}
       onPress={onPress}
-      style={[styles.actionCard, { backgroundColor: tints[tint].bg }]}
+      style={styles.actionCard}
     >
-      <View style={styles.actionCardIcon}>
+      <View style={[styles.actionCardIcon, { backgroundColor: tints[tint].bg }]}>
         <Icon name={icon} size={26} color={tints[tint].fg} />
       </View>
       <Text variant="titleMedium" style={{ flex: 1 }} numberOfLines={2}>
@@ -342,10 +371,10 @@ const styles = StyleSheet.create({
     borderWidth: BORDER_WIDTH,
   },
   bannerIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.7)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -361,8 +390,6 @@ const styles = StyleSheet.create({
     gap: 8,
     padding: 14,
     backgroundColor: colors.surfaceContainerLow,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
     borderRadius: radius.lg,
     alignItems: 'flex-start',
   },
@@ -379,7 +406,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: BORDER_WIDTH,
     borderColor: colors.outlineVariant,
-    borderRadius: radius.pill,
+    borderRadius: radius.lg,
     backgroundColor: colors.surface,
     paddingHorizontal: 2,
   },
@@ -387,8 +414,8 @@ const styles = StyleSheet.create({
   stepDot: {
     width: 44,
     height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.tintMint,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceContainerLow,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -396,20 +423,29 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 4,
-    minHeight: MIN_TOUCH + 16,
-    paddingVertical: 8,
+    gap: 8,
+    minHeight: MIN_TOUCH + 28,
+    paddingVertical: 12,
     paddingHorizontal: 4,
     borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: 'rgba(189,201,196,0.6)',
+    borderWidth: BORDER_WIDTH,
+    borderColor: colors.outlineVariant,
+    backgroundColor: colors.surface,
+  },
+  actionWell: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   actionLabel: { textAlign: 'center' },
   actionCard: {
     flex: 1,
     minHeight: 76,
-    borderWidth: 1,
-    borderColor: 'rgba(189,201,196,0.6)',
+    borderWidth: BORDER_WIDTH,
+    borderColor: colors.outlineVariant,
+    backgroundColor: colors.surface,
     borderRadius: radius.lg,
     padding: 14,
     flexDirection: 'row',
@@ -417,10 +453,9 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   actionCardIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },

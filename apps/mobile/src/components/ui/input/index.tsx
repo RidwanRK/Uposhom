@@ -24,11 +24,11 @@ const UIInput = createInput({
  * one on error (design.md section 4). Search boxes use the pill shape.
  */
 const inputStyle = tva({
-  base: 'min-h-[56px] w-full flex-row items-center bg-surface border-[1.5px] border-input overflow-hidden gap-1 data-[focus=true]:border-2 data-[focus=true]:border-primary data-[invalid=true]:border-2 data-[invalid=true]:border-destructive data-[disabled=true]:bg-surfaceContainer',
+  base: 'min-h-[56px] w-full flex-row items-center bg-surface border border-surfaceContainerHighest overflow-hidden gap-1 data-[focus=true]:border-[1.5px] data-[focus=true]:border-primary data-[invalid=true]:border-[1.5px] data-[invalid=true]:border-destructive data-[disabled=true]:bg-surfaceContainer',
   variants: {
     shape: {
-      rounded: 'rounded-2xl',
-      pill: 'rounded-full pl-4',
+      rounded: 'rounded-[14px]',
+      pill: 'rounded-[14px] pl-4',
     },
     multiline: {
       true: 'items-start min-h-[112px]',

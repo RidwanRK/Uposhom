@@ -47,7 +47,7 @@ export default function Vault() {
       showsVerticalScrollIndicator={false}
     >
       <View style={{ gap: 2 }}>
-        <Text variant="headlineLarge" accessibilityRole="header">
+        <Text variant="displayLarge" accessibilityRole="header">
           {t('vault.title')}
         </Text>
         <Text variant="bodyMedium">{t('vault.subtitle')}</Text>
@@ -164,6 +164,6 @@ function ReportList({ profileId, readOnly }: { profileId: string | undefined; re
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingTop: 4, gap: 16, paddingBottom: 32 },
+  content: { paddingHorizontal: 20, paddingTop: 16, gap: 18, paddingBottom: 32 },
   quick: { flexDirection: 'row', gap: 10 },
 });

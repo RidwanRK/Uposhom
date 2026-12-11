@@ -14,6 +14,7 @@ import {
   requestNotificationPermission,
 } from '../../src/notifications/reminders';
 import { useSession } from '../../src/store/session';
+import { useSettings } from '../../src/store/settings';
 import { colors, type TintName } from '../../src/theme/colors';
 import { toBn } from '../../src/utils/bangla';
 import { onboardingPlanForRole } from '../../src/utils/onboarding';
@@ -81,7 +82,9 @@ export default function Permissions() {
 
   const finishPermissions = async () => {
     if (plan.needsBatterySetup) {
-      router.replace('/battery-setup?first=1');
+      // Asked once per phone, right after the permissions and before the battery setup.
+      const asked = useSettings.getState().reminderStyleChosen;
+      router.replace(asked ? '/battery-setup?first=1' : '/reminder-style');
     } else {
       await setOnboarded(true);
       router.replace('/');

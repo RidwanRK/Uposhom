@@ -9,6 +9,7 @@ export * from './prescriptions.js';
 export * from './doses.js';
 export * from './symptoms.js';
 export * from './symptom-questions.js';
+export * from './care.js';
 export * from './billing.js';
 export * from './reports.js';
 export * from './drugs.js';

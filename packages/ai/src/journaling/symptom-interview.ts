@@ -125,7 +125,10 @@ function openRouterChat(opts: InterviewOptions): ChatJsonFn {
   };
 }
 
-const chatOf = (opts: InterviewOptions): ChatJsonFn => opts.chat ?? openRouterChat(opts);
+/** The chat function for this journal: the test's stand-in, or OpenRouter. */
+export const interviewChat = (opts: InterviewOptions): ChatJsonFn =>
+  opts.chat ?? openRouterChat(opts);
+const chatOf = interviewChat;
 
 function asSlot(v: unknown): JournalSlot {
   return typeof v === 'string' && (JOURNAL_SLOT_KEYS as readonly string[]).includes(v)
@@ -142,7 +145,8 @@ function asQuestion(v: unknown, asked: Set<string>): PlannedQuestion | null {
   return { question: q, slot: asSlot(o.slot) };
 }
 
-function transcript(complaint: string, answered: AnsweredQuestion[]): string {
+/** The complaint and every question so far with its answer, as the model reads it. */
+export function interviewTranscript(complaint: string, answered: AnsweredQuestion[]): string {
   const lines = answered.map(
     (a, i) => `${i + 1}. Q: ${a.question}\n   A: ${a.answer ?? '(skipped, no answer)'}`,
   );
@@ -185,7 +189,7 @@ export async function chooseNextQuestion(
 ): Promise<NextStep> {
   const raw = await chatOf(opts)(
     nextQuestionSystem(answered.length),
-    transcript(complaint, answered),
+    interviewTranscript(complaint, answered),
   );
   const json = parseVisionJson(raw) as {
     done?: unknown;
@@ -265,7 +269,7 @@ export async function summarizeInterview(
   const plain = plainInterviewSummary(complaint, answered);
   if (!interviewModelAvailable(opts)) return plain;
   try {
-    const raw = await chatOf(opts)(SUMMARY_SYSTEM, transcript(complaint, answered));
+    const raw = await chatOf(opts)(SUMMARY_SYSTEM, interviewTranscript(complaint, answered));
     const json = parseVisionJson(raw) as Record<string, unknown>;
     const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
     const meds = Array.isArray(json['currentMedicines'])

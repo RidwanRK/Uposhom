@@ -8,6 +8,9 @@
  * - Non-LLM Boundary: checkRedFlagKeywords runs first on every turn for 0-latency 999 routing.
  * - Every question and answer is kept, in order, in the DoctorSummary (`qa`), alongside the summary
  *   fields: chiefComplaint, onset, duration, severity, triggers, associated, currentMedicines.
+ * - A finished journal also says which department to see and how soon (`care`, care-advice.ts),
+ *   from this interview and the person's earlier days of entries. It is made alongside the summary,
+ *   so the last turn takes no longer.
  * - Safety Invariant: Never diagnoses, prescribes, or claims unverified medical judgments.
  */
 
@@ -22,6 +25,7 @@ import {
   journalResponse,
 } from '@uposhom/shared';
 import { checkRedFlagKeywords } from '../guards/redflag-guard.js';
+import { type CareContext, adviseCare } from './care-advice.js';
 import {
   type AnsweredQuestion,
   type InterviewOptions,
@@ -149,12 +153,30 @@ function buildSummary(fields: InterviewSummaryFields, answered: AnsweredQuestion
   };
 }
 
+export interface JournalContext {
+  /**
+   * The person's earlier entries and age, for the department advice. Called only when the journal
+   * finishes; if it fails, the advice is made from this journal alone.
+   */
+  loadCareContext?: () => Promise<CareContext>;
+}
+
+/** The care context, or this journal alone when it cannot be loaded. */
+async function careContext(context: JournalContext): Promise<CareContext> {
+  try {
+    return (await context.loadCareContext?.()) ?? { today: '', history: [] };
+  } catch {
+    return { today: '', history: [] };
+  }
+}
+
 /**
  * Executes a turn in the AI-guided symptom journaling flow.
  */
 export async function processJournalTurn(
   body: JournalBody,
   opts: InterviewOptions = {},
+  context: JournalContext = {},
 ): Promise<JournalResponse> {
   const { profileId, inputText, channel, skip } = body;
   const now = Date.now();
@@ -224,9 +246,14 @@ export async function processJournalTurn(
     return journalResponse.parse(response);
   }
 
-  // Step 5: complete: the doctor summary, with every question and answer
-  const fields = await summarizeInterview(session.complaint, session.answered, opts);
-  const summary = buildSummary(fields, session.answered);
+  // Step 5: complete: the doctor summary, with every question and answer, and which doctor to see
+  const [fields, care] = await Promise.all([
+    summarizeInterview(session.complaint, session.answered, opts),
+    careContext(context).then((ctx) =>
+      adviseCare(session.complaint, session.answered, ctx, opts),
+    ),
+  ]);
+  const summary = { ...buildSummary(fields, session.answered), care };
   const response: JournalResponse = {
     isRedFlag: false,
     sessionId: session.sessionId,

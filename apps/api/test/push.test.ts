@@ -156,7 +156,7 @@ describe('caregiver alerts by push', () => {
         expoPushToken: 'ExpoPushToken[patientphone0001]',
       });
     }
-    await h.api(patient, 'POST', '/prescriptions/new/confirm', {
+    await h.prescribe(patient, {
       profileId: self.id,
       items: [NAPA],
     });

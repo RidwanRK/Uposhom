@@ -32,8 +32,9 @@ import {
   useTodayDoses,
 } from '../../src/hooks/queries';
 import { useT, type TKey } from '../../src/i18n';
-import { getReminderHealth } from '../../src/notifications/reminders';
+import { getReminderHealth, remindersReady } from '../../src/notifications/reminders';
 import { useSession } from '../../src/store/session';
+import { useSettings } from '../../src/store/settings';
 import { colors } from '../../src/theme/colors';
 import { dhakaDateKey, formatDateBn } from '../../src/utils/dates';
 import { errorMessage } from '../../src/utils/errors';
@@ -68,18 +69,15 @@ export default function Home() {
   const now = useNow();
   const today = dhakaDateKey(now);
   const act = useDoseAction(profile?.id);
+  const reminderStyle = useSettings((s) => s.reminderStyle);
   // null until checked, so neither the banner nor the Getting started step flashes the wrong state.
   const [batteryOk, setBatteryOk] = useState<boolean | null>(null);
   const [sheet, setSheet] = useState<{ dose: Dose; skip: boolean } | null>(null);
 
   useFocusEffect(
     useCallback(() => {
-      void getReminderHealth().then((h) =>
-        setBatteryOk(
-          !h.supported || (h.notifications && h.exactAlarms && h.batteryExempt && h.fullScreen),
-        ),
-      );
-    }, []),
+      void getReminderHealth().then((h) => setBatteryOk(remindersReady(h, reminderStyle)));
+    }, [reminderStyle]),
   );
 
   // The query also brings tomorrow (for the device alarms): Home is about today.
@@ -255,6 +253,6 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingTop: 4, gap: 16, paddingBottom: 32 },
+  content: { paddingHorizontal: 20, paddingTop: 16, gap: 18, paddingBottom: 32 },
   tiles: { flexDirection: 'row', gap: 6 },
 });

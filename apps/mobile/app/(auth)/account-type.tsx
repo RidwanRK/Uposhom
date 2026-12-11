@@ -33,7 +33,6 @@ export default function AccountType() {
           {/* Language first, so someone who cannot read Bangla can switch before signing up. */}
           <View style={{ alignSelf: 'stretch' }}>
             <Segmented
-              tone="onDark"
               options={[
                 { value: 'bn', label: 'বাংলা' },
                 { value: 'en', label: 'English' },
@@ -42,7 +41,8 @@ export default function AccountType() {
               onChange={setLanguage}
             />
           </View>
-          <LogoBadge />
+          <View style={{ height: 8 }} />
+          <LogoBadge size={60} />
           <Text variant="displayLarge" style={styles.appName}>
             {t('common.appName')}
           </Text>
@@ -105,27 +105,23 @@ function TypeCard({
       accessibilityRole="button"
       accessibilityLabel={title}
       onPress={onPress}
-      style={[styles.card, { backgroundColor: c.bg }]}
+      style={styles.card}
     >
-      <View style={styles.iconWrap}>
-        <Icon name={icon} size={30} color={c.fg} />
+      <View style={[styles.iconWrap, { backgroundColor: c.bg }]}>
+        <Icon name={icon} size={26} color={c.fg} />
       </View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="titleLarge">{title}</Text>
-        <Text variant="bodyMedium" style={{ color: c.fg }}>
-          {sub}
-        </Text>
+        <Text variant="bodyMedium">{sub}</Text>
       </View>
-      <View style={styles.go}>
-        <Icon name="arrow-right" size={22} color={colors.onPrimary} />
-      </View>
+      <Icon name="chevron-right" size={24} color={colors.outline} />
     </PressableScale>
   );
 }
 
 const styles = StyleSheet.create({
-  appName: { color: colors.onPrimary, textAlign: 'center', marginTop: 4 },
-  tagline: { color: colors.onPrimaryContainer, textAlign: 'center', marginTop: -10, marginBottom: 8 },
+  appName: { textAlign: 'center', marginTop: 4 },
+  tagline: { color: colors.onSurfaceVariant, textAlign: 'center', marginTop: -10 },
   card: {
     minHeight: MIN_TOUCH * 1.6,
     flexDirection: 'row',
@@ -135,20 +131,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: colors.outlineVariant,
+    backgroundColor: colors.surface,
   },
   iconWrap: {
-    width: 56,
-    height: 56,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  go: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.primary,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
   },

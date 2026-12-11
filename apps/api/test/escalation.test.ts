@@ -40,7 +40,7 @@ async function setup(opts: { premium?: boolean; critical?: boolean; secondary?: 
   await link(carer, false);
   if (opts.secondary !== false) await link(backup, true);
 
-  await h.api(patient, 'POST', '/prescriptions/new/confirm', {
+  await h.prescribe(patient, {
     profileId: self.id,
     items: [{ ...NAPA, isCritical: opts.critical ?? true }],
   });

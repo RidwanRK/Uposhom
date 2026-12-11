@@ -95,7 +95,6 @@ export default function SignIn() {
         <>
           <View style={{ alignSelf: 'stretch' }}>
             <Segmented
-              tone="onDark"
               options={[
                 { value: 'bn', label: 'বাংলা' },
                 { value: 'en', label: 'English' },
@@ -104,18 +103,19 @@ export default function SignIn() {
               onChange={setLanguage}
             />
           </View>
-          <LogoBadge size={76} />
-          <View style={{ alignItems: 'center', gap: 2, paddingBottom: 6 }}>
+          <View style={{ height: 8 }} />
+          <LogoBadge size={60} />
+          <View style={{ alignItems: 'center', gap: 4 }}>
             <Text
               variant="displayLarge"
-              style={{ color: colors.onPrimary, textAlign: 'center' }}
+              style={{ textAlign: 'center' }}
               accessibilityRole="header"
             >
               {useSaved ? t('auth.signIn.welcomeBack') : t('auth.signIn.title')}
             </Text>
             <Text
               variant="bodyLarge"
-              style={{ color: colors.onPrimaryContainer, textAlign: 'center' }}
+              style={{ color: colors.onSurfaceVariant, textAlign: 'center' }}
             >
               {t('common.tagline')}
             </Text>
@@ -125,7 +125,7 @@ export default function SignIn() {
     >
       {useSaved && saved ? (
         <Card style={styles.saved}>
-          <Avatar emoji="🙂" size={52} />
+          <Avatar name={saved.name} size={52} />
           <View style={{ flex: 1, gap: 2 }}>
             {saved.name ? <Text variant="titleLarge">{saved.name}</Text> : null}
             <Text variant="bodyLarge" color="onSurfaceVariant">

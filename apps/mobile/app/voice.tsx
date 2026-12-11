@@ -1,5 +1,4 @@
-import * as Speech from 'expo-speech';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 import { ApiError } from '../src/api/client';
 import { api } from '../src/api/endpoints';
@@ -13,6 +12,7 @@ import { Screen } from '../src/components/Screen';
 import { Text } from '../src/components/Text';
 import { TextField } from '../src/components/TextField';
 import { useActiveProfile } from '../src/hooks/queries';
+import { useReadAloud } from '../src/hooks/useReadAloud';
 import { micStartMessage, speechErrorMessage, useSpeechInput } from '../src/hooks/useSpeechInput';
 import { useT } from '../src/i18n';
 import { errorMessage } from '../src/utils/errors';
@@ -54,19 +54,11 @@ export default function Voice() {
         : speech.interim
       : text;
 
-  useEffect(() => () => void Speech.stop(), []);
-
-  const speak = (s: string) => {
-    try {
-      void Speech.stop();
-      // Read in the language the text is written in (server answers can still be Bangla).
-      Speech.speak(s, { language: /[ঀ-৿]/.test(s) ? 'bn-BD' : 'en-US', rate: 0.9 });
-    } catch {
-      // text-to-speech is best effort; the answer is also shown on screen
-    }
-  };
+  const reader = useReadAloud();
+  const speak = (s: string) => reader.speak(s);
 
   const toggleMic = async () => {
+    reader.stop();
     setError(null);
     const r = await speech.toggle();
     if (r !== 'stopped') setMicBlocked(r === 'blocked');
@@ -99,7 +91,7 @@ export default function Voice() {
   };
 
   const reset = () => {
-    void Speech.stop();
+    reader.stop();
     setText('');
     setAnswer('');
     setError(null);

@@ -12,28 +12,35 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useT } from '../i18n';
-import { useAlerts, useMemberPhone } from '../hooks/queries';
+import { useAlerts, useMemberPhone, useNow } from '../hooks/queries';
 import { useSettings } from '../store/settings';
 import { colors } from '../theme/colors';
 import { motion } from '../theme/motion';
 import { MIN_TOUCH, radius } from '../theme/spacing';
 import { AccountMenu } from './AccountMenu';
-import { ContourLines, Wave } from './Decor';
 import { IconButton } from './IconButton';
 import { MemberSheet } from './MemberSheet';
 import { PressableScale } from './Motion';
 import { ProfileSwitcher } from './ProfileSwitcher';
+import { deviceHour, skyAt } from './SkyScene';
 import { Text } from './Text';
 
 /**
- * The shared TopBar of the family tabs (design.md, redesign/home_dashboard): an emerald panel with
- * faint contour lines and the drifting wave edge. On the left the white profile pill: whose routine
- * this is, with a crown for a Premium account, and for the owner a dropdown to switch family member.
- * On the right the language switch, the frosted bell and the ☰ tile that opens the account panel
- * (profile, settings, Premium). Scanning and asking about medicines live on Home and Vault.
+ * The shared TopBar of the family tabs: a quiet bar on the ivory page, with no panel or ornament.
+ * On the left the profile pill: whose routine this is, with a crown for a Premium account, and for
+ * the owner a dropdown to switch family member. On the right the language switch, the bell and the
+ * ☰ button that opens the account panel (profile, settings, Premium).
+ *
+ * On Home (`sky`) the bar takes the colour of the sky at this hour, so the day panel below runs on
+ * from it without a seam, and its icons turn light after dark.
  */
-export function TopBar() {
+export function TopBar({ sky: onSky = false }: { sky?: boolean }) {
   const t = useT();
+  const now = useNow();
+  const sky = onSky ? skyAt(deviceHour(now)) : null;
+  const dark = !!sky?.darkTop;
+  const bg = sky ? sky.top : colors.background;
+  const ink = dark ? '#FFFFFF' : colors.onSurface;
   const { data } = useAlerts();
   const { member, memberProfile } = useMemberPhone();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -41,19 +48,20 @@ export function TopBar() {
   const unread = (data?.alerts ?? []).filter((a) => !a.acknowledged).length;
 
   return (
-    <View style={styles.wrap}>
-      <StatusBar style="light" />
-      <View style={styles.green}>
-        <ContourLines />
+    <View style={[styles.wrap, { backgroundColor: bg }]}>
+      <StatusBar style={dark ? 'light' : 'dark'} />
+      <View>
         <SafeAreaView edges={['top']}>
           <View style={styles.row}>
             <ProfileSwitcher />
             <View style={{ flex: 1 }} />
-            <LanguageToggle />
+            <LanguageToggle dark={dark} />
             {member ? (
               // A member's own phone: no family alerts, scanning or AI, just this phone's menu.
               <IconButton
-                tone="glass"
+                tone="plain"
+                color={ink}
+                backdrop={bg}
                 icon="cog-outline"
                 label={t('member.menu')}
                 onPress={() => setMenuOpen(true)}
@@ -61,14 +69,18 @@ export function TopBar() {
             ) : (
               <>
                 <IconButton
-                  tone="glass"
+                  tone="plain"
+                  color={ink}
+                  backdrop={bg}
                   icon="bell-outline"
                   label={t('topBar.bell')}
                   badge={unread}
                   onPress={() => router.push('/alerts')}
                 />
                 <IconButton
-                  tone="glass"
+                  tone="plain"
+                  color={ink}
+                  backdrop={bg}
                   icon="menu"
                   label={t('topBar.menu')}
                   onPress={() => setAccountOpen(true)}
@@ -78,7 +90,6 @@ export function TopBar() {
           </View>
         </SafeAreaView>
       </View>
-      <Wave />
       {member ? (
         <MemberSheet
           visible={menuOpen}
@@ -94,7 +105,7 @@ export function TopBar() {
 
 /** The switch's track and knob (dp). The touch area is the full 56dp tall. */
 const LANG_TRACK_WIDTH = 76;
-const TRACK_HEIGHT = 36;
+const TRACK_HEIGHT = 34;
 const KNOB_INSET = 3;
 const KNOB_WIDTH = LANG_TRACK_WIDTH / 2 - KNOB_INSET;
 
@@ -103,7 +114,7 @@ const KNOB_WIDTH = LANG_TRACK_WIDTH / 2 - KNOB_INSET;
  * script, so it can be found from either language) with a white knob that slides to the language in
  * use. One tap flips it. Same effect as the choice in Settings.
  */
-function LanguageToggle() {
+function LanguageToggle({ dark }: { dark: boolean }) {
   const t = useT();
   const qc = useQueryClient();
   const reduce = useReducedMotion();
@@ -137,12 +148,18 @@ function LanguageToggle() {
       style={styles.langTouch}
       hitSlop={4}
     >
-      <View style={styles.track}>
+      <View style={[styles.track, dark && styles.trackDark]}>
         <Animated.View style={[styles.knob, knob]} />
-        <Text variant="labelLarge" style={[styles.langText, !english && styles.langTextOn]}>
+        <Text
+          variant="labelLarge"
+          style={[styles.langText, dark && styles.langTextDark, !english && styles.langTextOn]}
+        >
           বাং
         </Text>
-        <Text variant="labelLarge" style={[styles.langText, english && styles.langTextOn]}>
+        <Text
+          variant="labelLarge"
+          style={[styles.langText, dark && styles.langTextDark, english && styles.langTextOn]}
+        >
           EN
         </Text>
       </View>
@@ -163,9 +180,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.3)',
+    backgroundColor: colors.surfaceContainer,
   },
   knob: {
     position: 'absolute',
@@ -175,26 +190,32 @@ const styles = StyleSheet.create({
     height: TRACK_HEIGHT - KNOB_INSET * 2,
     borderRadius: radius.pill,
     backgroundColor: colors.surfaceContainerLowest,
+    shadowColor: '#1A1C1B',
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 1,
   },
   langText: {
     flex: 1,
     textAlign: 'center',
-    color: colors.onPrimary,
-    fontWeight: '700',
+    color: colors.onSurfaceVariant,
+    fontWeight: '600',
     fontSize: 12,
     lineHeight: 17,
   },
-  langTextOn: { color: colors.primary },
+  langTextOn: { color: colors.onSurface },
+  langTextDark: { color: 'rgba(255,255,255,0.75)' },
+  trackDark: { backgroundColor: 'rgba(255,255,255,0.14)' },
   wrap: { backgroundColor: colors.background },
-  green: { backgroundColor: colors.primary, overflow: 'hidden' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     paddingLeft: 20,
-    paddingRight: 14,
-    paddingTop: 12,
-    paddingBottom: 4,
+    paddingRight: 12,
+    paddingTop: 8,
+    paddingBottom: 0,
     minHeight: MIN_TOUCH + 8,
   },
 });

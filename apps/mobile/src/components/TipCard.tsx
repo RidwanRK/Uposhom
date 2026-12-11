@@ -202,7 +202,7 @@ export function TipCard({ now }: { now: number }) {
           <View style={styles.tipIcon}>
             <Icon name="lightbulb-on-outline" size={22} color="onTintSun" />
           </View>
-          <Text variant="titleMedium" style={{ flex: 1, color: colors.onTintSun }}>
+          <Text variant="titleMedium" style={{ flex: 1, color: colors.onSurfaceVariant }}>
             {t('tips.today')}
           </Text>
         </View>
@@ -212,7 +212,7 @@ export function TipCard({ now }: { now: number }) {
             <Text variant="bodyLarge" style={styles.tipTitle}>
               {lang === 'en' ? tip.titleEn : tip.title}
             </Text>
-            <Text variant="bodyLarge" style={{ color: colors.onTintSun }}>
+            <Text variant="bodyLarge" style={{ color: colors.onSurfaceVariant }}>
               {lang === 'en' ? tip.textEn : tip.text}
             </Text>
           </Animated.View>
@@ -245,26 +245,28 @@ export function TipCard({ now }: { now: number }) {
 
 const styles = StyleSheet.create({
   tip: {
-    backgroundColor: colors.tintSun,
-    borderRadius: radius.lg,
-    padding: 16,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    borderRadius: radius.xl,
+    padding: 18,
     gap: 10,
     overflow: 'hidden',
   },
   tipHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   tipIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceContainerLowest,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.tintSun,
     alignItems: 'center',
     justifyContent: 'center',
   },
   body: { gap: 4 },
-  tipTitle: { color: colors.onTintSun, fontWeight: '700' },
+  tipTitle: { color: colors.onSurface, fontWeight: '600' },
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
   measureText: { position: 'absolute', left: 0, right: 0, top: 0 },
   dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'rgba(124,74,0,0.28)' },
-  dotOn: { width: 18, backgroundColor: colors.onTintSun },
+  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.surfaceContainerHighest },
+  dotOn: { width: 16, backgroundColor: colors.primary },
 });

@@ -123,7 +123,7 @@ export default function Schedule() {
       showsVerticalScrollIndicator={false}
     >
       <View style={{ gap: 2 }}>
-        <Text variant="headlineLarge" accessibilityRole="header">
+        <Text variant="displayLarge" accessibilityRole="header">
           {t('schedule.title')}
         </Text>
         {profile ? (
@@ -252,7 +252,7 @@ function Stat({ value, label, color }: { value: number; label: string; color: st
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingTop: 4, gap: 16, paddingBottom: 32 },
+  content: { paddingHorizontal: 20, paddingTop: 16, gap: 18, paddingBottom: 32 },
   strip: { marginHorizontal: -20 },
   stripContent: { paddingHorizontal: 20, gap: CHIP_GAP },
   chip: {

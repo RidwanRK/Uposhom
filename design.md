@@ -1,113 +1,109 @@
 ---
-name: "উপশম (Uposhom) — Botanical Emerald Care"
-description: "A vibrant, tactile, and animated Bangla-first family healthcare design system pairing emerald green and warm amber-terracotta accents with rounded Bangla typography and joyful micro-interactions."
+name: "উপশম (Uposhom) — Evergreen & Ivory"
+description: "A calm, refined Bangla-first family healthcare design system: deep evergreen and champagne on a warm ivory canvas, one typeface, hairline edges and restrained motion."
 ---
 
-# উপশম (Uposhom) — Botanical Emerald Care Design System
+# উপশম (Uposhom) — Evergreen & Ivory Design System
 
 ## Overview
 
-**উপশম (Uposhom)** is a Bangla-first personal and family medication and healthcare companion built for mobile caregivers, elderly dependents, and local pharmacies in Bangladesh. Leaving behind sterile, flat clinical templates, this **Botanical Emerald Care** redesign pairs trustworthy **Emerald Green** (`#00614F` / `#0D7C66`) with warm **Amber-Terracotta** accents, crisp botanical mist surfaces, colorful meal-time and family-member pastel tiles, and tactile **28px squircle** cards. Every interaction feels alive and reassuring—featuring animated adherence rings, shimmer/progress loading bars, morphing dose status pills, pulsing caregiver alerts, and spring-press feedback—while preserving **56px+ elderly-friendly touch targets** and high-contrast light-mode readability.
+**উপশম (Uposhom)** is a Bangla-first personal and family medication companion for caregivers, elderly dependents and local pharmacies in Bangladesh. The **Evergreen & Ivory** system is deliberately quiet: a warm ivory canvas, white cards with hairline edges, a deep **Evergreen** (`#1F4A3D`) for trust and primary actions, and a sparing **Champagne bronze** (`#8A6A3E`) accent. There are no illustrated scenes, waves, contour lines or emoji faces; hierarchy comes from typography, spacing and a few well-placed dark evergreen panels. **56dp touch targets** and high-contrast text are kept for elderly users.
 
 ## Colors
 
-The palette anchors on **Emerald Green** (`primary: #00614F`, `primary-container: #0D7C66`) for healthcare trust, hero headers, and primary actions, paired with warm **Amber-Terracotta** (`secondary: #9E4300`) for energetic highlights and **Cerulean** (`tertiary: #00647D`) for clinical insights and lab metrics, resting on a crisp botanical canvas (`background: #F6FAF7`, `surface-container-lowest: #FFFFFF`). Six vibrant pastel tint pairs differentiate morning, noon, evening, and night meal buckets as well as family member cards at a glance.
+The palette anchors on **Evergreen** (`primary: #1F4A3D`) for primary actions, the active tab and the Home day panel, with **Champagne bronze** (`secondary: #8A6A3E`, `secondary-container: #E9DCC4`) as a rare warm accent (Premium, "due now") and **Slate** (`tertiary: #3D5A6C`) for information. Everything rests on **Ivory** (`background: #F7F5F0`) with white cards (`surface-container-lowest`). The six tint pairs are low-chroma, so neighbouring tiles are told apart without a sticker-sheet look.
 
-- **Primary (`#00614F`) & Primary Container (`#0D7C66`)**: Hero headers, primary buttons, active navigation pill, and core healthcare actions.
-- **Secondary (`#9E4300`) & Secondary Container (`#FF8843`)**: Warm energetic accents, highlights, and companion chart bars.
-- **Tertiary (`#00647D`) & Tertiary Container (`#007F9D`)**: Lab report explainers, voice/AI assistant accents, and informational banners.
-- **Semantic Status**: `taken` (`#006C4B`), `snooze` (`#B45309`), `skip` (`#3E4945`), and `emergency` (`#BA1A1A`) are strictly reserved for clinical states and never used decoratively.
+- **Primary (`#1F4A3D`)**: primary buttons, selected states, the Home day panel.
+- **Secondary (`#8A6A3E` / `#E9DCC4`)**: sparing warm highlights; never large fills.
+- **Tertiary (`#3D5A6C`)**: informational banners, lab insights, "later today".
+- **Semantic Status**: `taken` (`#2E6B4F`), `snooze` (`#9A6416`), `skip` (`#5B5F5C`) and `emergency` (`#B3261E`) are reserved for clinical states and never used decoratively.
 
 ```yaml
 colors:
-  primary: "#00614F"
+  primary: "#1F4A3D"
   on-primary: "#FFFFFF"
-  primary-container: "#0D7C66"
-  on-primary-container: "#BBFFE9"
-  secondary: "#9E4300"
+  primary-container: "#2E5E4F"
+  on-primary-container: "#DCEAE3"
+  secondary: "#8A6A3E"
   on-secondary: "#FFFFFF"
-  secondary-container: "#FF8843"
-  on-secondary-container: "#692B00"
-  tertiary: "#00647D"
+  secondary-container: "#E9DCC4"
+  on-secondary-container: "#4A3518"
+  tertiary: "#3D5A6C"
   on-tertiary: "#FFFFFF"
-  tertiary-container: "#007F9D"
-  on-tertiary-container: "#FAFDFF"
-  error: "#BA1A1A"
+  tertiary-container: "#55748A"
+  on-tertiary-container: "#F6F9FB"
+  error: "#B3261E"
   on-error: "#FFFFFF"
-  error-container: "#FFDAD6"
-  on-error-container: "#93000A"
-  background: "#F6FAF7"
-  on-background: "#181D1B"
-  surface: "#F6FAF7"
-  surface-dim: "#D7DBD8"
-  surface-bright: "#F6FAF7"
+  error-container: "#F8E5E2"
+  on-error-container: "#7A1712"
+  background: "#F7F5F0"
+  on-background: "#1A1C1B"
+  surface-dim: "#D6D1C7"
+  surface-bright: "#FBFAF7"
   surface-container-lowest: "#FFFFFF"
-  surface-container-low: "#F0F5F1"
-  surface-container: "#EBEFEB"
-  surface-container-high: "#E5E9E6"
-  surface-container-highest: "#DFE3E0"
-  on-surface: "#181D1B"
-  surface-variant: "#D9E5DF"
-  on-surface-variant: "#3E4945"
-  outline: "#6E7A75"
-  outline-variant: "#BDC9C4"
-  taken: "#006C4B"
+  surface-container-low: "#F2EFE9"
+  surface-container: "#ECE8E1"
+  surface-container-high: "#E5E1D9"
+  surface-container-highest: "#DDD8CF"
+  on-surface: "#1A1C1B"
+  surface-variant: "#ECE8E1"
+  on-surface-variant: "#5B5F5C"
+  outline: "#8C908B"
+  outline-variant: "#E3DFD7"
+  taken: "#2E6B4F"
   on-taken: "#FFFFFF"
-  taken-soft: "#D7F9E9"
-  on-taken-soft: "#003825"
-  snooze: "#B45309"
+  taken-soft: "#E4EFE8"
+  on-taken-soft: "#173D2B"
+  snooze: "#9A6416"
   on-snooze: "#FFFFFF"
-  snooze-soft: "#FEF3C7"
-  on-snooze-soft: "#78350F"
-  skip: "#3E4945"
-  skip-soft: "#DFE3E0"
-  emergency: "#BA1A1A"
+  snooze-soft: "#F6EEDD"
+  on-snooze-soft: "#5C3B0B"
+  skip: "#5B5F5C"
+  skip-soft: "#ECE8E1"
+  emergency: "#B3261E"
   on-emergency: "#FFFFFF"
-  emergency-soft: "#FFDAD6"
-  on-emergency-soft: "#690005"
-  tint-sun: "#FFF3D1"
-  on-tint-sun: "#7C4A00"
-  tint-peach: "#FFE6D8"
-  on-tint-peach: "#9A3412"
-  tint-sky: "#DFF1FF"
-  on-tint-sky: "#00527A"
-  tint-lilac: "#EFE8FF"
-  on-tint-lilac: "#5236A8"
-  tint-mint: "#DDF7EC"
-  on-tint-mint: "#005138"
-  tint-rose: "#FFE4EA"
-  on-tint-rose: "#9E1B3B"
+  emergency-soft: "#F8E5E2"
+  on-emergency-soft: "#6E130E"
+  tint-sun: "#F4EEE1"
+  on-tint-sun: "#6E5320"
+  tint-peach: "#F4EBE5"
+  on-tint-peach: "#7E4429"
+  tint-sky: "#E9EEF1"
+  on-tint-sky: "#2E4D60"
+  tint-lilac: "#EEECF2"
+  on-tint-lilac: "#4A4366"
+  tint-mint: "#E7EFEA"
+  on-tint-mint: "#1F4A3D"
+  tint-rose: "#F4E9EB"
+  on-tint-rose: "#7A3341"
 ```
 
 ## Typography
 
-A three-family pairing balances warm Bangla friendliness with crisp clinical legibility:
-- **Baloo Da 2** (`headline`): Rounded, joyful Bengali display letterforms for greetings, screen titles, and section headers.
-- **Hind Siliguri** (`body`): Generous x-height and clean matra rendering (`1.45x` line-height) for medication names, instructions, and UI labels.
-- **JetBrains Mono** (`mono`): Tabular numerals for countdown timers, dosage strengths, adherence percentages, and lab metrics.
+One family, **Hind Siliguri**, carries every role in both scripts. Hierarchy comes from size, weight (Regular 400 to Bold 700) and slightly negative tracking on headlines, never from a second display face. Numbers (times, doses, percentages, lab values) use tabular figures of the same family, so they align without a monospace look.
 
 ```yaml
 typography:
   display-lg:
-    fontFamily: "Baloo Da 2"
+    fontFamily: "Hind Siliguri"
     fontSize: 36px
     fontWeight: 700
     lineHeight: 44px
     letterSpacing: -0.5px
   display-lg-mobile:
-    fontFamily: "Baloo Da 2"
+    fontFamily: "Hind Siliguri"
     fontSize: 24px
     fontWeight: 700
     lineHeight: 32px
     letterSpacing: -0.25px
   headline-lg:
-    fontFamily: "Baloo Da 2"
+    fontFamily: "Hind Siliguri"
     fontSize: 22px
     fontWeight: 700
     lineHeight: 30px
     letterSpacing: -0.2px
   headline-md:
-    fontFamily: "Baloo Da 2"
+    fontFamily: "Hind Siliguri"
     fontSize: 18px
     fontWeight: 600
     lineHeight: 26px
@@ -142,12 +138,12 @@ typography:
     fontWeight: 600
     lineHeight: 16px
   mono-lg:
-    fontFamily: "JetBrains Mono"
+    fontFamily: "Hind Siliguri"
     fontSize: 24px
     fontWeight: 700
     lineHeight: 30px
   mono-sm:
-    fontFamily: "JetBrains Mono"
+    fontFamily: "Hind Siliguri"
     fontSize: 12px
     fontWeight: 600
     lineHeight: 17px
@@ -170,26 +166,26 @@ spacing:
 
 ## Elevation & Depth
 
-Hierarchy relies on **tonal surface stepping** (`background #F6FAF7` -> `surface-container-low #F0F5F1` -> `surface-container-lowest #FFFFFF`) paired with **1.5px soft tinted borders** (`outline-variant`) and emerald-tinted ambient shadows (`rgba(0, 97, 79, 0.08)`). Interactive floating chrome (the bottom `TabBar` dock and sticky `ActionBar`) rises cleanly above scrolling cards with a deeper emerald shadow (`0 12px 28px -6px rgba(0, 97, 79, 0.18)`).
+Depth comes from **white cards on the ivory page** with a **1px hairline** (`outline-variant #E3DFD7`). Shadows are neutral and barely there (`rgba(26,28,27,0.04)` for cards); only floating chrome (the bottom tab bar, sheets and menus) lifts further (`0 8px 24px rgba(26,28,27,0.08)`). Headers are flat on the page: no coloured panels or wave edges.
 
 ## Shapes
 
-**Tactile Squircle** geometry eliminates harsh 90-degree corners: primary cards use `28px` (`xl`) super-elliptical radii, nested tiles and input fields use `16px` (`md`)–`20px` (`lg`), and buttons, status pills, progress bars, and the floating navigation dock use full `9999px` (`full`) capsules.
+Restrained, consistent corners: cards use `20px` (`xl`), nested tiles and inputs `14px` (`md`) to `16px` (`lg`), buttons `14px`, small chips `10px` (`sm`). Only status pills, progress bars and avatars are full circles or capsules.
 
 ```yaml
 rounded:
-  sm: 12px
-  DEFAULT: 16px
-  md: 16px
-  lg: 20px
-  xl: 28px
+  sm: 10px
+  DEFAULT: 14px
+  md: 14px
+  lg: 16px
+  xl: 20px
   full: 9999px
 ```
 
 ## Motion & Micro-interaction
 
 Motion makes healthcare feel attentive and alive without overwhelming the user:
-- **Animated Wave & Progress**: Hero headers feature subtle organic wave motion, adherence rings smoothly sweep to their target percentage on mount, and top/inline loading bars use a smooth shimmer sweep during sync or refresh.
+- **Progress**: adherence rings sweep to their target on mount and loading bars use a soft shimmer during sync. Nothing decorative moves on its own.
 - **Morphing Status Pills & Haptic Scale**: Tapping "খেয়েছি" (I took it) triggers a tactile `scale(0.96)` spring press, morphs the status pill from amber/pending to emerald `taken` with a checkmark pop, and increments the live adherence bar.
 - **Pulsing Live Signals**: Unacknowledged missed-dose indicators and active voice/sync dots pulse gently (`1.0 -> 1.45` scale with fading ring).
 - **Accessibility**: All continuous or decorative animations honour `prefers-reduced-motion: reduce`, collapsing to instant state transitions.
@@ -216,7 +212,7 @@ motion:
 
 ## Voice & Content Strategy
 
-- **Tone**: Warm, encouraging, and crystal-clear—speaking like a caring family doctor in plain Bangla (`সহজ বাংলা`) with bilingual English sub-labels for drug generics and clinical terms.
+- **Tone**: Calm, warm and crystal-clear—speaking like a caring family doctor in plain Bangla (`সহজ বাংলা`) with bilingual English sub-labels for drug generics and clinical terms.
 - **Verb-First Actions**: Buttons name the exact outcome (`খেয়েছি`, `১৫ মিনিট পরে`, `প্রেসক্রিপশন স্ক্যান`, `কাছের ফার্মেসি খুঁজুন`), never vague "OK" or "Submit".
 - **Numbers & Time**: Always pair Bangla part-of-day words (`সকাল`, `দুপুর`, `বিকাল`, `রাত`) with Bangla digits (`০৮:৩০`) and tabular numerals (`tabular-nums`) for counts and prices (`৳৫.০০`).
 - **Clinical Safety**: Clearly surface allergy alerts, non-diagnosis disclaimers, and `999` emergency paths without burying them in fine print.

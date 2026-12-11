@@ -9,7 +9,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { colors } from '../theme/colors';
 import { motion } from '../theme/motion';
-import { MIN_TOUCH, elevation, radius } from '../theme/spacing';
+import { MIN_TOUCH, radius } from '../theme/spacing';
 import { Text } from './Text';
 
 interface Props<T extends string> {
@@ -21,8 +21,7 @@ interface Props<T extends string> {
 }
 
 /**
- * design.md tabs-horizontal / implementation-guide SlidingSegmentedControl: a capsule track with a
- * pill that glides to the chosen option (40ms tactile delay, then 360ms). Each option is 56dp tall.
+ * design.md tabs-horizontal: a soft stone track with a white raised segment that glides to the chosen option (40ms tactile delay, then 360ms). Each option is 56dp tall.
  */
 export function Segmented<T extends string>({
   options,
@@ -70,7 +69,7 @@ export function Segmented<T extends string>({
         const fg = selected
           ? dark
             ? colors.primary
-            : colors.onPrimary
+            : colors.onSurface
           : dark
             ? colors.onPrimary
             : colors.onSurfaceVariant;
@@ -92,7 +91,7 @@ export function Segmented<T extends string>({
           >
             <Text
               variant="labelLarge"
-              style={{ color: fg, textAlign: 'center' }}
+              style={{ color: fg, textAlign: 'center', fontWeight: selected ? '600' : '500' }}
             >
               {o.label}
             </Text>
@@ -106,7 +105,7 @@ export function Segmented<T extends string>({
 const styles = StyleSheet.create({
   track: {
     flexDirection: 'row',
-    borderRadius: radius.pill,
+    borderRadius: radius.md,
     padding: 4,
     gap: 4,
     backgroundColor: colors.surfaceContainer,
@@ -121,16 +120,23 @@ const styles = StyleSheet.create({
     top: 4,
     bottom: 4,
     left: 0,
-    borderRadius: radius.pill,
+    borderRadius: radius.sm,
   },
-  pillLight: { backgroundColor: colors.primary, ...elevation.card },
+  pillLight: {
+    backgroundColor: colors.surfaceContainerLowest,
+    shadowColor: '#1A1C1B',
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 1 },
+    elevation: 1,
+  },
   pillDark: { backgroundColor: colors.surfaceContainerLowest },
   seg: {
     flex: 1,
     minHeight: MIN_TOUCH,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: radius.pill,
+    borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },

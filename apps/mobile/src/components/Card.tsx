@@ -41,8 +41,8 @@ const TONES: Record<Tone, string> = {
 };
 
 /**
- * design.md card-elevated: a 28dp squircle with a 1.5dp outline-variant edge. White cards rest on
- * the emerald ambient shadow; tinted cards sit flat on the page like pastel tiles.
+ * design.md card-elevated: a 20dp card. White cards carry a hairline outline-variant edge and a
+ * barely-there shadow; tinted cards sit flat on the page with no edge at all.
  */
 export function Card({ tone = 'surface', borderColor, style, ...rest }: Props) {
   const white = tone === 'surface';
@@ -53,9 +53,9 @@ export function Card({ tone = 'surface', borderColor, style, ...rest }: Props) {
         {
           backgroundColor: TONES[tone],
           borderRadius: radius.xl,
-          padding: 16,
-          borderWidth: borderColor ? 2 : BORDER_WIDTH,
-          borderColor: borderColor ?? (white ? colors.outlineVariant : 'rgba(189,201,196,0.6)'),
+          padding: 18,
+          borderWidth: borderColor ? 1.5 : white ? BORDER_WIDTH : 0,
+          borderColor: borderColor ?? colors.outlineVariant,
         },
         white ? elevation.card : null,
         style,

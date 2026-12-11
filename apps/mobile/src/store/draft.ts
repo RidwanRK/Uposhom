@@ -12,10 +12,11 @@ export interface DraftItem {
   mealRelation: ExtractedItem['mealRelation'];
   durationDays: number;
   pillCount?: number;
-  /** 0-1. Manually added items are 1: a person typed them. */
+  /** 0-1. Items added on the confirm screen are 1: a person typed them from the prescription. */
   confidence: number;
   /** Only a person can turn this on, never the AI (design.md 6.3). Always starts false. */
   isCritical: boolean;
+  /** Added on the confirm screen (a medicine the scan missed), not read from the photo. */
   manual: boolean;
 }
 
@@ -24,13 +25,16 @@ interface DraftState {
   imageUri: string | null;
   transcript: string;
   items: DraftItem[];
+  /**
+   * A scanned prescription's draft. There is no other way in: medicines come only from a
+   * prescription, so the confirm screen always has a draft and its photo.
+   */
   start: (d: {
-    draftId: string | null;
+    draftId: string;
     imageUri: string;
     transcript: string;
     items: ExtractedItem[];
   }) => void;
-  startManual: () => void;
   update: (key: string, patch: Partial<DraftItem>) => void;
   add: () => void;
   remove: (key: string) => void;
@@ -79,8 +83,6 @@ export const useDraft = create<DraftState>((set) => ({
         manual: false,
       })),
     }),
-
-  startManual: () => set({ draftId: null, imageUri: null, transcript: '', items: [blankItem()] }),
 
   update: (key, patch) =>
     set((s) => ({ items: s.items.map((i) => (i.key === key ? { ...i, ...patch } : i)) })),

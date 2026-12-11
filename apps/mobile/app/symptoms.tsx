@@ -1,20 +1,23 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { MAX_JOURNAL_QUESTIONS, type DoctorSummary } from '@uposhom/shared';
+import { MAX_JOURNAL_QUESTIONS, type CareAdvice, type DoctorSummary } from '@uposhom/shared';
 import { api } from '../src/api/endpoints';
 import { Button } from '../src/components/Button';
 import { Card } from '../src/components/Card';
 import { EmergencyModal } from '../src/components/EmergencyModal';
 import { Header } from '../src/components/Header';
 import { MicOrb } from '../src/components/MicOrb';
-import { Banner, Disclaimer } from '../src/components/Misc';
+import { Badge } from '../src/components/Chip';
+import { Banner, Disclaimer, IconTile } from '../src/components/Misc';
 import { Screen } from '../src/components/Screen';
 import { Text } from '../src/components/Text';
 import { TextField } from '../src/components/TextField';
 import { useActiveProfile } from '../src/hooks/queries';
+import { useReadAloud } from '../src/hooks/useReadAloud';
 import { micStartMessage, speechErrorMessage, useSpeechInput } from '../src/hooks/useSpeechInput';
-import { useT } from '../src/i18n';
+import { type TFn, useLang, useT } from '../src/i18n';
+import { useSettings } from '../src/store/settings';
 import { toBn } from '../src/utils/bangla';
 import { errorMessage } from '../src/utils/errors';
 import { checkRedFlag } from '../src/utils/redflag';
@@ -30,11 +33,19 @@ type Phase = 'describe' | 'question' | 'summary';
  *  - After the complaint, the AI asks the follow-up questions a doctor would ask for that problem, one at a
  *    time, at most ten, each answered by voice or text and skippable. The total is an estimate that can
  *    change as the answers come in. Every question and answer is kept with the summary.
+ *  - Every question is read aloud as well as shown (the opening prompt, each follow-up question and the
+ *    emergency warning), unless the person turned that off in Settings; "Read again" repeats it. When the
+ *    last answer was spoken, the microphone opens by itself once the next question has been read, so a
+ *    person can go through the questions by voice alone. Sending is still a tap, after seeing the text.
+ *  - A finished journal says which department to see and how soon (summary.care), worked out on the
+ *    server from this journal and the person's entries of the last two weeks. It is shown first and
+ *    read aloud: people often cannot tell which kind of doctor their problem needs.
  *  - The red-flag check is a deterministic keyword match that runs on the phone before anything is sent,
  *    and the server runs the same guard before any AI call.
  */
 export default function Symptoms() {
   const t = useT();
+  const lang = useLang();
   const { profile } = useActiveProfile();
   const [phase, setPhase] = useState<Phase>('describe');
   const [text, setText] = useState('');
@@ -46,11 +57,18 @@ export default function Symptoms() {
   const [error, setError] = useState<string | null>(null);
   const [micBlocked, setMicBlocked] = useState(false);
   const [emergency, setEmergency] = useState<{ message?: string; dial?: string } | null>(null);
+  const readAloud = useSettings((s) => s.readAloud);
+  const reader = useReadAloud();
+  /** Some of the answer being written was spoken. */
+  const spokeThisAnswer = useRef(false);
+  /** The last answer sent was spoken: listen again once the next question has been read. */
+  const handsFree = useRef(false);
 
   const speech = useSpeechInput({
     onText: (heard) => {
       setText((prev) => (prev.trim() ? `${prev.trim()} ${heard}` : heard));
       setChannel('VOICE');
+      spokeThisAnswer.current = true;
     },
     onError: (err) => setError(speechErrorMessage(err, t)),
   });
@@ -65,6 +83,8 @@ export default function Symptoms() {
       : text;
 
   const toggleMic = async () => {
+    // The microphone must not hear the phone reading the question.
+    reader.stop();
     setError(null);
     const r = await speech.toggle();
     if (r !== 'stopped') setMicBlocked(r === 'blocked');
@@ -72,14 +92,32 @@ export default function Symptoms() {
     if (msg) setError(msg);
   };
 
+  /** Reads text aloud (when that is on), then listens for the answer if `listenAfter`. */
+  const say = (q: string, listenAfter = false) => {
+    if (!readAloud) return;
+    reader.speak(q, { onFinish: listenAfter ? () => void toggleMic() : undefined });
+  };
+
+  // The opening question is read when the screen opens.
+  useEffect(() => {
+    say(t('symptoms.prompt'));
+  }, []);
+
+  const raiseEmergency = (message: string | undefined, dial: string | undefined) => {
+    setEmergency({ message, dial });
+    // Read the same words the warning shows (EmergencyModal: the dictionary text in English).
+    say(lang === 'en' ? t('emergency.message') : message || t('emergency.message'));
+  };
+
   const submit = async (opts: { skip?: boolean } = {}) => {
     if (!profile) return;
     const input = text.trim();
     if (!opts.skip && !input) return setError(t('symptoms.emptyInput'));
+    reader.stop();
 
     // Deterministic red-flag guard first, on the phone, before anything is sent.
     if (!opts.skip && checkRedFlag(input).isRedFlag) {
-      setEmergency({ message: t('emergency.message'), dial: 'tel:999' });
+      raiseEmergency(t('emergency.message'), 'tel:999');
       return;
     }
 
@@ -94,11 +132,14 @@ export default function Symptoms() {
         skip: opts.skip,
       });
       if (r.isRedFlag) {
-        setEmergency({ message: r.alertMessage, dial: r.emergencyDial });
+        raiseEmergency(r.alertMessage, r.emergencyDial);
         return;
       }
       setSessionId(r.sessionId ?? sessionId);
       setText('');
+      // A skip says nothing about voice or typing: keep listening the way the person last answered.
+      if (!opts.skip) handsFree.current = spokeThisAnswer.current;
+      spokeThisAnswer.current = false;
       if (r.nextQuestion) {
         setQuestion({
           text: r.nextQuestion,
@@ -106,9 +147,11 @@ export default function Symptoms() {
           total: r.questionTotal ?? MAX_JOURNAL_QUESTIONS,
         });
         setPhase('question');
+        say(r.nextQuestion, handsFree.current);
       } else if (r.summary) {
         setSummary(r.summary);
         setPhase('summary');
+        if (r.summary.care) say(careSpeech(r.summary.care, lang, t));
       }
     } catch (e) {
       setError(errorMessage(e, t));
@@ -118,6 +161,9 @@ export default function Symptoms() {
   };
 
   const restart = () => {
+    spokeThisAnswer.current = false;
+    handsFree.current = false;
+    say(t('symptoms.prompt'));
     setPhase('describe');
     setText('');
     setSessionId(undefined);
@@ -174,6 +220,13 @@ export default function Symptoms() {
               <Text variant="headlineSmall" style={{ textAlign: 'center' }}>
                 {t('symptoms.prompt')}
               </Text>
+              <ReadAgain
+                speaking={reader.speaking}
+                disabled={recording || transcribing}
+                onRead={() => reader.speak(t('symptoms.prompt'))}
+                onStop={reader.stop}
+                align="center"
+              />
             </Card>
             <MicOrb
               active={recording}
@@ -209,6 +262,12 @@ export default function Symptoms() {
             <Text variant="titleLarge" color="onSurface" accessibilityLiveRegion="polite">
               {question.text}
             </Text>
+            <ReadAgain
+              speaking={reader.speaking}
+              disabled={recording || transcribing}
+              onRead={() => reader.speak(question.text)}
+              onStop={reader.stop}
+            />
           </Card>
         ) : null}
 
@@ -252,6 +311,7 @@ export default function Symptoms() {
 
         {phase === 'summary' && summary ? (
           <View style={{ gap: 12 }}>
+            {summary.care ? <CareCard care={summary.care} /> : null}
             <Text variant="headlineSmall">{t('symptoms.summaryTitle')}</Text>
             <Card style={{ gap: 6 }}>
               <Line label={t('doctorSummary.symptoms')} value={summary.symptoms} />
@@ -289,9 +349,96 @@ export default function Symptoms() {
         visible={!!emergency}
         message={emergency?.message}
         dial={emergency?.dial}
-        onDismiss={() => setEmergency(null)}
+        onDismiss={() => {
+          reader.stop();
+          setEmergency(null);
+        }}
       />
     </>
+  );
+}
+
+/** The reason in the app's language, or the other one when only that was given. */
+function careReason(care: CareAdvice, lang: string): string | undefined {
+  return lang === 'en' ? (care.reasonEn ?? care.reasonBn) : (care.reasonBn ?? care.reasonEn);
+}
+
+/** What is read aloud when the advice appears: how soon, which doctor, and why. */
+function careSpeech(care: CareAdvice, lang: string, t: TFn): string {
+  return [
+    `${t('care.title')}.`,
+    t(`care.urgency.${care.urgency}`),
+    `${t(`care.dept.${care.department}`)}.`,
+    careReason(care, lang) ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+const CARE_TONE = { WATCH: 'mint', ROUTINE: 'sun', SOON: 'amber' } as const;
+const CARE_BADGE = { WATCH: 'green', ROUTINE: 'primary', SOON: 'amber' } as const;
+
+/** Which department to see and how soon, for the person (the doctor's summary leaves it out). */
+function CareCard({ care }: { care: CareAdvice }) {
+  const t = useT();
+  const lang = useLang();
+  const reason = careReason(care, lang);
+  return (
+    <Card tone={CARE_TONE[care.urgency]} style={{ gap: 10 }} accessibilityLiveRegion="polite">
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <IconTile icon="doctor" tint="sky" size={44} />
+        <Text variant="titleMedium" color="onSurface" style={{ flex: 1 }}>
+          {t('care.title')}
+        </Text>
+        <Badge tone={CARE_BADGE[care.urgency]} label={t(`care.badge.${care.urgency}`)} />
+      </View>
+      <Text variant="bodyLarge" color="onSurface">
+        {t(`care.urgency.${care.urgency}`)}
+      </Text>
+      <Text variant="headlineSmall" color="onSurface">
+        {t(`care.dept.${care.department}`)}
+      </Text>
+      {care.alsoDepartment ? (
+        <Text variant="bodyLarge">
+          {t('care.also', { dept: t(`care.dept.${care.alsoDepartment}`) })}
+        </Text>
+      ) : null}
+      {reason ? <Text variant="bodyLarge">{reason}</Text> : null}
+      {care.symptomDays > 1 ? (
+        <Text variant="bodyMedium">
+          {t('care.repeatDays', { n: toBn(care.symptomDays), days: toBn(care.windowDays) })}
+        </Text>
+      ) : null}
+      <Text variant="caption">{t('care.disclaimer')}</Text>
+    </Card>
+  );
+}
+
+/** Reads the question on screen again, or stops reading it. */
+function ReadAgain({
+  speaking,
+  disabled,
+  onRead,
+  onStop,
+  align = 'flex-start',
+}: {
+  speaking: boolean;
+  align?: 'center' | 'flex-start';
+  disabled?: boolean;
+  onRead: () => void;
+  onStop: () => void;
+}) {
+  const t = useT();
+  return (
+    <View style={{ alignSelf: align }}>
+      <Button
+        label={speaking ? t('symptoms.stopReading') : t('symptoms.readAgain')}
+        icon={speaking ? 'volume-off' : 'volume-high'}
+        variant="secondary"
+        disabled={disabled}
+        onPress={speaking ? onStop : onRead}
+      />
+    </View>
   );
 }
 
