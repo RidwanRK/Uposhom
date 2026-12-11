@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkDone: { backgroundColor: colors.primary },
-  checkOpen: { backgroundColor: colors.tintMint, borderWidth: 1.5, borderColor: colors.primary },
+  checkOpen: { backgroundColor: colors.tintMint, borderWidth: 1, borderColor: colors.primary },
   rowAction: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -294,7 +294,7 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 16,
     borderRadius: radius.xl,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: colors.outlineVariant,
   },

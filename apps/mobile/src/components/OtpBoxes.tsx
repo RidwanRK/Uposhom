@@ -87,7 +87,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 66,
     borderRadius: radius.md,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: colors.outlineVariant,
     backgroundColor: colors.surfaceContainerLowest,
     alignItems: 'center',

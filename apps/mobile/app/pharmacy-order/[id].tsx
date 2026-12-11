@@ -481,7 +481,7 @@ function Choice({
         flex: 1,
         minHeight: MIN_TOUCH,
         borderRadius: radius.pill,
-        borderWidth: 1.5,
+        borderWidth: 1,
         borderColor: selected ? on.fg : colors.outline,
         backgroundColor: selected ? on.bg : colors.surface,
         alignItems: 'center',

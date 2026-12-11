@@ -227,7 +227,7 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 10,
     borderRadius: radius.lg,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: colors.outlineVariant,
   },
   codeBox: {

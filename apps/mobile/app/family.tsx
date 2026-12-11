@@ -110,7 +110,7 @@ function ProfileCard({
       <Card borderColor={missed ? colors.snooze : undefined} style={styles.card}>
         <View style={styles.topRow}>
           <Avatar
-            emoji={profile.avatar}
+            name={profile.name}
             size={56}
             bg={tints[tint].bg}
             border={colors.outlineVariant}

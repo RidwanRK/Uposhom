@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
+  interpolate,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -9,141 +10,56 @@ import Animated, {
   withRepeat,
   withSequence,
   withTiming,
-  type SharedValue,
 } from 'react-native-reanimated';
-import Svg, {
-  Circle,
-  Defs,
-  G,
-  LinearGradient,
-  Path,
-  RadialGradient,
-  Rect,
-  Stop,
-} from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { colors } from '../theme/colors';
 
 /**
- * The scenery behind Home's day arc, drawn from the device's own clock: a sky that blends through
- * night, dawn, day, sunset and dusk, drifting clouds, a few birds by day, twinkling stars by night,
- * a warm glow on the horizon at sunrise and sunset, and green hills with trees along the bottom.
+ * The light behind Home's day panel, drawn from the device's own clock in the app's own palette.
+ *
+ * - Day: a pale sage-to-ivory wash that dissolves into the page, a gold sun with a soft bloom and a
+ *   few slow, out-of-focus light motes.
+ * - Dawn and dusk: champagne, apricot and dusty-rose tones, passing through to the night.
+ * - Night: deep evergreen with a faint moonlit mist on the horizon, fine twinkling stars and, now
+ *   and then, a single thin shooting star.
+ *
  * Decoration only: hidden from screen readers and still when reduced motion is on.
  */
 
-// ---------------------------------------------------------------- the sky through the day
+// ---------------------------------------------------------------- the light through the day
 
 interface SkyKey {
   h: number;
   top: string;
   mid: string;
   bottom: string;
-  cloud: string;
-  cloudAlpha: number;
-  hillBack: string;
-  hillFront: string;
-  /** Sunrise / sunset glow on the horizon, 0..1. */
-  glow: number;
+  /** The sun (or moon) and its trail. */
+  accent: string;
+  /** How much of the starfield shows, 0..1. */
+  night: number;
 }
 
 const NIGHT: Omit<SkyKey, 'h'> = {
-  top: '#0A1230',
-  mid: '#152150',
-  bottom: '#26336A',
-  cloud: '#8F9BC8',
-  cloudAlpha: 0.16,
-  hillBack: '#1B2D4A',
-  hillFront: '#12233B',
-  glow: 0,
+  top: '#0E231D',
+  mid: '#16342B',
+  bottom: '#21443A',
+  accent: '#E9DCC4',
+  night: 1,
 };
 
 const KEYS: SkyKey[] = [
   { h: 0, ...NIGHT },
-  { h: 4.5, ...NIGHT, top: '#111A40', mid: '#232C62', bottom: '#3E3C78', cloudAlpha: 0.2 },
-  {
-    h: 5.6,
-    top: '#34478A',
-    mid: '#9C77A8',
-    bottom: '#FFB08A',
-    cloud: '#F6C7C0',
-    cloudAlpha: 0.6,
-    hillBack: '#3D6A66',
-    hillFront: '#2C5450',
-    glow: 0.75,
-  },
-  {
-    h: 6.6,
-    top: '#79B4EC',
-    mid: '#F4CDBE',
-    bottom: '#FFE3B5',
-    cloud: '#FFF1EA',
-    cloudAlpha: 0.85,
-    hillBack: '#7DBF9C',
-    hillFront: '#4F9F7C',
-    glow: 0.5,
-  },
-  {
-    h: 8.5,
-    top: '#86C6F4',
-    mid: '#CBE7FA',
-    bottom: '#FFF4DB',
-    cloud: '#FFFFFF',
-    cloudAlpha: 0.92,
-    hillBack: '#9BD3B0',
-    hillFront: '#62B38C',
-    glow: 0,
-  },
-  {
-    h: 12.5,
-    top: '#4FA9EC',
-    mid: '#A3D7FA',
-    bottom: '#E9F7FF',
-    cloud: '#FFFFFF',
-    cloudAlpha: 0.95,
-    hillBack: '#93CFA9',
-    hillFront: '#58AC83',
-    glow: 0,
-  },
-  {
-    h: 15.5,
-    top: '#6BB3E8',
-    mid: '#BCDFF5',
-    bottom: '#FFEFD2',
-    cloud: '#FFFFFF',
-    cloudAlpha: 0.9,
-    hillBack: '#94CCA4',
-    hillFront: '#5AA67D',
-    glow: 0.1,
-  },
-  {
-    h: 17.2,
-    top: '#6A86D0',
-    mid: '#F0A79A',
-    bottom: '#FFC47F',
-    cloud: '#FFD9C7',
-    cloudAlpha: 0.8,
-    hillBack: '#7E9F7E',
-    hillFront: '#56785E',
-    glow: 0.85,
-  },
-  {
-    h: 18.2,
-    top: '#383C82',
-    mid: '#A1609A',
-    bottom: '#F0896A',
-    cloud: '#D89AB0',
-    cloudAlpha: 0.55,
-    hillBack: '#3F4F66',
-    hillFront: '#2D3B52',
-    glow: 0.6,
-  },
-  {
-    h: 19.3,
-    ...NIGHT,
-    top: '#161E4C',
-    mid: '#2B2D66',
-    bottom: '#463C78',
-    cloudAlpha: 0.22,
-    glow: 0.05,
-  },
+  { h: 4.6, ...NIGHT, top: '#10271F', mid: '#1B3A30', bottom: '#2C4B40', night: 0.9 },
+  { h: 5.5, top: '#2A3A35', mid: '#5E625B', bottom: '#B49C86', accent: '#F0C79C', night: 0.35 },
+  { h: 6.1, top: '#E4D3C0', mid: '#EEE0CF', bottom: '#F6F0E7', accent: '#E0A465', night: 0 },
+  { h: 6.8, top: '#E7DACA', mid: '#F0E5D7', bottom: '#F7F5F0', accent: '#E0A465', night: 0 },
+  { h: 8.5, top: '#E2EAE3', mid: '#ECF1EB', bottom: '#F7F5F0', accent: '#D6AC5E', night: 0 },
+  { h: 12.5, top: '#DFE9E3', mid: '#EBF1EC', bottom: '#F7F5F0', accent: '#D8B163', night: 0 },
+  { h: 15.5, top: '#EAE3D3', mid: '#F1ECE1', bottom: '#F7F5F0', accent: '#D6A05A', night: 0 },
+  { h: 17.3, top: '#E0C6B1', mid: '#ECD9C9', bottom: '#F4ECE3', accent: '#D28A57', night: 0 },
+  { h: 18.0, top: '#D4B5A0', mid: '#E2CBBA', bottom: '#EFE3D7', accent: '#D28A57', night: 0 },
+  { h: 18.5, top: '#2E3B37', mid: '#5A5A54', bottom: '#9E8C7B', accent: '#E3B88E', night: 0.4 },
+  { h: 19.3, ...NIGHT, top: '#12291F', mid: '#1A3A30', bottom: '#26493D', night: 0.85 },
   { h: 24, ...NIGHT },
 ];
 
@@ -151,20 +67,14 @@ export type Sky = Omit<SkyKey, 'h'> & {
   /** Dark enough for white text on the upper (header) and middle (arc labels) parts. */
   darkTop: boolean;
   darkMid: boolean;
-  /** 0 by day to 1 in the dead of night: how bright the stars are. */
-  night: number;
   /** The sun is up (else the moon shows). */
   sunUp: boolean;
-  /** Birds are about. */
-  birds: boolean;
-  /** 0 at midday to 1 on the horizon: how warm the sun looks. */
-  low: number;
 };
 
 const hex = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const toHex = (rgb: number[]) =>
   `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
-const mix = (a: string, b: string, t: number) => {
+export const mix = (a: string, b: string, t: number) => {
   const x = hex(a);
   const y = hex(b);
   return toHex(x.map((v, i) => v + (y[i]! - v) * t));
@@ -193,45 +103,53 @@ export function skyAt(hour: number): Sky {
   const t = Math.max(0, Math.min(1, (hour - a.h) / (b.h - a.h)));
   const top = mix(a.top, b.top, t);
   const mid = mix(a.mid, b.mid, t);
-  const sunUp = hour >= 5.8 && hour < 18.4;
   return {
     top,
     mid,
     bottom: mix(a.bottom, b.bottom, t),
-    cloud: mix(a.cloud, b.cloud, t),
-    cloudAlpha: a.cloudAlpha + (b.cloudAlpha - a.cloudAlpha) * t,
-    hillBack: mix(a.hillBack, b.hillBack, t),
-    hillFront: mix(a.hillFront, b.hillFront, t),
-    glow: a.glow + (b.glow - a.glow) * t,
-    darkTop: luminance(top) < 0.3,
-    darkMid: luminance(mid) < 0.3,
-    night: Math.max(0, Math.min(1, (0.12 - luminance(top)) / 0.1)),
-    sunUp,
-    birds: hour >= 6.3 && hour < 18,
-    low: sunUp ? Math.max(0, 1 - Math.min(hour - 5.8, 18.4 - hour) / 2.2) : 0,
+    accent: mix(a.accent, b.accent, t),
+    night: a.night + (b.night - a.night) * t,
+    // White or ink, whichever has more contrast: they tie at a luminance of about 0.2.
+    darkTop: luminance(top) < 0.2,
+    darkMid: luminance(mid) < 0.2,
+    sunUp: hour >= 5.8 && hour < 18.4,
   };
 }
 
 // ---------------------------------------------------------------- backdrop
 
-const HILLS_H = 50;
-
-/** A loop from 0 to 1 over `ms`, forever (frozen at `rest` with reduced motion). */
-function useLoop(ms: number, rest = 0.35): SharedValue<number> {
+/** A loop from 0 to 1 and back over `ms` (frozen at `rest` with reduced motion). */
+function useBreath(ms: number, delay = 0, rest = 0.5) {
   const reduce = useReducedMotion();
   const v = useSharedValue(reduce ? rest : 0);
   useEffect(() => {
     if (reduce) return;
-    v.value = withRepeat(withTiming(1, { duration: ms, easing: Easing.linear }), -1, false);
-  }, [reduce, ms, v]);
+    v.value = withDelay(
+      delay,
+      withRepeat(withTiming(1, { duration: ms, easing: Easing.inOut(Easing.sin) }), -1, true),
+    );
+  }, [reduce, ms, delay, v]);
   return v;
 }
 
 /**
- * Fills its parent (absolute): gradient, glow, stars, clouds, birds and hills. `width` is the
- * parent's width; `glowX` where on it (0..1) the sun is, for the horizon glow.
+ * Fills its parent (absolute). `width` is the parent's width; `glowX` where on it (0..1) the sun
+ * is, for its bloom. `height` is the panel's height.
  */
-export function SkyBackdrop({ sky, width, glowX }: { sky: Sky; width: number; glowX: number }) {
+export function SkyBackdrop({
+  sky,
+  width,
+  glowX,
+}: {
+  sky: Sky;
+  width: number;
+  glowX: number;
+}) {
+  const dark = sky.darkMid;
+  // The fade takes the last part of the panel: longer after dark, when there is more to blend.
+  const fadeFrom = dark ? 0.58 : 0.7;
+  const fadeAt = (f: number) => fadeFrom + (1 - fadeFrom) * f;
+  // (the stops before the fade are implied: a gradient holds its first stop's value up to it)
   return (
     <View
       pointerEvents="none"
@@ -246,330 +164,246 @@ export function SkyBackdrop({ sky, width, glowX }: { sky: Sky; width: number; gl
             <Stop offset="0.55" stopColor={sky.mid} />
             <Stop offset="1" stopColor={sky.bottom} />
           </LinearGradient>
-          <RadialGradient
-            id="horizonGlow"
-            cx={glowX}
-            cy="0.62"
-            rx="0.55"
-            ry="0.4"
-            fx={glowX}
-            fy="0.62"
-          >
-            <Stop offset="0" stopColor="#FFB36B" stopOpacity={0.75} />
-            <Stop offset="1" stopColor="#FFB36B" stopOpacity={0} />
+          {/* The sun's (or the moon's) light over the whole panel. */}
+          <RadialGradient id="bloom" cx={glowX} cy="0.36" rx="0.7" ry="0.6" fx={glowX} fy="0.36">
+            <Stop offset="0" stopColor={sky.accent} stopOpacity={dark ? 0.16 : 0.24} />
+            <Stop offset="1" stopColor={sky.accent} stopOpacity={0} />
           </RadialGradient>
+          {/* Night only: a moonlit mist low on the horizon. */}
+          <RadialGradient id="mist" cx="0.5" cy="0.62" rx="0.9" ry="0.3">
+            <Stop offset="0" stopColor={sky.accent} stopOpacity={0.1} />
+            <Stop offset="1" stopColor={sky.accent} stopOpacity={0} />
+          </RadialGradient>
+          {/* The lower part dissolves into the page on an eased curve, so there is no edge. */}
+          <LinearGradient id="toPage" x1="0" y1="0" x2="0" y2="1">
+            {[[0, 0] as [number, number], ...FADE, [1, 1] as [number, number]].map(([f, o]) => (
+              <Stop key={f} offset={fadeAt(f)} stopColor={colors.background} stopOpacity={o} />
+            ))}
+          </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width="100%" height="100%" fill="url(#skyFill)" />
-        {sky.glow > 0.02 ? (
-          <Rect
-            x="0"
-            y="0"
-            width="100%"
-            height="100%"
-            fill="url(#horizonGlow)"
-            opacity={sky.glow}
-          />
+        <Rect x="0" y="0" width="100%" height="100%" fill="url(#bloom)" />
+        {sky.night > 0.05 ? (
+          <Rect x="0" y="0" width="100%" height="100%" fill="url(#mist)" opacity={sky.night} />
         ) : null}
+        <Rect x="0" y="0" width="100%" height="100%" fill="url(#toPage)" />
       </Svg>
 
       {width > 0 && sky.night > 0.05 ? (
         <View style={[StyleSheet.absoluteFill, { opacity: sky.night }]}>
-          {STARS.map(([x, y, r, delay], i) => (
-            <Star key={i} x={(x / 100) * width} y={y} r={r} delay={delay} />
+          {STARS.map(([x, y, r, ms, delay], i) => (
+            <Star key={i} x={(x / 100) * width} y={y} r={r} ms={ms} delay={delay} />
           ))}
+          <ShootingStar width={width} />
         </View>
       ) : null}
 
-      {width > 0
-        ? CLOUDS.map((c, i) => (
-            <Cloud
-              key={i}
-              width={width}
-              top={c.top}
-              scale={c.scale}
-              ms={c.ms}
-              offset={c.offset}
-              color={sky.cloud}
-              alpha={sky.cloudAlpha * c.alpha}
-            />
-          ))
-        : null}
-
-      {width > 0 && sky.birds ? <Flock width={width} dusk={sky.low > 0.5} /> : null}
-
-      {width > 0 ? <Hills width={width} back={sky.hillBack} front={sky.hillFront} /> : null}
+      {width > 0 && sky.night < 0.5 ? (
+        <View style={[StyleSheet.absoluteFill, { opacity: 1 - sky.night * 2 }]}>
+          {MOTES.map((m, i) => (
+            <Mote key={i} width={width} color={sky.accent} {...m} />
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 }
 
-/** [x %, y px, radius, twinkle delay ms] */
-const STARS: [number, number, number, number][] = [
-  [6, 20, 1.3, 0],
-  [15, 58, 1, 900],
-  [27, 14, 1.6, 400],
-  [35, 92, 1, 1500],
-  [46, 34, 1.2, 700],
-  [57, 12, 1, 1200],
-  [64, 70, 1.4, 300],
-  [73, 26, 1.1, 1700],
-  [82, 48, 1.6, 600],
-  [91, 18, 1, 1100],
-  [96, 76, 1.2, 200],
-  [21, 120, 0.9, 1300],
+/** The fade into the page as [share of the fade, opacity]: an ease-in-out, so neither end shows. */
+const FADE: [number, number][] = [
+  [0.15, 0.04],
+  [0.3, 0.12],
+  [0.45, 0.26],
+  [0.6, 0.45],
+  [0.75, 0.68],
+  [0.88, 0.87],
+  [0.95, 0.96],
 ];
 
-function Star({ x, y, r, delay }: { x: number; y: number; r: number; delay: number }) {
-  const reduce = useReducedMotion();
-  const o = useSharedValue(0.8);
-  useEffect(() => {
-    if (reduce) return;
-    o.value = withDelay(
-      delay,
-      withRepeat(
-        withSequence(withTiming(0.25, { duration: 1400 }), withTiming(0.95, { duration: 1400 })),
-        -1,
-      ),
-    );
-  }, [reduce, delay, o]);
-  const style = useAnimatedStyle(() => ({ opacity: o.value }));
-  const s = r * 2;
+// ---------------------------------------------------------------- night: stars
+
+/** [x %, y px, radius, twinkle period ms, delay ms]: kept to the upper sky, above the arc. */
+const STARS: [number, number, number, number, number][] = [
+  [5, 18, 0.8, 3400, 0],
+  [12, 64, 0.6, 4200, 900],
+  [19, 30, 1.1, 3800, 300],
+  [27, 88, 0.6, 5000, 1700],
+  [33, 12, 0.7, 3600, 1200],
+  [41, 52, 0.9, 4600, 400],
+  [48, 24, 0.6, 3900, 2100],
+  [56, 72, 0.7, 4400, 700],
+  [62, 16, 1.0, 3300, 1500],
+  [69, 46, 0.6, 5200, 200],
+  [74, 98, 0.8, 4100, 1900],
+  [81, 26, 0.7, 3700, 1000],
+  [88, 60, 1.1, 4800, 600],
+  [94, 14, 0.6, 3500, 2400],
+  [97, 82, 0.7, 4300, 1300],
+];
+
+function Star({ x, y, r, ms, delay }: { x: number; y: number; r: number; ms: number; delay: number }) {
+  const v = useBreath(ms, delay, 0.6);
+  const style = useAnimatedStyle(() => ({
+    opacity: 0.25 + v.value * 0.6,
+    transform: [{ scale: 0.8 + v.value * 0.35 }],
+  }));
+  const size = r * 2;
   return (
     <Animated.View
       style={[
-        { position: 'absolute', left: x - r, top: y - r, width: s, height: s, borderRadius: r },
-        { backgroundColor: '#FFFFFF' },
+        styles.star,
+        { left: x - r, top: y - r, width: size, height: size, borderRadius: r },
         style,
       ]}
     />
   );
 }
 
-const CLOUD_W = 96;
-const CLOUD_H = 44;
-const CLOUDS = [
-  // A faint one up by the greeting; the full clouds drift below it, clear of the text.
-  { top: 0, scale: 0.75, ms: 110_000, offset: 0.7, alpha: 0.45 },
-  { top: 74, scale: 0.9, ms: 90_000, offset: 0.15, alpha: 0.9 },
-  { top: 118, scale: 0.7, ms: 70_000, offset: 0.55, alpha: 0.75 },
-];
-
-/** A soft cloud drifting left to right across the card, then round again. */
-function Cloud({
-  width,
-  top,
-  scale,
-  ms,
-  offset,
-  color,
-  alpha,
-}: {
-  width: number;
-  top: number;
-  scale: number;
-  ms: number;
-  offset: number;
-  color: string;
-  alpha: number;
-}) {
-  const p = useLoop(ms, offset);
-  const w = CLOUD_W * scale;
-  const style = useAnimatedStyle(() => {
-    const f = (p.value + offset) % 1;
-    return { transform: [{ translateX: f * (width + w) - w }] };
-  });
+/** Once every 11 seconds or so, a fine streak of light falls across the upper sky. */
+function ShootingStar({ width }: { width: number }) {
+  const reduce = useReducedMotion();
+  const t = useSharedValue(0);
+  useEffect(() => {
+    if (reduce) return;
+    t.value = withRepeat(
+      withSequence(
+        withDelay(9500, withTiming(1, { duration: 1100, easing: Easing.out(Easing.quad) })),
+        withTiming(0, { duration: 0 }),
+      ),
+      -1,
+    );
+  }, [reduce, t]);
+  const LEN = 70;
+  const style = useAnimatedStyle(() => ({
+    opacity: interpolate(t.value, [0, 0.12, 0.7, 1], [0, 0.9, 0.5, 0]),
+    transform: [
+      { translateX: interpolate(t.value, [0, 1], [width * 0.18, width * 0.62]) },
+      { translateY: interpolate(t.value, [0, 1], [8, 58]) },
+      { rotate: '24deg' },
+    ],
+  }));
+  if (reduce) return null;
   return (
-    <Animated.View style={[{ position: 'absolute', top, left: 0, opacity: alpha }, style]}>
-      <Svg width={w} height={CLOUD_H * scale} viewBox={`0 0 ${CLOUD_W} ${CLOUD_H}`}>
-        <G fill={color}>
-          <Circle cx={26} cy={28} r={14} />
-          <Circle cx={46} cy={20} r={19} />
-          <Circle cx={67} cy={26} r={15} />
-          <Circle cx={82} cy={32} r={10} />
-          <Rect x={14} y={28} width={74} height={14} rx={7} />
-        </G>
+    <Animated.View style={[styles.shooting, { width: LEN }, style]}>
+      <Svg width={LEN} height={2}>
+        <Defs>
+          <LinearGradient id="streak" x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0} />
+            <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0.95} />
+          </LinearGradient>
+        </Defs>
+        <Rect x={0} y={0} width={LEN} height={1.4} rx={0.7} fill="url(#streak)" />
       </Svg>
     </Animated.View>
   );
 }
 
-/** Three birds crossing the sky now and then, wings flapping. */
-function Flock({ width, dusk }: { width: number; dusk: boolean }) {
-  const p = useLoop(26_000, 0.45);
-  const travel = width + 360; // a long way past the edge, so there is a pause between passes
-  const style = useAnimatedStyle(() => ({
-    transform: [
-      { translateX: p.value * travel - 80 },
-      { translateY: Math.sin(p.value * Math.PI * 6) * 5 },
-    ],
-  }));
-  const color = dusk ? '#2A2238' : '#2E3A46';
-  return (
-    <Animated.View style={[{ position: 'absolute', top: 70, left: 0 }, style]}>
-      <Bird x={0} y={12} size={18} color={color} delay={0} />
-      <Bird x={24} y={0} size={14} color={color} delay={180} />
-      <Bird x={40} y={18} size={11} color={color} delay={90} />
-    </Animated.View>
-  );
-}
+// ---------------------------------------------------------------- day: light motes
 
-function Bird({
+/** Out-of-focus light (bokeh) drifting very slowly: x %, y px, size, drift period. */
+const MOTES = [
+  { x: 14, y: 34, size: 120, ms: 11000, delay: 0 },
+  { x: 72, y: 12, size: 90, ms: 13000, delay: 1800 },
+  { x: 88, y: 118, size: 140, ms: 15000, delay: 900 },
+];
+
+function Mote({
+  width,
+  color,
   x,
   y,
   size,
-  color,
+  ms,
   delay,
 }: {
+  width: number;
+  color: string;
   x: number;
   y: number;
   size: number;
-  color: string;
+  ms: number;
   delay: number;
 }) {
-  const reduce = useReducedMotion();
-  const flap = useSharedValue(1);
-  useEffect(() => {
-    if (reduce) return;
-    flap.value = withDelay(
-      delay,
-      withRepeat(
-        withSequence(
-          withTiming(-0.5, { duration: 220, easing: Easing.inOut(Easing.quad) }),
-          withTiming(1, { duration: 260, easing: Easing.inOut(Easing.quad) }),
-        ),
-        -1,
-      ),
-    );
-  }, [reduce, delay, flap]);
-  const style = useAnimatedStyle(() => ({ transform: [{ scaleY: flap.value }] }));
-  const h = size * 0.45;
+  const v = useBreath(ms, delay);
+  const style = useAnimatedStyle(() => ({
+    opacity: 0.5 + v.value * 0.5,
+    transform: [{ translateX: -10 + v.value * 20 }, { translateY: -4 + v.value * 8 }],
+  }));
+  const id = `mote${x}`;
   return (
-    <Animated.View style={[{ position: 'absolute', left: x, top: y, opacity: 0.7 }, style]}>
-      <Svg width={size} height={h} viewBox="0 0 20 9">
-        <Path
-          d="M1 7 Q5.5 0.5 10 6 Q14.5 0.5 19 7"
-          stroke={color}
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
-        />
+    <Animated.View
+      style={[
+        { position: 'absolute', left: (x / 100) * width - size / 2, top: y - size / 2 },
+        style,
+      ]}
+    >
+      <Svg width={size} height={size}>
+        <Defs>
+          <RadialGradient id={id} cx="0.5" cy="0.5" r="0.5">
+            <Stop offset="0" stopColor={color} stopOpacity={0.16} />
+            <Stop offset="0.6" stopColor={color} stopOpacity={0.06} />
+            <Stop offset="1" stopColor={color} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Circle cx={size / 2} cy={size / 2} r={size / 2} fill={`url(#${id})`} />
       </Svg>
     </Animated.View>
   );
 }
 
-/** Two rolling hills along the bottom, with a few round trees on the near one. */
-function Hills({ width: w, back, front }: { width: number; back: string; front: string }) {
-  const h = HILLS_H;
-  const tree = (x: number, base: number, s: number) => (
-    <G key={x}>
-      <Rect x={x - 1.5 * s} y={base - 10 * s} width={3 * s} height={10 * s} rx={1} fill={front} />
-      <Circle cx={x} cy={base - 14 * s} r={8 * s} fill={front} />
-      <Circle cx={x - 5 * s} cy={base - 10 * s} r={5.5 * s} fill={front} />
-      <Circle cx={x + 5 * s} cy={base - 10 * s} r={5.5 * s} fill={front} />
-    </G>
-  );
-  return (
-    <Svg width={w} height={h} style={{ position: 'absolute', left: 0, bottom: 0 }}>
-      <Path
-        d={`M0 ${h * 0.5} C ${w * 0.18} ${h * 0.18}, ${w * 0.38} ${h * 0.3}, ${w * 0.55} ${h * 0.46} S ${w * 0.86} ${h * 0.2}, ${w} ${h * 0.38} L ${w} ${h} L 0 ${h} Z`}
-        fill={back}
-        opacity={0.85}
-      />
-      <Path
-        d={`M0 ${h * 0.72} C ${w * 0.22} ${h * 0.46}, ${w * 0.44} ${h * 0.78}, ${w * 0.68} ${h * 0.62} S ${w * 0.9} ${h * 0.5}, ${w} ${h * 0.6} L ${w} ${h} L 0 ${h} Z`}
-        fill={front}
-      />
-      {[
-        tree(w * 0.07, h * 0.66, 0.6),
-        tree(w * 0.12, h * 0.64, 0.45),
-        tree(w * 0.9, h * 0.6, 0.55),
-      ]}
-    </Svg>
-  );
-}
-
-// ---------------------------------------------------------------- sun and moon
+// ---------------------------------------------------------------- the sun and the moon
 
 /**
- * The sun where the clock is now: a warm disc (deeper orange low on the horizon) with slowly turning
- * rays and a breathing glow. After dark, a crescent moon with a pale glow.
+ * Where the clock is now, centred on (0, 0) of its parent: by day a gold disc lit from within with a
+ * soft breathing bloom; after dark a fine crescent with a pale, cool glow.
  */
-export function SunMoon({ x, y, sky }: { x: number; y: number; sky: Sky }) {
-  const reduce = useReducedMotion();
-  const breathe = useSharedValue(0);
-  const spin = useLoop(40_000, 0);
-  useEffect(() => {
-    if (reduce) return;
-    breathe.value = withRepeat(
-      withTiming(1, { duration: 2600, easing: Easing.inOut(Easing.sin) }),
-      -1,
-      true,
-    );
-  }, [reduce, breathe]);
-  const halo = useAnimatedStyle(() => ({
-    opacity: 0.3 + breathe.value * 0.25,
-    transform: [{ scale: 1 + breathe.value * 0.15 }],
+export function SunMoon({ sky }: { sky: Sky }) {
+  const v = useBreath(3600);
+  const bloom = useAnimatedStyle(() => ({
+    opacity: 0.75 + v.value * 0.25,
+    transform: [{ scale: 0.92 + v.value * 0.16 }],
   }));
-  const rays = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin.value * 360}deg` }] }));
-
-  const BOX = 76;
-  const core = mix('#FFC94A', '#FF7A3D', sky.low);
-  const edge = mix('#FF9F2E', '#F2552C', sky.low);
+  const BOX = 96;
+  const glow = sky.sunUp ? sky.accent : '#F3ECDD';
+  const id = sky.sunUp ? 'sunBloom' : 'moonBloom';
   return (
     <View
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={[styles.body, { left: x - BOX / 2, top: y - BOX / 2, width: BOX, height: BOX }]}
+      style={[styles.body, { left: -BOX / 2, top: -BOX / 2, width: BOX, height: BOX }]}
     >
-      <Animated.View
-        style={[
-          styles.halo,
-          { backgroundColor: sky.sunUp ? mix(core, '#FFFFFF', 0.35) : '#FFF6D8' },
-          halo,
-        ]}
-      />
+      {/* A soft bloom of light that breathes, never a hard ring. */}
+      <Animated.View style={[StyleSheet.absoluteFill, bloom]}>
+        <Svg width={BOX} height={BOX}>
+          <Defs>
+            <RadialGradient id={id} cx="0.5" cy="0.5" r="0.5">
+              <Stop offset="0" stopColor={glow} stopOpacity={sky.sunUp ? 0.55 : 0.32} />
+              <Stop offset="0.35" stopColor={glow} stopOpacity={sky.sunUp ? 0.2 : 0.12} />
+              <Stop offset="1" stopColor={glow} stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Circle cx={BOX / 2} cy={BOX / 2} r={BOX / 2} fill={`url(#${id})`} />
+        </Svg>
+      </Animated.View>
       {sky.sunUp ? (
-        <>
-          <Animated.View style={[StyleSheet.absoluteFill, rays]}>
-            <Svg width={BOX} height={BOX} viewBox="-38 -38 76 76">
-              {Array.from({ length: 12 }, (_, i) => (
-                <Rect
-                  key={i}
-                  x={-1.6}
-                  y={-30}
-                  width={3.2}
-                  height={i % 2 ? 6 : 9}
-                  rx={1.6}
-                  fill={core}
-                  opacity={0.8}
-                  transform={`rotate(${i * 30})`}
-                />
-              ))}
-            </Svg>
-          </Animated.View>
-          <Svg width={36} height={36} viewBox="-18 -18 36 36">
-            <Defs>
-              <RadialGradient id="sunCore" cx="0.4" cy="0.38" r="0.6">
-                <Stop offset="0" stopColor="#FFF3C4" />
-                <Stop offset="0.45" stopColor={core} />
-                <Stop offset="1" stopColor={edge} />
-              </RadialGradient>
-            </Defs>
-            <Circle r={17} fill="url(#sunCore)" />
-          </Svg>
-        </>
+        <Svg width={24} height={24} viewBox="-12 -12 24 24">
+          <Defs>
+            <RadialGradient id="sunCore" cx="0.42" cy="0.4" r="0.62">
+              <Stop offset="0" stopColor="#FFFCF4" />
+              <Stop offset="0.5" stopColor={mix(sky.accent, '#FFF1D2', 0.55)} />
+              <Stop offset="1" stopColor={sky.accent} />
+            </RadialGradient>
+          </Defs>
+          <Circle r={11} fill="url(#sunCore)" />
+        </Svg>
       ) : (
-        <Svg width={34} height={34} viewBox="-17 -17 34 34">
-          {/* The lit crescent: the left half disc minus a half ellipse. */}
+        <Svg width={26} height={26} viewBox="-13 -13 26 26">
           <Path
-            d="M0 -15 A15 15 0 0 0 0 15 A8 15 0 0 1 0 -15 Z"
-            fill="#FFF3D1"
+            d="M0 -11 A11 11 0 0 0 0 11 A6 11 0 0 1 0 -11 Z"
+            fill="#F3ECDD"
             transform="translate(3 0)"
           />
-          <Circle cx={-6} cy={-3} r={1.6} fill="#E9D9A6" opacity={0.8} />
-          <Circle cx={-4} cy={6} r={1.1} fill="#E9D9A6" opacity={0.7} />
         </Svg>
       )}
     </View>
@@ -578,5 +412,6 @@ export function SunMoon({ x, y, sky }: { x: number; y: number; sky: Sky }) {
 
 const styles = StyleSheet.create({
   body: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
-  halo: { position: 'absolute', width: 54, height: 54, borderRadius: 27 },
+  star: { position: 'absolute', backgroundColor: colors.surfaceBright },
+  shooting: { position: 'absolute', left: 0, top: 0, height: 2 },
 });

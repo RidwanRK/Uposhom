@@ -69,7 +69,7 @@ export default function Explore() {
       showsVerticalScrollIndicator={false}
     >
       <View style={{ gap: 2 }}>
-        <Text variant="headlineLarge" accessibilityRole="header">
+        <Text variant="displayLarge" accessibilityRole="header">
           {t('explore.heading')}
         </Text>
         <Text variant="bodyMedium">{t('explore.subtitle')}</Text>
@@ -409,6 +409,6 @@ function PharmacyCard({ p, drug }: { p: NearbyPharmacy; drug: DrugBrand | null }
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingTop: 4, gap: 16, paddingBottom: 32 },
+  content: { paddingHorizontal: 20, paddingTop: 16, gap: 18, paddingBottom: 32 },
   result: { flexDirection: 'row', alignItems: 'center', gap: 12 },
 });

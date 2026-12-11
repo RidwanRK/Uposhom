@@ -167,7 +167,7 @@ export default function ProfileDetails() {
         }
       >
         <View style={styles.hero}>
-          <Avatar emoji={profile.avatar} size={84} bg={colors.surface} />
+          <Avatar name={profile.name} size={84} bg={colors.tintMint} />
           <Text variant="headlineSmall" style={{ textAlign: 'center' }}>
             {profile.name}
           </Text>

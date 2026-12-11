@@ -112,9 +112,9 @@ export function ProfileSwitcher() {
     <>
       <View>
         <Avatar
-          emoji={profile?.avatar}
+          name={profile?.name}
           size={34}
-          bg={colors.tintSky}
+          bg={colors.tintMint}
           border={colors.outlineVariant}
         />
         {/* Billing is the account's, so the crown shows on whichever profile is open. */}
@@ -194,9 +194,9 @@ export function ProfileSwitcher() {
                   style={[styles.option, current && styles.optionOn]}
                 >
                   <Avatar
-                    emoji={p.avatar}
+                    name={p.name}
                     size={40}
-                    bg={colors.tintSky}
+                    bg={colors.tintMint}
                     border={current ? colors.primary : colors.outlineVariant}
                   />
                   <View style={styles.optionText}>
@@ -302,15 +302,18 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: radius.pill,
     backgroundColor: colors.surfaceContainerLowest,
-    ...elevation.card,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
   },
   shrink: { flexShrink: 1 },
   name: { flexShrink: 1, maxWidth: 180 },
-  backdrop: { backgroundColor: 'rgba(0,0,0,0.18)' },
+  backdrop: { backgroundColor: 'rgba(26,28,27,0.24)' },
   menu: {
     position: 'absolute',
     backgroundColor: colors.surfaceContainerLowest,
     borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
     padding: 8,
     ...elevation.bar,
   },

@@ -253,6 +253,6 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingTop: 4, gap: 16, paddingBottom: 32 },
+  content: { paddingHorizontal: 20, paddingTop: 16, gap: 18, paddingBottom: 32 },
   tiles: { flexDirection: 'row', gap: 6 },
 });

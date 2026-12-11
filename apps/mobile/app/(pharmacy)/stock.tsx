@@ -193,7 +193,7 @@ export default function Stock() {
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   backgroundColor: inStock ? IN_STOCK.bg : colors.emergencySoft,
-                  borderWidth: 1.5,
+                  borderWidth: 1,
                   borderColor: inStock ? 'rgba(0,108,75,0.3)' : 'rgba(186,26,26,0.3)',
                 }}
               >
@@ -261,7 +261,7 @@ export default function Stock() {
                   justifyContent: 'center',
                   gap: 8,
                   backgroundColor: colors.surface,
-                  borderWidth: 1.5,
+                  borderWidth: 1,
                   borderColor: colors.taken,
                 }}
               >

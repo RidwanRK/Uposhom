@@ -4,11 +4,10 @@ import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 're
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme/colors';
 import { ActionBar } from './ActionBar';
-import { ContourLines, Wave } from './Decor';
 
 /**
- * Welcome-style screen: a green hero panel with contour lines and a curved edge, then the content on
- * the light background. Scrolls as one piece so small phones and the keyboard never hide a field.
+ * Welcome-style screen: a calm hero (brand mark, title, tagline) on the ivory page, then the content
+ * below it. Scrolls as one piece so small phones and the keyboard never hide a field.
  * `footer` holds the main action in an ActionBar pinned to the bottom, above the keyboard.
  */
 export function HeroLayout({
@@ -22,7 +21,7 @@ export function HeroLayout({
 }) {
   return (
     <View style={styles.root}>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -32,13 +31,9 @@ export function HeroLayout({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <View style={styles.green}>
-            <ContourLines />
-            <SafeAreaView edges={['top']} style={styles.hero}>
-              {hero}
-            </SafeAreaView>
-          </View>
-          <Wave height={34} />
+          <SafeAreaView edges={['top']} style={styles.hero}>
+            {hero}
+          </SafeAreaView>
           <SafeAreaView edges={footer ? [] : ['bottom']} style={styles.body}>
             {children}
           </SafeAreaView>
@@ -53,7 +48,6 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.background },
   flex: { flex: 1 },
   scroll: { flexGrow: 1, paddingBottom: 24 },
-  green: { backgroundColor: colors.primary, overflow: 'hidden' },
-  hero: { paddingHorizontal: 20, paddingTop: 12, gap: 14, alignItems: 'center' },
+  hero: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28, gap: 16, alignItems: 'center' },
   body: { paddingHorizontal: 20, paddingTop: 4, gap: 16 },
 });

@@ -18,6 +18,8 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: t('tabs.home'),
+          // Home's bar wears the sky of the day panel below it.
+          header: () => <TopBar sky />,
           ...({ tabBarIconName: 'home-variant-outline' } as object),
         }}
       />

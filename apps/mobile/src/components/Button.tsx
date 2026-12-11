@@ -51,8 +51,8 @@ interface Props {
 }
 
 /**
- * The app's button: a gluestack-ui Button styled for Uposhom (src/components/ui/button). A full
- * capsule at least 56dp tall with the design.md spring press (scale 0.96); the label grows with the
+ * The app's button: a gluestack-ui Button styled for Uposhom (src/components/ui/button). A 14dp
+ * rounded rectangle at least 56dp tall with the design.md spring press (scale 0.96); the label grows with the
  * larger-text setting and wraps instead of being cut off.
  */
 export function Button({
@@ -91,7 +91,7 @@ export function Button({
       accessibilityState={{ disabled: inactive, busy: !!loading }}
       android_ripple={
         variant === 'ghost' || variant === 'secondary' || variant === 'light'
-          ? { color: 'rgba(0,97,79,0.12)' }
+          ? { color: 'rgba(31,74,61,0.10)' }
           : { color: 'rgba(255,255,255,0.25)' }
       }
       style={[{ alignSelf: 'stretch' }, style, { flex: undefined }]}

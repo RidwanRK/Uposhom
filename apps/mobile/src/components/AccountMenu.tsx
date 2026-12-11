@@ -118,9 +118,9 @@ export function AccountMenu({ visible, onClose }: { visible: boolean; onClose: (
           <View style={styles.accountRow}>
             <View>
               <Avatar
-                emoji={self?.avatar}
+                name={user?.name || self?.name}
                 size={48}
-                bg={colors.tintSky}
+                bg={colors.tintMint}
                 border={premium ? colors.onTintSun : colors.outlineVariant}
               />
               {premium ? <PremiumCrown size={20} /> : null}
