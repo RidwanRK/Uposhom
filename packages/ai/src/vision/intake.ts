@@ -11,6 +11,7 @@
 
 import {
   type ExtractedItem,
+  type PrescriptionClinicalNotes,
   uploadAndParseResponse,
 } from '@uposhom/shared';
 import { extractPrescriptionVision, type OcrExtractionOptions } from './ocr-extract.js';
@@ -31,6 +32,7 @@ export interface PrescriptionIntakeResult {
   draftPrescriptionId: string;
   transcribedText: string;
   extractedItems: IntakeItemValidation[];
+  clinicalNotes?: PrescriptionClinicalNotes;
   overallConfidence: number;
   hasLowConfidenceItems: boolean;
   hasNumericDiscrepancies: boolean;
@@ -183,6 +185,7 @@ export async function processPrescriptionIntake(
     draftPrescriptionId: parsed.draftPrescriptionId,
     transcribedText: parsed.transcribedText,
     extractedItems: validatedItems,
+    ...(parsed.clinicalNotes !== undefined ? { clinicalNotes: parsed.clinicalNotes } : {}),
     overallConfidence,
     hasLowConfidenceItems: hasLowConfidence,
     hasNumericDiscrepancies: hasDiscrepancy,

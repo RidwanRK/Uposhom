@@ -12,6 +12,7 @@
 
 import {
   type MealRelation,
+  type PrescriptionClinicalNotes,
   uploadAndParseResponse,
   type UploadAndParseResponse,
 } from '@uposhom/shared';
@@ -33,7 +34,7 @@ export interface OcrExtractionOptions {
 
 export const PRESCRIPTION_VISION_SYSTEM_PROMPT = `
 You are an expert clinical prescription OCR system specializing in South Asian and Bangladeshi medical prescriptions.
-Analyze the provided prescription image and extract all prescribed medicines with high precision.
+Analyze the provided prescription image and extract all prescribed medicines and doctor's clinical notes with high precision.
 Output strictly valid JSON complying with the following schema:
 {
   "draftPrescriptionId": "draft-<timestamp>",
@@ -51,9 +52,20 @@ Output strictly valid JSON complying with the following schema:
       "confidence": Number between 0.0 and 1.0,
       "pillCount": "Optional total number of units if written (omit field if unknown; do not use null)"
     }
-  ]
+  ],
+  "clinicalNotes": {
+    "doctorName": "Doctor name if visible (omit if absent)",
+    "specialty": "Doctor specialty/qualification if visible (omit if absent)",
+    "visitDate": "Visit date if visible (omit if absent)",
+    "symptoms": ["Chief complaints / C/C written by the doctor"],
+    "diagnosis": "Written diagnosis / Dx if explicitly stated (omit if absent; NEVER invent a diagnosis)",
+    "vitals": ["O/E vitals written, e.g. BP 130/80 mmHg, Pulse 78/min, Temp 100.4 F"],
+    "investigations": ["Tests or imaging advised, e.g. CBC, HbA1c"],
+    "advice": ["General advice, diet, rest, hydration instructions written by the doctor"],
+    "followUp": "Follow-up instruction if written (e.g. Review after 7 days; omit if absent)"
+  }
 }
-Do not hallucinate medicines not visible. Never output null for omitted fields. If uncertain, assign a lower confidence (< 0.70).
+Do not hallucinate medicines, symptoms, vitals, or diagnoses not visible on the prescription. Never output null for omitted fields. If uncertain about a medicine, assign a lower confidence (< 0.70).
 `.trim();
 
 const MEAL_RELATION_MAP: Record<string, MealRelation> = {
@@ -120,6 +132,59 @@ function normalizeExtractedItem(rawItem: unknown, index: number): unknown {
   };
 }
 
+function coerceStringList(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value
+      .map((v) => (typeof v === 'string' ? v.trim() : ''))
+      .filter((v) => v.length > 0);
+  }
+  if (typeof value === 'string') {
+    return value
+      .split(/[,;\n]+/)
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+  }
+  return [];
+}
+
+/**
+ * Normalizes optional clinical notes emitted by VLMs (handling nulls and comma-separated strings).
+ * Returns undefined when no clinical note fields were present.
+ */
+export function normalizeClinicalNotes(raw: unknown): PrescriptionClinicalNotes | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  const doctorName = coerceOptionalString(r.doctorName);
+  const specialty = coerceOptionalString(r.specialty);
+  const visitDate = coerceOptionalString(r.visitDate);
+  const diagnosis = coerceOptionalString(r.diagnosis);
+  const followUp = coerceOptionalString(r.followUp);
+  const symptoms = coerceStringList(r.symptoms);
+  const vitals = coerceStringList(r.vitals);
+  const investigations = coerceStringList(r.investigations);
+  const advice = coerceStringList(r.advice);
+
+  const hasAny =
+    Boolean(doctorName || specialty || visitDate || diagnosis || followUp) ||
+    symptoms.length > 0 ||
+    vitals.length > 0 ||
+    investigations.length > 0 ||
+    advice.length > 0;
+  if (!hasAny) return undefined;
+
+  return {
+    ...(doctorName !== undefined ? { doctorName } : {}),
+    ...(specialty !== undefined ? { specialty } : {}),
+    ...(visitDate !== undefined ? { visitDate } : {}),
+    symptoms,
+    ...(diagnosis !== undefined ? { diagnosis } : {}),
+    vitals,
+    investigations,
+    advice,
+    ...(followUp !== undefined ? { followUp } : {}),
+  };
+}
+
 /**
  * Normalizes open-weight VLM payloads (e.g. null optional fields) to match uploadAndParseResponse.
  * Leaves structurally unrelated payloads intact so Zod rejects them and triggers fallback.
@@ -129,12 +194,15 @@ export function normalizePrescriptionOcrPayload(raw: unknown): unknown {
   const record = raw as Record<string, unknown>;
   if (!('extractedItems' in record) && !('transcribedText' in record)) return raw;
 
+  const clinicalNotes = normalizeClinicalNotes(record.clinicalNotes);
+
   return {
     draftPrescriptionId: coerceOptionalString(record.draftPrescriptionId) ?? `draft-${Date.now()}`,
     transcribedText: typeof record.transcribedText === 'string' ? record.transcribedText : '',
     extractedItems: Array.isArray(record.extractedItems)
       ? record.extractedItems.map(normalizeExtractedItem)
       : record.extractedItems,
+    ...(clinicalNotes !== undefined ? { clinicalNotes } : {}),
   };
 }
 
@@ -155,7 +223,8 @@ export async function extractPrescriptionVision(
     // Return safe default mock response for local test runs
     return {
       draftPrescriptionId: `draft-${Date.now()}`,
-      transcribedText: 'Tab. Napa Extend 665mg 1+0+1 BDPC 5 days\nCap. Seclo 20mg 1+0+1 AC 14 days',
+      transcribedText:
+        'C/C: Fever, body ache, acidity for 3 days\nO/E: Temp 100.4 F, BP 120/80 mmHg\nTab. Napa Extend 665mg 1+0+1 BDPC 5 days\nCap. Seclo 20mg 1+0+1 AC 14 days\nAdv: Drink plenty of water, take rest\nFollow-up: After 7 days',
       extractedItems: [
         {
           tempId: 'item-1',
@@ -182,6 +251,13 @@ export async function extractPrescriptionVision(
           pillCount: 28,
         },
       ],
+      clinicalNotes: {
+        symptoms: ['Fever', 'Body ache', 'Acidity'],
+        vitals: ['Temp 100.4 F', 'BP 120/80 mmHg'],
+        investigations: [],
+        advice: ['Drink plenty of water', 'Take rest'],
+        followUp: 'After 7 days',
+      },
     };
   }
 
