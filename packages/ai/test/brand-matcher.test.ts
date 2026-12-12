@@ -3,6 +3,7 @@ import {
   matchBrand,
   autocompleteBrandNames,
   computeTrigramSimilarity,
+  damerauLevenshtein,
   normalizeBanglaText,
   isBanglaScript,
   loadDgdaCatalog,
@@ -78,7 +79,86 @@ describe('Bilingual Brand Matching & Trigram Search Engine', () => {
 
   it('flags unverified or non-existent brand names as low confidence', () => {
     const unknown = matchBrand('XylophoneNonExistentMedicine999');
+    expect(unknown.matched).toBe(false);
     expect(unknown.isHighConfidence).toBe(false);
+    expect(unknown.isAmbiguous).toBe(false);
+  });
+
+  it('computes bounded Damerau-Levenshtein edit distance accurately', () => {
+    expect(damerauLevenshtein('napa', 'napa', 2)).toBe(0);
+    expect(damerauLevenshtein('mapa', 'napa', 2)).toBe(1); // substitution at start
+    expect(damerauLevenshtein('secio', 'seclo', 2)).toBe(1); // substitution in middle
+    expect(damerauLevenshtein('sergl', 'sergel', 2)).toBe(1); // deletion
+    expect(damerauLevenshtein('npaa', 'napa', 2)).toBe(1); // adjacent transposition
+    expect(damerauLevenshtein('napa', 'ciprofloxacin', 2)).toBeGreaterThan(2);
+  });
+
+  it('catches unambiguous 1-letter typos on both short and long medicine names', () => {
+    // Leading letter typo on a 4-letter name (where trigram Jaccard alone is 0.25 and fails)
+    const mapa = matchBrand('Mapa', undefined, 5, { strength: '500mg', form: 'Tablet' });
+    expect(mapa.matched).toBe(true);
+    expect(mapa.isHighConfidence).toBe(true);
+    expect(mapa.isAmbiguous).toBe(false);
+    expect(mapa.bestMatch?.drug.nameEn).toBe('Napa');
+    expect(mapa.bestMatch?.matchReason).toBe('EDIT_DISTANCE');
+    expect(mapa.bestMatch?.editDistance).toBe(1);
+
+    // Middle letter substitution
+    const secio = matchBrand('Secio', undefined, 5, { strength: '20mg', form: 'Capsule' });
+    expect(secio.matched).toBe(true);
+    expect(secio.isHighConfidence).toBe(true);
+    expect(secio.isAmbiguous).toBe(false);
+    expect(secio.bestMatch?.drug.nameEn).toBe('Seclo');
+
+    // Missing letter
+    const sergl = matchBrand('Sergl', undefined, 5, { strength: '20mg', form: 'Capsule' });
+    expect(sergl.matched).toBe(true);
+    expect(sergl.isHighConfidence).toBe(true);
+    expect(sergl.isAmbiguous).toBe(false);
+    expect(sergl.bestMatch?.drug.nameEn).toBe('Sergel');
+
+    // Adjacent transposition
+    const npaa = matchBrand('Npaa', undefined, 5, { strength: '500mg', form: 'Tablet' });
+    expect(npaa.matched).toBe(true);
+    expect(npaa.isAmbiguous).toBe(false);
+    expect(npaa.bestMatch?.drug.nameEn).toBe('Napa');
+
+    // Longer brand 1-letter typo
+    const pantonik = matchBrand('Pantonik', undefined, 5, { strength: '20mg', form: 'Tablet' });
+    expect(pantonik.matched).toBe(true);
+    expect(pantonik.isHighConfidence).toBe(true);
+    expect(pantonik.isAmbiguous).toBe(false);
+    expect(pantonik.bestMatch?.drug.nameEn).toBe('Pantonix');
+  });
+
+  it('uses strength and form hints to disambiguate close brands', () => {
+    // Without hints, Monos is distance 1 from both Monas (5mg Chewable Tablet) and Ponos (100mg Tablet)
+    const noHints = matchBrand('Monos');
+    expect(noHints.isAmbiguous).toBe(true);
+
+    // With 5mg Tablet hints, Monas wins cleanly over Ponos
+    const withHints = matchBrand('Monos', undefined, 5, { strength: '5mg', form: 'Tablet' });
+    expect(withHints.matched).toBe(true);
+    expect(withHints.isHighConfidence).toBe(true);
+    expect(withHints.isAmbiguous).toBe(false);
+    expect(withHints.bestMatch?.drug.nameEn).toBe('Monas');
+  });
+
+  it('marks tied look-alike brands as ambiguous instead of silently guessing', () => {
+    // Napo 500mg Tablet is 1 edit from Napa (Paracetamol), Napro (Naproxen), and Naxo (Naproxen)
+    const napo = matchBrand('Napo', undefined, 5, { strength: '500mg', form: 'Tablet' });
+    expect(napo.matched).toBe(true);
+    expect(napo.isAmbiguous).toBe(true);
+    const distinctNames = napo.distinctCandidates.map((c) => c.drug.nameEn);
+    expect(distinctNames).toContain('Napa');
+    expect(distinctNames).toContain('Napro');
+  });
+
+  it('supports 1-character typo fallback for Bangla brand names', () => {
+    const bnTypo = matchBrand('নাপো');
+    expect(bnTypo.matched).toBe(true);
+    expect(bnTypo.bestMatch?.drug.nameEn).toBe('Napa');
+    expect(bnTypo.bestMatch?.matchReason).toBe('EDIT_DISTANCE');
   });
 });
 
