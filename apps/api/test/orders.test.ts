@@ -142,6 +142,55 @@ describe('quote', () => {
     await t.h.app.close();
   });
 
+  it('lists only stores that have some of the medicines, those with all of them first', async () => {
+    const t = await setup();
+    const shop = async (sub: string, name: string, stock: Record<string, string>) => {
+      const who = await t.h.addUser(`tel:${sub}`, { msisdn: sub, accountType: 'PHARMACY' });
+      await t.h.api(who, 'PUT', '/pharmacies/me/profile', {
+        name,
+        address: 'Mirpur',
+        phone: '01755555555',
+        openingHours: '',
+        ...SHOP,
+      });
+      for (const [id, status] of Object.entries(stock)) {
+        await t.h.api(who, 'PUT', `/pharmacies/me/stock/${id}`, { status });
+      }
+      return (await t.store.pharmacies.findByOwner(who.id))!.id;
+    };
+    await shop('8801755555551', 'Has both', { [NAPA]: 'IN_STOCK', [SECLO]: 'IN_STOCK' });
+    const out = await shop('8801755555552', 'Marked out', { [NAPA]: 'OUT_OF_STOCK' });
+    const empty = await shop('8801755555553', 'Nothing listed', {});
+
+    const q = orderQuoteResponse.parse(
+      (
+        await t.h.api(t.customer, 'POST', '/orders/quote', {
+          items: ITEMS,
+          fulfilment: 'DELIVERY',
+          ...HOME,
+        })
+      ).json(),
+    );
+    expect(q.stores.map((s) => [s.name, s.inStockCount])).toEqual([
+      ['Has both', 2],
+      ['Shanti Pharmacy', 1],
+    ]);
+    for (const pharmacyId of [out, empty]) {
+      const res = await t.place({ pharmacyId });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ error: { message: 'NOT_IN_STOCK' } });
+      // Its dashboard still learns what customers wanted, without counting it as shown.
+      const stats = await t.store.pharmacyStats.since(pharmacyId, '2026-01-01');
+      expect(stats.map((s) => [s.drugBrandId, s.shown, s.missed]).sort()).toEqual(
+        [
+          [NAPA, 0, 1],
+          [SECLO, 0, 1],
+        ].sort(),
+      );
+    }
+    await t.h.app.close();
+  });
+
   it('refuses unknown, unpriced and repeated medicines, and delivery without a location', async () => {
     const t = await setup();
     const quote = (body: object) =>
@@ -309,6 +358,9 @@ describe('an order, start to finish', () => {
     expect(declined.json()).toMatchObject({ status: 'DECLINED', closeReason: 'OUT_OF_STOCK' });
 
     t.h.clock.now = new Date(t.h.clock.now.getTime() + MIN);
+    // That answer emptied the shelf: no more orders until the store has one of them again.
+    expect((await t.place()).json()).toMatchObject({ error: { message: 'NOT_IN_STOCK' } });
+    await t.h.api(t.owner, 'PUT', `/pharmacies/me/stock/${NAPA}`, { status: 'IN_STOCK' });
     const b = customerOrder.parse((await t.place()).json());
     const cancelled = customerOrder.parse(
       (await t.h.api(t.customer, 'POST', `/orders/${b.id}/cancel`)).json(),
@@ -403,6 +455,7 @@ describe('who may do what', () => {
       ...SHOP,
     });
     const otherId = (await t.store.pharmacies.findByOwner(other.id))!.id;
+    await t.h.api(other, 'PUT', `/pharmacies/me/stock/${NAPA}`, { status: 'IN_STOCK' });
     const atOther = customerOrder.parse((await t.place({ pharmacyId: otherId })).json());
     await failAt(other, atOther.id, 'OTHER');
     expect((await t.place()).statusCode).toBe(201);
@@ -651,7 +704,8 @@ describe('the dashboard', () => {
     });
     expect(empty.daily).toHaveLength(7);
 
-    // Customers see the store twice: in drug search (Seclo not in stock) and in the picker.
+    // Customers see the store once, in the picker. A search for Seclo, which it does not have,
+    // leaves it out, but still counts as lost demand below.
     await t.h.api(t.customer, 'GET', `/pharmacies?lat=${HOME.lat}&lng=${HOME.lng}&drugId=${SECLO}`);
     await t.h.api(t.customer, 'POST', '/orders/quote', {
       items: ITEMS,
@@ -677,7 +731,7 @@ describe('the dashboard', () => {
 
     const d = await view();
     expect(d).toMatchObject({
-      shown: 2,
+      shown: 1,
       received: 2,
       completed: 1,
       missed: 1,

@@ -885,6 +885,30 @@ export function domainContract(label: string, make: () => Promise<DomainUnderTes
         expect((await t.store.pharmacies.stockForDrug('dgda-b')).map((s) => s.pharmacyId)).toEqual([
           p.id,
         ]);
+
+        // Many at once, past one chunk: changes what is listed, adds the rest, leaves others alone.
+        const many = Array.from({ length: 1200 }, (_, i) => ({
+          pharmacyId: p.id,
+          drugBrandId: i === 0 ? 'dgda-a' : `dgda-many-${String(i).padStart(4, '0')}`,
+          inStock: i !== 5,
+          updatedAt: at(3),
+        }));
+        await t.store.pharmacies.setStockMany(many);
+        const all = await t.store.pharmacies.stockOf(p.id);
+        expect(all).toHaveLength(1201);
+        expect(all.find((s) => s.drugBrandId === 'dgda-a')).toEqual(many[0]);
+        expect(all.find((s) => s.drugBrandId === 'dgda-b')?.updatedAt).toEqual(at(2));
+        expect(all.find((s) => s.drugBrandId === 'dgda-many-0005')?.inStock).toBe(false);
+        await t.store.pharmacies.setStockMany([]);
+
+        // All or nothing.
+        await expect(
+          t.store.pharmacies.setStockMany([
+            { pharmacyId: p.id, drugBrandId: 'dgda-new', inStock: true, updatedAt: at(4) },
+            { pharmacyId: 'phm_none', drugBrandId: 'dgda-new', inStock: true, updatedAt: at(4) },
+          ]),
+        ).rejects.toThrow();
+        expect(await t.store.pharmacies.stockForDrug('dgda-new')).toEqual([]);
       }));
 
     it('keeps orders with their items, changes status only from the expected one, and sweeps', () =>

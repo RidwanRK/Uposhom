@@ -38,6 +38,7 @@ import type {
   PrescriptionStructuredSummary,
   PrescriptionSummary,
   Profile,
+  StockMatch,
   StockStatus,
   StoreProfile,
 } from '@uposhom/shared';
@@ -2068,6 +2069,11 @@ route('GET', '/pharmacies', true, (req) => {
       ({ st }) => st.address.toLowerCase().includes(area) || st.name.toLowerCase().includes(area),
     );
   } else list = list.filter(({ d }) => d <= radius);
+  if (drugId) {
+    // Only stores that have it; the others' owners still see the lost demand.
+    for (const { st } of list) if (st.inStock(drugId) !== true) bumpMissed(st.world, drugId);
+    list = list.filter(({ st }) => st.inStock(drugId) === true);
+  }
   list.sort((a, b) => Number(b.st.isPartner) - Number(a.st.isPartner) || a.d - b.d);
   return ok({
     pharmacies: list.map(({ st, d }) => {
@@ -2112,6 +2118,65 @@ route('PUT', '/pharmacies/me/stock/:id', true, (req, [id], w) => {
   const drugId = decodeURIComponent(id ?? '');
   w.stock.set(drugId, { status, updatedAt: new Date().toISOString() });
   return ok({ success: true });
+});
+
+// Many medicines at once. A small stand-in for the server's catalogue check (packages/ai
+// stock-line.ts): one medicine with this name and strength is VERIFIED, a similar start is CHECK.
+const squeeze = (s: string) =>
+  toLatinDigits(s.toLowerCase()).replace(/[^a-z0-9\u0980-\u09FF]/g, '');
+function mockStockMatch(input: string, status: StockStatus = 'IN_STOCK'): StockMatch {
+  const line = squeeze(input);
+  const found = DRUGS.filter((d) => {
+    const strength = squeeze(d.strength).replace(/mg$/, '');
+    return [d.nameEn, d.nameBn].some((name) => {
+      const brand = squeeze(name).replace(/\d+$/, '');
+      const rest = line.slice(brand.length);
+      return !!brand && line.startsWith(brand) && /^\d/.test(rest) && rest.startsWith(strength);
+    });
+  });
+  if (found.length === 1) {
+    return { input, status, result: 'VERIFIED', drug: found[0]!, suggestions: [] };
+  }
+  const near = found.length
+    ? found
+    : DRUGS.filter((d) => line.length >= 3 && squeeze(d.nameEn).startsWith(line.slice(0, 3)));
+  return {
+    input,
+    status,
+    result: near.length ? 'CHECK' : 'NOT_FOUND',
+    drug: null,
+    suggestions: near.slice(0, 5),
+  };
+}
+route('POST', '/pharmacies/me/stock/import', true, async (req, _p, w) => {
+  if (w.role !== 'PHARMACY_OWNER') return fail(403, 'FORBIDDEN');
+  const text = req.upload ? await (await fetch(req.upload.file.uri)).text() : '';
+  // The mock reads plain CSV (name, strength, quantity); only the real server opens .xlsx files.
+  if (text.startsWith('PK')) return fail(400, 'INVALID_INPUT', 'SPREADSHEET_TYPE');
+  const matches = text
+    .split(/\r?\n/)
+    .map((l) => l.split(',').map((c) => c.trim()))
+    .filter((cells) => cells[0] && !/^(medicine|name|product)/i.test(cells[0]))
+    .map(([name, strength = '', qty]) =>
+      mockStockMatch(`${name} ${strength}`.trim(), qty === '0' ? 'OUT_OF_STOCK' : 'IN_STOCK'),
+    );
+  if (!matches.length) return fail(400, 'INVALID_INPUT', 'FILE_NO_MEDICINES');
+  return ok({ matches, truncated: false });
+});
+route('POST', '/pharmacies/me/stock/scan', true, async (_req, _p, w) => {
+  if (w.role !== 'PHARMACY_OWNER') return fail(403, 'FORBIDDEN');
+  await sleep(1200);
+  const lines = ['Seclo 20mg Cap', 'Losectil 20mg Cap', 'Napa 300mg Tab', 'Zzqxv 10mg'];
+  return ok({ matches: lines.map((l) => mockStockMatch(l)), truncated: false });
+});
+route('PUT', '/pharmacies/me/stock', true, (req, _p, w) => {
+  if (w.role !== 'PHARMACY_OWNER') return fail(403, 'FORBIDDEN');
+  const { items = [] } = bodyOf<{ items?: { drugId: string; status: StockStatus }[] }>(req);
+  if (!items.length) return fail(400, 'INVALID_INPUT');
+  if (items.some((i) => !DRUGS.some((d) => d.id === i.drugId))) return fail(404, 'NOT_FOUND');
+  const updatedAt = new Date().toISOString();
+  for (const i of items) w.stock.set(i.drugId, { status: i.status, updatedAt });
+  return ok({ saved: new Set(items.map((i) => i.drugId)).size });
 });
 route('PUT', '/pharmacies/me/profile', true, (req, _p, w) => {
   const b = bodyOf<StoreProfile>(req);
@@ -2400,6 +2465,13 @@ function bumpStat(w: World, drugId: string, missed: boolean) {
   w.stats.set(key, { shown: cur.shown + 1, missed: cur.missed + (missed ? 1 : 0) });
 }
 
+/** A medicine the store lacked, when that kept it off the list. */
+function bumpMissed(w: World, drugId: string) {
+  const key = `${dhakaDateKey(Date.now())}|${drugId}`;
+  const cur = w.stats.get(key) ?? { shown: 0, missed: 0 };
+  w.stats.set(key, { ...cur, missed: cur.missed + 1 });
+}
+
 /** The mock always puts the customer in Dhanmondi, so the demo stores are in reach. */
 const MOCK_HOME = DHAKA_CENTER;
 const feeFor = (d: number) => 30 + 10 * Math.max(1, Math.ceil(d - 1e-9));
@@ -2464,6 +2536,10 @@ route('POST', '/orders/quote', true, (req, _p, w) => {
       const d = km(MOCK_HOME, s);
       const fee = b.fulfilment === 'DELIVERY' ? (d <= 5 ? feeFor(d) : null) : null;
       if (b.fulfilment === 'DELIVERY' ? fee === null : d > 10) return null;
+      if (!lines.some((l) => s.inStock(l.drugId) === true)) {
+        for (const l of lines) bumpMissed(s.world, l.drugId);
+        return null;
+      }
       return {
         pharmacyId: s.id,
         name: s.name,
@@ -2527,6 +2603,9 @@ route('POST', '/orders', true, (req, _p, w) => {
   }
   const d = km(MOCK_HOME, store);
   if (delivery && d > 5) return fail(400, 'INVALID_INPUT', 'TOO_FAR');
+  if (!(b.items ?? []).some((i) => store.inStock(i.drugId) === true)) {
+    return fail(400, 'INVALID_INPUT', 'NOT_IN_STOCK');
+  }
   const items = orderLines(b.items ?? []);
   if (items.length === 0) return fail(400, 'INVALID_INPUT');
   const itemsTotal = money(items.reduce((sum, i) => sum + i.lineTotal, 0));

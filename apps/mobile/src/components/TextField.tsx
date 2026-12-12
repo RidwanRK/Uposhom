@@ -21,6 +21,8 @@ interface Props extends TextInputProps {
   icon?: IconName;
   /** Something at the end of the box, e.g. a clear button. */
   trailing?: ReactNode;
+  /** A 48dp box, for a search field above a dense list. */
+  compact?: boolean;
 }
 
 type FocusEvent = Parameters<NonNullable<TextInputProps['onFocus']>>[0];
@@ -36,6 +38,7 @@ export function TextField({
   hint,
   icon,
   trailing,
+  compact,
   style,
   multiline,
   onFocus,
@@ -45,6 +48,7 @@ export function TextField({
 }: Props) {
   const large = useSettings((s) => s.largeText);
   const [focused, setFocused] = useState(false);
+  const boxHeight = compact ? 48 : MIN_TOUCH;
   const size = 14 * (large ? TEXT_SCALE_LARGE : 1);
   return (
     <FormControl isInvalid={!!error} isDisabled={editable === false} style={{ gap: 6 }}>
@@ -53,7 +57,11 @@ export function TextField({
           <Text variant="titleMedium">{label}</Text>
         </FormControlLabel>
       ) : null}
-      <Input shape={icon ? 'pill' : 'rounded'} multiline={!!multiline}>
+      <Input
+        shape={icon ? 'pill' : 'rounded'}
+        multiline={!!multiline}
+        style={compact ? { minHeight: boxHeight } : undefined}
+      >
         {icon ? (
           <InputSlot style={multiline ? { paddingTop: 14, alignSelf: 'flex-start' } : null}>
             <Icon name={icon} size={24} color={focused ? 'primary' : 'onSurfaceVariant'} />
@@ -78,7 +86,7 @@ export function TextField({
               fontSize: size,
               lineHeight: size * 1.4,
               includeFontPadding: false,
-              minHeight: multiline ? 108 : MIN_TOUCH - 4,
+              minHeight: multiline ? 108 : boxHeight - 4,
               color: colors.onSurface,
             },
             style,

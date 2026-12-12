@@ -12,9 +12,9 @@ import { Pressable } from './ui/pressable';
 import { Spinner } from './ui/spinner';
 
 const BANNER = {
-  amber: { bg: colors.snoozeSoft, border: 'rgba(154,100,22,0.22)', fg: colors.snooze },
-  mint: { bg: colors.tintMint, border: 'rgba(31,74,61,0.12)', fg: colors.primary },
-  info: { bg: colors.tintSky, border: 'rgba(61,90,108,0.14)', fg: colors.tertiary },
+  amber: { bg: colors.snoozeSoft, border: 'rgba(180,83,9,0.22)', fg: colors.snooze },
+  mint: { bg: colors.tintMint, border: 'rgba(0,97,79,0.12)', fg: colors.primary },
+  info: { bg: colors.tintSky, border: 'rgba(0,100,125,0.14)', fg: colors.tertiary },
 } as const;
 
 /** Soft info banner (battery setup nudge, offline notice, results of an action). */
@@ -159,7 +159,8 @@ export function ErrorState({ error, onRetry }: { error?: unknown; onRetry?: () =
 export function SectionTitle({ children, right }: { children: string; right?: ReactNode }) {
   return (
     <View style={styles.sectionTitle}>
-      <Text variant="headlineMedium" accessibilityRole="header" style={{ flexShrink: 1 }}>
+      {/* The whole row, not its own measured width: Android measures Bangla a hair short and wraps. */}
+      <Text variant="headlineMedium" accessibilityRole="header" style={{ flex: 1 }}>
         {children}
       </Text>
       {right}
@@ -301,8 +302,8 @@ export function IconTile({
 }
 
 /**
- * Quick action (home "দ্রুত কাজ"): a white tile with a hairline edge, the icon in a small tinted
- * well and a short label under it, four in a row, with the spring press.
+ * Quick action (home "দ্রুত কাজ"): a plain white tile with a hairline edge, a white icon in a circle of
+ * the tint's deep colour and a short label under it, four in a row, with the spring press.
  */
 export function ActionTile({
   icon,
@@ -322,10 +323,14 @@ export function ActionTile({
       onPress={onPress}
       style={styles.actionTile}
     >
-      <View style={[styles.actionWell, { backgroundColor: tints[tint].bg }]}>
-        <Icon name={icon} size={22} color={tints[tint].fg} />
+      <View style={[styles.actionWell, { backgroundColor: tints[tint].fg }]}>
+        <Icon name={icon} size={22} color={colors.surface} />
       </View>
-      <Text variant="labelSmall" style={[styles.actionLabel, { color: colors.onSurface }]} numberOfLines={2}>
+      <Text
+        variant="labelSmall"
+        style={[styles.actionLabel, { color: colors.onSurface }]}
+        numberOfLines={2}
+      >
         {label}
       </Text>
     </PressableScale>
@@ -433,9 +438,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   actionWell: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },

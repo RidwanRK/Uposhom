@@ -862,6 +862,14 @@ describe('pharmacies', () => {
       }),
     ]);
 
+    // A search for a medicine leaves out stores that do not have it.
+    const other = await t.h.api(
+      t.user,
+      'GET',
+      '/pharmacies?lat=23.807&lng=90.369&drugId=dgda-napa-extend',
+    );
+    expect(pharmaciesResponse.parse(other.json()).pharmacies).toEqual([]);
+
     // Only Pharmacy accounts have a store.
     expect((await t.h.api(t.user, 'GET', '/pharmacies/me')).statusCode).toBe(403);
     await t.h.app.close();

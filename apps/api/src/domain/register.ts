@@ -70,6 +70,8 @@ declare module 'fastify' {
 
 /** Free-text SMS questions answered per number per day. */
 export const SMS_QUESTIONS_PER_DAY = 10;
+/** Stock files, and separately stock photos, one pharmacy can send in a day (a photo costs an AI call). */
+export const STOCK_UPLOADS_PER_DAY = 30;
 
 /** Runs after A's platform purge (03:30). */
 export const DOMAIN_RETENTION_JOB = { queue: 'job.domain.retention', cron: '45 3 * * *' } as const;
@@ -303,6 +305,13 @@ export function createDomainHooks() {
       accountType: async (userId) => (await stores.users.findById(userId))?.accountType ?? null,
       findUserIdBySubscriber,
       useSms: (userId) => services.entitlements.useSms(userId),
+      useStockUpload: (userId, kind) =>
+        stores.rateLimit.hit(
+          `stock-${kind}:${userId}`,
+          STOCK_UPLOADS_PER_DAY,
+          24 * 60 * 60 * 1000,
+          now(),
+        ),
       log,
     });
     // SMS Q&A calls a model and costs an SMS: a cap per number per day keeps a chatty (or abusive)

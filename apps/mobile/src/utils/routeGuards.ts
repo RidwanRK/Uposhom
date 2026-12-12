@@ -1,6 +1,7 @@
 /**
  * Top-level Expo Router segments a Pharmacy account (role PHARMACY_OWNER) may open: its own tabs,
- * incoming order detail, settings, legal pages, auth/onboarding, and admin traces (when isAdmin).
+ * incoming order detail, the stock list review, settings, legal pages, auth/onboarding, and admin
+ * traces (when isAdmin).
  * Everything else (family tabs, customer checkout/orders, scans, voice, reports, family circle)
  * belongs to family accounts and redirects back to the Pharmacy Dashboard.
  */
@@ -8,6 +9,7 @@ const PHARMACY_ALLOWED = new Set([
   '(auth)',
   '(pharmacy)',
   'pharmacy-order',
+  'pharmacy-stock',
   'settings',
   'legal',
   'battery-setup',

@@ -1,76 +1,71 @@
 /* global module */
-// Single source of truth for the colour tokens: design.md "Colors" (Evergreen & Ivory).
+// Single source of truth for the colour tokens: design.md "Colors" (Botanical Emerald Care).
 // Plain CommonJS so tailwind.config.js can require it; src/theme/colors.ts re-exports it typed.
 //
 // Names are the design.md roles in camelCase (on-primary -> onPrimary, tint-sun -> tintSun). A few
 // older names stay as aliases of a design role so existing screens keep their meaning; each alias
 // says which role it points at.
 const design = {
-  // Evergreen: deep, quiet green for trust, primary actions and the active state.
-  primary: '#1F4A3D',
+  primary: '#00614F',
   onPrimary: '#FFFFFF',
-  primaryContainer: '#2E5E4F',
-  onPrimaryContainer: '#DCEAE3',
-  // Champagne bronze: a sparing warm accent (highlights, premium, "due now").
-  secondary: '#8A6A3E',
+  primaryContainer: '#0D7C66',
+  onPrimaryContainer: '#BBFFE9',
+  secondary: '#9E4300',
   onSecondary: '#FFFFFF',
-  secondaryContainer: '#E9DCC4',
-  onSecondaryContainer: '#4A3518',
-  // Slate: information, lab insights, "later today".
-  tertiary: '#3D5A6C',
+  secondaryContainer: '#FF8843',
+  onSecondaryContainer: '#692B00',
+  tertiary: '#00647D',
   onTertiary: '#FFFFFF',
-  tertiaryContainer: '#55748A',
-  onTertiaryContainer: '#F6F9FB',
-  error: '#B3261E',
+  tertiaryContainer: '#007F9D',
+  onTertiaryContainer: '#FAFDFF',
+  error: '#BA1A1A',
   onError: '#FFFFFF',
-  errorContainer: '#F8E5E2',
-  onErrorContainer: '#7A1712',
-  // Warm ivory canvas with stone steps; white cards sit on it with hairline edges.
-  background: '#F7F5F0',
-  onBackground: '#1A1C1B',
-  surfaceDim: '#D6D1C7',
-  surfaceBright: '#FBFAF7',
+  errorContainer: '#FFDAD6',
+  onErrorContainer: '#93000A',
+  background: '#F6FAF7',
+  onBackground: '#181D1B',
+  surfaceDim: '#D7DBD8',
+  surfaceBright: '#F6FAF7',
   surfaceContainerLowest: '#FFFFFF',
-  surfaceContainerLow: '#F2EFE9',
-  surfaceContainer: '#ECE8E1',
-  surfaceContainerHigh: '#E5E1D9',
-  surfaceContainerHighest: '#DDD8CF',
-  onSurface: '#1A1C1B',
-  surfaceVariant: '#ECE8E1',
-  onSurfaceVariant: '#5B5F5C',
-  outline: '#8C908B',
-  outlineVariant: '#E3DFD7',
+  surfaceContainerLow: '#F0F5F1',
+  surfaceContainer: '#EBEFEB',
+  surfaceContainerHigh: '#E5E9E6',
+  surfaceContainerHighest: '#DFE3E0',
+  onSurface: '#181D1B',
+  surfaceVariant: '#D9E5DF',
+  onSurfaceVariant: '#3E4945',
+  outline: '#6E7A75',
+  outlineVariant: '#BDC9C4',
 
   // Clinical states: reserved for dose and alert status, never decoration.
-  taken: '#2E6B4F',
+  taken: '#006C4B',
   onTaken: '#FFFFFF',
-  takenSoft: '#E4EFE8',
-  onTakenSoft: '#173D2B',
-  snooze: '#9A6416',
+  takenSoft: '#D7F9E9',
+  onTakenSoft: '#003825',
+  snooze: '#B45309',
   onSnooze: '#FFFFFF',
-  snoozeSoft: '#F6EEDD',
-  onSnoozeSoft: '#5C3B0B',
-  skip: '#5B5F5C',
-  skipSoft: '#ECE8E1',
-  emergency: '#B3261E',
+  snoozeSoft: '#FEF3C7',
+  onSnoozeSoft: '#78350F',
+  skip: '#3E4945',
+  skipSoft: '#DFE3E0',
+  emergency: '#BA1A1A',
   onEmergency: '#FFFFFF',
-  emergencySoft: '#F8E5E2',
-  onEmergencySoft: '#6E130E',
+  emergencySoft: '#FFDAD6',
+  onEmergencySoft: '#690005',
 
-  // Muted tile pairs: meal-time buckets, quick actions and family member cards. Low-chroma, so
-  // they tell neighbours apart without turning the screen into a sticker sheet.
-  tintSun: '#F4EEE1',
-  onTintSun: '#6E5320',
-  tintPeach: '#F4EBE5',
-  onTintPeach: '#7E4429',
-  tintSky: '#E9EEF1',
-  onTintSky: '#2E4D60',
-  tintLilac: '#EEECF2',
-  onTintLilac: '#4A4366',
-  tintMint: '#E7EFEA',
-  onTintMint: '#1F4A3D',
-  tintRose: '#F4E9EB',
-  onTintRose: '#7A3341',
+  // Pastel tile pairs: meal-time buckets, quick actions and family member cards.
+  tintSun: '#FFF3D1',
+  onTintSun: '#7C4A00',
+  tintPeach: '#FFE6D8',
+  onTintPeach: '#9A3412',
+  tintSky: '#DFF1FF',
+  onTintSky: '#00527A',
+  tintLilac: '#EFE8FF',
+  onTintLilac: '#5236A8',
+  tintMint: '#DDF7EC',
+  onTintMint: '#005138',
+  tintRose: '#FFE4EA',
+  onTintRose: '#9E1B3B',
 };
 
 const colorTokens = {
@@ -78,10 +73,10 @@ const colorTokens = {
   // design.md `surface` is the page tone (#F6FAF7, same as background); in this app `surface` is
   // the card and sheet fill, which design.md calls surface-container-lowest.
   surface: design.surfaceContainerLowest,
-  primaryDark: '#163A30', // pressed primary and the dark toast
+  primaryDark: '#004D3F', // pressed primary and the dark toast (white text 10.6:1)
   outlineSoft: design.outlineVariant, // card edges and dividers
   mintTint: design.tintMint,
-  sand: design.secondaryContainer, // champagne accent on dark evergreen panels
+  sand: design.tintSun, // warm accent drawn on the emerald hero panels
   sandSoft: design.tintSun,
   amberSoft: design.snoozeSoft,
   dangerSoft: design.emergencySoft,

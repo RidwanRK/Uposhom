@@ -379,7 +379,10 @@ export default function Checkout() {
           <ErrorState error={quote.error} onRetry={() => void quote.refetch()} />
         ) : null}
         {quote.data && stores.length === 0 ? (
-          <EmptyState icon="store-off-outline" title={t('order.noStores')} />
+          <EmptyState
+            icon="store-off-outline"
+            title={t(delivery ? 'order.noStores' : 'order.noStoresPickup')}
+          />
         ) : null}
         {requestedStoreMissing && stores.length > 0 ? (
           <Banner icon="information-outline" text={t('order.storeUnavailable')} />
@@ -451,17 +454,15 @@ function StoreChoice({
         </View>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           <Badge
-            tone={all ? 'green' : store.inStockCount > 0 ? 'amber' : 'gray'}
+            tone={all ? 'green' : 'amber'}
             icon={all ? 'check-circle-outline' : 'package-variant'}
             label={
               all
                 ? t('order.hasAll')
-                : store.inStockCount > 0
-                  ? t('order.hasSome', {
-                      n: toBn(store.inStockCount),
-                      total: toBn(store.itemCount),
-                    })
-                  : t('order.stockUnknown')
+                : t('order.hasSome', {
+                    n: toBn(store.inStockCount),
+                    total: toBn(store.itemCount),
+                  })
             }
           />
           {store.isPartner ? (

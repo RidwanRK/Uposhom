@@ -10,10 +10,12 @@ import {
   autocompleteBrandNames,
   createDoctorSummary,
   extractReportVision,
+  extractStockLines,
   findGenericAlternatives,
   getDrugById,
   getProfileInsights,
   loadDgdaCatalog,
+  matchStockLine,
   processJournalTurn,
   processPrescriptionIntake,
   runTriageRouter,
@@ -21,6 +23,7 @@ import {
   type CareContext,
   type DgdaDrugRecord,
   type DoseEventInfo,
+  type StockLineInput,
 } from '@uposhom/ai';
 import { addDays, dhakaMidnight, toDhakaDate, toDhakaIso } from '@uposhom/schedule-engine';
 import {
@@ -39,6 +42,9 @@ import {
   type NearbyPharmacy,
   type ReportDetail,
   type ReportSummary,
+  type SetStockManyBody,
+  type StockMatch,
+  type StockMatchResponse,
   type StockStatus,
   type StoreProfile,
   type SummaryDays,
@@ -53,6 +59,7 @@ import { bnDate } from './care-jobs.js';
 import { DomainError } from './errors.js';
 import { isMemberPrincipal } from './members.js';
 import type { DomainService } from './service.js';
+import { readStockFile } from './stock-file.js';
 import type {
   DomainStore,
   PharmacyRecord,
@@ -90,6 +97,8 @@ export interface FeatureDeps {
   findUserIdBySubscriber: (subscriberId: string) => Promise<string | null>;
   /** From A's entitlements: spends one SMS from the monthly allowance. */
   useSms: (userId: string) => Promise<{ allowed: boolean }>;
+  /** Counts one stock file or stock photo against the store's daily limit. */
+  useStockUpload: (userId: string, kind: 'import' | 'scan') => Promise<{ allowed: boolean }>;
   log?: { warn: (obj: object, msg: string) => void };
 }
 
@@ -893,7 +902,8 @@ export function createFeatureService(deps: FeatureDeps) {
 
   /**
    * GET /pharmacies: stores that signed up as Pharmacy accounts, and only those: every store
-   * listed can take orders. Stock comes only from owners' own updates, never guessed.
+   * listed can take orders. Stock comes only from owners' own updates, never guessed. A search for
+   * a medicine lists only the stores that have it in stock.
    */
   async function nearbyPharmacies(q: {
     lat?: number | undefined;
@@ -977,21 +987,19 @@ export function createFeatureService(deps: FeatureDeps) {
       };
       const d = match(place);
       if (d === undefined) continue;
+      if (q.drugId && stock.get(p.id)?.status !== 'IN_STOCK') {
+        // Not listed, but its owner still sees on the dashboard what customers looked for.
+        seen.push({ pharmacyId: p.id, day, drugBrandId: q.drugId, shown: 0, missed: 1 });
+        continue;
+      }
       // Partner and priority follow the owner's Subscription now, not the flag saved when the owner
       // last opened the app: a plan that lapsed or was cancelled loses its badge at once.
       const premium = await deps.isPremium(p.ownerUserId);
       add(place, d, premium, premium);
-      // For the store's dashboard: shown, and shown for this medicine without it in stock.
+      // For the store's dashboard.
       seen.push({ pharmacyId: p.id, day, drugBrandId: '', shown: 1, missed: 0 });
       if (q.drugId) {
-        const inStock = stock.get(p.id)?.status === 'IN_STOCK';
-        seen.push({
-          pharmacyId: p.id,
-          day,
-          drugBrandId: q.drugId,
-          shown: 1,
-          missed: inStock ? 0 : 1,
-        });
+        seen.push({ pharmacyId: p.id, day, drugBrandId: q.drugId, shown: 1, missed: 0 });
       }
     }
     await store.pharmacyStats.bump(seen).catch(() => undefined);
@@ -1092,6 +1100,89 @@ export function createFeatureService(deps: FeatureDeps) {
     return { success: true };
   }
 
+  /** PUT /pharmacies/me/stock: the reviewed list, saved only if every id is a real medicine. */
+  async function setStockMany(
+    userId: string,
+    items: SetStockManyBody['items'],
+  ): Promise<{ saved: number }> {
+    await requireOwner(userId);
+    const unknown = items.filter((i) => !getDrugById(i.drugId)).map((i) => i.drugId);
+    if (unknown.length) {
+      throw new DomainError('NOT_FOUND', 404, { details: { drugIds: unknown.slice(0, 20) } });
+    }
+    const p = await ownStore(userId);
+    const updatedAt = deps.now();
+    const rows = [...new Map(items.map((i) => [i.drugId, i.status]))].map(([id, status]) => ({
+      pharmacyId: p.id,
+      drugBrandId: id,
+      inStock: status === 'IN_STOCK',
+      updatedAt,
+    }));
+    await store.pharmacies.setStockMany(rows);
+    return { saved: rows.length };
+  }
+
+  /** Checks every line against the catalogue, in small batches so other requests keep moving. */
+  async function verifyStock(
+    lines: Array<StockLineInput & { status: StockStatus }>,
+  ): Promise<StockMatch[]> {
+    const matches: StockMatch[] = [];
+    const verified = new Map<string, StockMatch>();
+    for (const [i, line] of lines.entries()) {
+      if (i % 10 === 9) await new Promise((resolve) => setImmediate(resolve));
+      const m = matchStockLine(line);
+      // Two spellings of one medicine are one row: in stock when either is.
+      const same = m.drug ? verified.get(m.drug.id) : undefined;
+      if (same) {
+        if (line.status === 'IN_STOCK') same.status = line.status;
+        continue;
+      }
+      const match: StockMatch = {
+        input: [line.text, line.strength, line.form].filter(Boolean).join(' '),
+        result: m.result,
+        drug: m.drug ? toDrugBrand(m.drug) : null,
+        suggestions: m.suggestions.map(toDrugBrand),
+        status: line.status,
+      };
+      if (m.drug) verified.set(m.drug.id, match);
+      matches.push(match);
+    }
+    return matches;
+  }
+
+  async function countStockUpload(userId: string, kind: 'import' | 'scan'): Promise<void> {
+    if (!(await deps.useStockUpload(userId, kind)).allowed) {
+      throw new DomainError('RATE_LIMITED', 429, { message: 'STOCK_UPLOADS' });
+    }
+  }
+
+  /** POST /pharmacies/me/stock/import: an .xlsx or CSV list, checked. Saves nothing. */
+  async function importStock(userId: string, file: UploadedFile): Promise<StockMatchResponse> {
+    await requireOwner(userId);
+    await countStockUpload(userId, 'import');
+    const { lines, truncated } = readStockFile(file.buffer);
+    return { matches: await verifyStock(lines), truncated };
+  }
+
+  /** POST /pharmacies/me/stock/scan: a photo of a list, checked. Saves nothing, keeps no photo. */
+  async function scanStock(userId: string, file: UploadedFile): Promise<StockMatchResponse> {
+    await requireOwner(userId);
+    if (!file.mimetype.startsWith('image/')) {
+      throw new DomainError('INVALID_INPUT', 400, { message: 'FILE_TYPE' });
+    }
+    await countStockUpload(userId, 'scan');
+    const lines = await callAi('scanStock', () => extractStockLines(dataUri(file)));
+    const matches = await verifyStock(
+      lines.map((l) => ({
+        text: l.name,
+        strength: l.strength,
+        form: l.form,
+        status: 'IN_STOCK' as const,
+      })),
+    );
+    return { matches, truncated: false };
+  }
+
   // ---------------------------------------------------------------- account settings
 
   async function getSettings(userId: string): Promise<AccountSettings> {
@@ -1125,6 +1216,9 @@ export function createFeatureService(deps: FeatureDeps) {
     myPharmacy,
     updatePharmacyProfile,
     setStock,
+    setStockMany,
+    importStock,
+    scanStock,
     getSettings,
     putSettings,
   };

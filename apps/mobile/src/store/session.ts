@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import { create } from 'zustand';
 import type { SessionUser } from '@uposhom/shared';
 import { useCart } from './cart';
+import { useStockReview } from './stockReview';
 
 /**
  * Tokens live in expo-secure-store (Android Keystore backed), never in plain storage.
@@ -184,6 +185,7 @@ export const useSession = create<SessionState>((set, get) => ({
 
   clear: async () => {
     useCart.getState().reset();
+    useStockReview.getState().clear();
     await Promise.all([store.del(KEYS.access), store.del(KEYS.refresh), store.del(KEYS.user)]);
     set({
       accessToken: null,

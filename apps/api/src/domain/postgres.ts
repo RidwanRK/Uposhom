@@ -1087,6 +1087,19 @@ export function createPostgresDomainStore(db: Db): DomainStore {
             set: { inStock: row.inStock, updatedAt: row.updatedAt },
           });
       },
+      async setStockMany(rows) {
+        await db.transaction(async (tx) => {
+          for (let i = 0; i < rows.length; i += 500) {
+            await tx
+              .insert(pharmacyStock)
+              .values(rows.slice(i, i + 500))
+              .onConflictDoUpdate({
+                target: [pharmacyStock.pharmacyId, pharmacyStock.drugBrandId],
+                set: { inStock: sql`excluded.in_stock`, updatedAt: sql`excluded.updated_at` },
+              });
+          }
+        });
+      },
       async stockOf(pharmacyId) {
         return db
           .select()

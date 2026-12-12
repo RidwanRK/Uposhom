@@ -219,7 +219,18 @@ export function createOrderService(deps: OrderDeps) {
     if ((await deps.accountType(userId)) === 'PHARMACY') throw new DomainError('FORBIDDEN', 403);
   }
 
-  /** POST /orders/quote: the store picker. */
+  /** Pharmacy id -> which of these medicines its owner marked in stock. Not listed means no. */
+  async function stockedBy(drugIds: string[]): Promise<Map<string, Set<string>>> {
+    const has = new Map<string, Set<string>>();
+    for (const id of drugIds) {
+      for (const s of await store.pharmacies.stockForDrug(id)) {
+        if (s.inStock) has.set(s.pharmacyId, (has.get(s.pharmacyId) ?? new Set()).add(id));
+      }
+    }
+    return has;
+  }
+
+  /** POST /orders/quote: the store picker. Only stores with at least one of the medicines. */
   async function quote(userId: string, body: OrderQuoteBody): Promise<OrderQuoteResponse> {
     await requireCustomer(userId);
     const lines = price(body.items);
@@ -229,14 +240,10 @@ export function createOrderService(deps: OrderDeps) {
     }
     const itemsTotalPaisa = sumPaisa(lines);
 
-    const has = new Map<string, Set<string>>(); // pharmacy id -> the chosen medicines in stock
-    for (const l of lines) {
-      for (const s of await store.pharmacies.stockForDrug(l.drugId)) {
-        if (s.inStock) has.set(s.pharmacyId, (has.get(s.pharmacyId) ?? new Set()).add(l.drugId));
-      }
-    }
+    const has = await stockedBy(lines.map((l) => l.drugId));
 
     const rows: QuoteStore[] = [];
+    const without: string[] = []; // stores in reach that have none of the medicines
     for (const p of await store.pharmacies.list()) {
       if (!orderable(p)) continue;
       const d = distanceTo(p, at);
@@ -247,6 +254,11 @@ export function createOrderService(deps: OrderDeps) {
       } else if (at && (d === null || d > ORDER_RULES.pickupMaxKm)) {
         continue;
       }
+      const inStockCount = has.get(p.id)?.size ?? 0;
+      if (inStockCount === 0) {
+        without.push(p.id);
+        continue;
+      }
       rows.push({
         pharmacyId: p.id,
         name: p.name,
@@ -254,7 +266,7 @@ export function createOrderService(deps: OrderDeps) {
         phone: p.phone ?? '',
         distanceKm: d === null ? null : Math.round(d * 10) / 10,
         isPartner: await deps.isPremium(p.ownerUserId!),
-        inStockCount: has.get(p.id)?.size ?? 0,
+        inStockCount,
         itemCount: lines.length,
         itemsTotal: taka(itemsTotalPaisa),
         deliveryFee: fee === null ? null : taka(fee),
@@ -269,12 +281,13 @@ export function createOrderService(deps: OrderDeps) {
     );
     const shown = rows.slice(0, ORDER_RULES.quoteStores);
 
-    // For each store's dashboard: shown, and shown for each medicine it did not have.
+    // For each store's dashboard: shown, and the medicines customers wanted that it did not have
+    // (also when that kept it off the list, so the owner sees what to stock).
     // Deduplicated per customer + medicine set within 5 minutes so +/- quantity taps don't inflate metrics.
     const nowMs = deps.now().getTime();
     const day = toDhakaDate(nowMs);
     if (
-      shown.length > 0 &&
+      shown.length + without.length > 0 &&
       shouldCountQuoteStat(
         userId,
         day,
@@ -283,8 +296,8 @@ export function createOrderService(deps: OrderDeps) {
       )
     ) {
       await store.pharmacyStats
-        .bump(
-          shown.flatMap((s) => [
+        .bump([
+          ...shown.flatMap((s) => [
             { pharmacyId: s.pharmacyId, day, drugBrandId: '', shown: 1, missed: 0 },
             ...lines.map((l) => ({
               pharmacyId: s.pharmacyId,
@@ -294,7 +307,10 @@ export function createOrderService(deps: OrderDeps) {
               missed: has.get(s.pharmacyId)?.has(l.drugId) ? 0 : 1,
             })),
           ]),
-        )
+          ...without.flatMap((pharmacyId) =>
+            lines.map((l) => ({ pharmacyId, day, drugBrandId: l.drugId, shown: 0, missed: 1 })),
+          ),
+        ])
         .catch(() => undefined);
     }
 
@@ -332,6 +348,10 @@ export function createOrderService(deps: OrderDeps) {
     }
 
     const lines = price(body.items);
+    // The same rule as the store picker: a screen left open must not order from an empty shelf.
+    if (!(await stockedBy(lines.map((l) => l.drugId))).has(pharmacy.id)) {
+      throw new DomainError('INVALID_INPUT', 400, { message: 'NOT_IN_STOCK' });
+    }
     const at = pointOf(body);
     const address = body.address?.trim() ?? '';
     let feePaisa = 0;

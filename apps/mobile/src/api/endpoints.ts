@@ -37,6 +37,8 @@ import {
   profile,
   reportDetail,
   reportListResponse,
+  setStockManyResponse,
+  stockMatchResponse,
   stepUpVerifyResponse,
   subscribeOtpRequestResponse,
   subscriptionStatusResponse,
@@ -58,6 +60,7 @@ import {
   type DoseActionBody,
   type LinkRole,
   type MealTimes,
+  type SetStockManyBody,
   type PrescriptionClinicalNotes,
   type StockStatus,
   type StoreProfile,
@@ -430,6 +433,30 @@ export const api = {
         path: `/pharmacies/me/stock/${encodeURIComponent(drugId)}`,
         body: { status },
         schema: okResponse,
+      }),
+    /** A reviewed list: adds or updates these medicines and leaves the others as they are. */
+    setStockMany: (items: SetStockManyBody['items']) =>
+      request({
+        method: 'PUT',
+        path: '/pharmacies/me/stock',
+        body: { items },
+        schema: setStockManyResponse,
+      }),
+    /** An Excel or CSV list, checked against the catalogue. Saves nothing. */
+    importStock: (file: UploadFile) =>
+      request({
+        method: 'POST',
+        path: '/pharmacies/me/stock/import',
+        upload: { field: 'file', file },
+        schema: stockMatchResponse,
+      }),
+    /** A photo of a list, read by the AI and checked against the catalogue. Saves nothing. */
+    scanStock: (file: UploadFile) =>
+      request({
+        method: 'POST',
+        path: '/pharmacies/me/stock/scan',
+        upload: { field: 'file', file },
+        schema: stockMatchResponse,
       }),
     updateProfile: (b: StoreProfile) =>
       request({ method: 'PUT', path: '/pharmacies/me/profile', body: b, schema: okResponse }),
