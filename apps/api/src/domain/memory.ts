@@ -615,6 +615,10 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
         if (!pharmacies.has(row.pharmacyId)) throw new Error('no such pharmacy');
         stock.set(`${row.pharmacyId}|${row.drugBrandId}`, copy(row));
       },
+      async setStockMany(rows) {
+        if (rows.some((r) => !pharmacies.has(r.pharmacyId))) throw new Error('no such pharmacy');
+        for (const row of rows) stock.set(`${row.pharmacyId}|${row.drugBrandId}`, copy(row));
+      },
       async stockOf(pharmacyId) {
         return [...stock.values()]
           .filter((s) => s.pharmacyId === pharmacyId)

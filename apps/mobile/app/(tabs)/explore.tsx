@@ -324,7 +324,10 @@ function Pharmacies({ drug }: { drug: DrugBrand | null }) {
       ) : q.isError ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
       ) : (q.data?.pharmacies.length ?? 0) === 0 ? (
-        <EmptyState icon="store-off-outline" title={t('explore.noPharmacy')} />
+        <EmptyState
+          icon="store-off-outline"
+          title={t(drugId ? 'explore.noPharmacyWithDrug' : 'explore.noPharmacy')}
+        />
       ) : (
         q.data?.pharmacies.map((p) => <PharmacyCard key={p.id} p={p} drug={drug} />)
       )}

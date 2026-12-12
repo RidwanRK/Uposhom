@@ -129,18 +129,24 @@ export default function Home() {
       }
       showsVerticalScrollIndicator={false}
     >
-      {isRefetching ? <ShimmerBar label={t('common.loading')} /> : null}
-
-      <DayArc
-        doses={doses}
-        now={now}
-        date={formatDateBn(now)}
-        title={name ? `${greeting}, ${name}` : greeting}
-        subtitle={otherProfile ? t('home.forProfile', { name: otherProfile.name }) : null}
-        canAct={canAct}
-        act={act}
-        onOpen={(d) => openDose(d)}
-      />
+      <View style={styles.sky}>
+        <DayArc
+          doses={doses}
+          now={now}
+          date={formatDateBn(now)}
+          title={name ? `${greeting}, ${name}` : greeting}
+          subtitle={otherProfile ? t('home.forProfile', { name: otherProfile.name }) : null}
+          canAct={canAct}
+          act={act}
+          onOpen={(d) => openDose(d)}
+        />
+        {/* Along the foot of the box, so a refresh never pushes the sky away from the top bar. */}
+        {isRefetching ? (
+          <View style={styles.syncing} pointerEvents="none">
+            <ShimmerBar label={t('common.loading')} />
+          </View>
+        ) : null}
+      </View>
 
       {/* What needs fixing comes before everything else. */}
       {act.isError ? (
@@ -253,6 +259,9 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingTop: 16, gap: 18, paddingBottom: 32 },
+  content: { paddingHorizontal: 20, gap: 18, paddingBottom: 32 },
+  /** Edge to edge: out past the page margin, flush with the top bar. */
+  sky: { marginHorizontal: -20 },
+  syncing: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   tiles: { flexDirection: 'row', gap: 6 },
 });

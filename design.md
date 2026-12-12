@@ -1,81 +1,82 @@
 ---
-name: "উপশম (Uposhom) — Evergreen & Ivory"
-description: "A calm, refined Bangla-first family healthcare design system: deep evergreen and champagne on a warm ivory canvas, one typeface, hairline edges and restrained motion."
+name: "উপশম (Uposhom) — Botanical Emerald Care"
+description: "A calm, refined Bangla-first family healthcare design system: dark emerald green and warm amber-terracotta on a botanical mist canvas, one typeface, hairline edges and a live sky on Home."
 ---
 
-# উপশম (Uposhom) — Evergreen & Ivory Design System
+# উপশম (Uposhom) — Botanical Emerald Care Design System
 
 ## Overview
 
-**উপশম (Uposhom)** is a Bangla-first personal and family medication companion for caregivers, elderly dependents and local pharmacies in Bangladesh. The **Evergreen & Ivory** system is deliberately quiet: a warm ivory canvas, white cards with hairline edges, a deep **Evergreen** (`#1F4A3D`) for trust and primary actions, and a sparing **Champagne bronze** (`#8A6A3E`) accent. There are no illustrated scenes, waves, contour lines or emoji faces; hierarchy comes from typography, spacing and a few well-placed dark evergreen panels. **56dp touch targets** and high-contrast text are kept for elderly users.
+**উপশম (Uposhom)** is a Bangla-first personal and family medication companion for caregivers, elderly dependents and local pharmacies in Bangladesh. The **Botanical Emerald Care** system pairs a dark **Emerald Green** (`#00614F`) for trust, the top bar and primary actions with a warm **Amber-Terracotta** (`#9E4300`) accent, on a botanical mist canvas with white, hairline-edged cards. The family tabs open under a dark green top bar with faint contour lines and a wavy edge; on Home it meets a full-width illustrated sky that follows the clock. Quick actions are plain white tiles whose only colour is the icon circle: deep blue, rose, purple and green (the `on-tint-*` roles) under a white icon. There are no emoji faces. **56dp touch targets** and high-contrast text are kept for elderly users.
 
 ## Colors
 
-The palette anchors on **Evergreen** (`primary: #1F4A3D`) for primary actions, the active tab and the Home day panel, with **Champagne bronze** (`secondary: #8A6A3E`, `secondary-container: #E9DCC4`) as a rare warm accent (Premium, "due now") and **Slate** (`tertiary: #3D5A6C`) for information. Everything rests on **Ivory** (`background: #F7F5F0`) with white cards (`surface-container-lowest`). The six tint pairs are low-chroma, so neighbouring tiles are told apart without a sticker-sheet look.
+The palette anchors on **Emerald Green** (`primary: #00614F`, `primary-container: #0D7C66`) for healthcare trust, hero headers, and primary actions, paired with warm **Amber-Terracotta** (`secondary: #9E4300`) for energetic highlights and **Cerulean** (`tertiary: #00647D`) for clinical insights and lab metrics, resting on a crisp botanical canvas (`background: #F6FAF7`, `surface-container-lowest: #FFFFFF`). Six vibrant pastel tint pairs differentiate morning, noon, evening, and night meal buckets as well as family member cards at a glance.
 
-- **Primary (`#1F4A3D`)**: primary buttons, selected states, the Home day panel.
-- **Secondary (`#8A6A3E` / `#E9DCC4`)**: sparing warm highlights; never large fills.
-- **Tertiary (`#3D5A6C`)**: informational banners, lab insights, "later today".
-- **Semantic Status**: `taken` (`#2E6B4F`), `snooze` (`#9A6416`), `skip` (`#5B5F5C`) and `emergency` (`#B3261E`) are reserved for clinical states and never used decoratively.
+- **Primary (`#00614F`) & Primary Container (`#0D7C66`)**: Hero headers, primary buttons, active navigation pill, and core healthcare actions.
+- **Secondary (`#9E4300`) & Secondary Container (`#FF8843`)**: Warm energetic accents, highlights, and companion chart bars.
+- **Tertiary (`#00647D`) & Tertiary Container (`#007F9D`)**: Lab report explainers, voice/AI assistant accents, and informational banners.
+- **Semantic Status**: `taken` (`#006C4B`), `snooze` (`#B45309`), `skip` (`#3E4945`), and `emergency` (`#BA1A1A`) are strictly reserved for clinical states and never used decoratively.
 
 ```yaml
 colors:
-  primary: "#1F4A3D"
+  primary: "#00614F"
   on-primary: "#FFFFFF"
-  primary-container: "#2E5E4F"
-  on-primary-container: "#DCEAE3"
-  secondary: "#8A6A3E"
+  primary-container: "#0D7C66"
+  on-primary-container: "#BBFFE9"
+  secondary: "#9E4300"
   on-secondary: "#FFFFFF"
-  secondary-container: "#E9DCC4"
-  on-secondary-container: "#4A3518"
-  tertiary: "#3D5A6C"
+  secondary-container: "#FF8843"
+  on-secondary-container: "#692B00"
+  tertiary: "#00647D"
   on-tertiary: "#FFFFFF"
-  tertiary-container: "#55748A"
-  on-tertiary-container: "#F6F9FB"
-  error: "#B3261E"
+  tertiary-container: "#007F9D"
+  on-tertiary-container: "#FAFDFF"
+  error: "#BA1A1A"
   on-error: "#FFFFFF"
-  error-container: "#F8E5E2"
-  on-error-container: "#7A1712"
-  background: "#F7F5F0"
-  on-background: "#1A1C1B"
-  surface-dim: "#D6D1C7"
-  surface-bright: "#FBFAF7"
+  error-container: "#FFDAD6"
+  on-error-container: "#93000A"
+  background: "#F6FAF7"
+  on-background: "#181D1B"
+  surface: "#F6FAF7"
+  surface-dim: "#D7DBD8"
+  surface-bright: "#F6FAF7"
   surface-container-lowest: "#FFFFFF"
-  surface-container-low: "#F2EFE9"
-  surface-container: "#ECE8E1"
-  surface-container-high: "#E5E1D9"
-  surface-container-highest: "#DDD8CF"
-  on-surface: "#1A1C1B"
-  surface-variant: "#ECE8E1"
-  on-surface-variant: "#5B5F5C"
-  outline: "#8C908B"
-  outline-variant: "#E3DFD7"
-  taken: "#2E6B4F"
+  surface-container-low: "#F0F5F1"
+  surface-container: "#EBEFEB"
+  surface-container-high: "#E5E9E6"
+  surface-container-highest: "#DFE3E0"
+  on-surface: "#181D1B"
+  surface-variant: "#D9E5DF"
+  on-surface-variant: "#3E4945"
+  outline: "#6E7A75"
+  outline-variant: "#BDC9C4"
+  taken: "#006C4B"
   on-taken: "#FFFFFF"
-  taken-soft: "#E4EFE8"
-  on-taken-soft: "#173D2B"
-  snooze: "#9A6416"
+  taken-soft: "#D7F9E9"
+  on-taken-soft: "#003825"
+  snooze: "#B45309"
   on-snooze: "#FFFFFF"
-  snooze-soft: "#F6EEDD"
-  on-snooze-soft: "#5C3B0B"
-  skip: "#5B5F5C"
-  skip-soft: "#ECE8E1"
-  emergency: "#B3261E"
+  snooze-soft: "#FEF3C7"
+  on-snooze-soft: "#78350F"
+  skip: "#3E4945"
+  skip-soft: "#DFE3E0"
+  emergency: "#BA1A1A"
   on-emergency: "#FFFFFF"
-  emergency-soft: "#F8E5E2"
-  on-emergency-soft: "#6E130E"
-  tint-sun: "#F4EEE1"
-  on-tint-sun: "#6E5320"
-  tint-peach: "#F4EBE5"
-  on-tint-peach: "#7E4429"
-  tint-sky: "#E9EEF1"
-  on-tint-sky: "#2E4D60"
-  tint-lilac: "#EEECF2"
-  on-tint-lilac: "#4A4366"
-  tint-mint: "#E7EFEA"
-  on-tint-mint: "#1F4A3D"
-  tint-rose: "#F4E9EB"
-  on-tint-rose: "#7A3341"
+  emergency-soft: "#FFDAD6"
+  on-emergency-soft: "#690005"
+  tint-sun: "#FFF3D1"
+  on-tint-sun: "#7C4A00"
+  tint-peach: "#FFE6D8"
+  on-tint-peach: "#9A3412"
+  tint-sky: "#DFF1FF"
+  on-tint-sky: "#00527A"
+  tint-lilac: "#EFE8FF"
+  on-tint-lilac: "#5236A8"
+  tint-mint: "#DDF7EC"
+  on-tint-mint: "#005138"
+  tint-rose: "#FFE4EA"
+  on-tint-rose: "#9E1B3B"
 ```
 
 ## Typography
@@ -166,7 +167,7 @@ spacing:
 
 ## Elevation & Depth
 
-Depth comes from **white cards on the ivory page** with a **1px hairline** (`outline-variant #E3DFD7`). Shadows are neutral and barely there (`rgba(26,28,27,0.04)` for cards); only floating chrome (the bottom tab bar, sheets and menus) lifts further (`0 8px 24px rgba(26,28,27,0.08)`). Headers are flat on the page: no coloured panels or wave edges.
+Depth comes from **white cards on the mist page** with a **1px hairline** (`outline-variant #BDC9C4`). Shadows are neutral and barely there (`rgba(26,28,27,0.04)` for cards); only floating chrome (the bottom tab bar, sheets and menus) lifts further (`0 8px 24px rgba(26,28,27,0.08)`). The family top bar is a dark green panel with a wave edge; stack screen headers are flat on the page.
 
 ## Shapes
 
@@ -185,7 +186,7 @@ rounded:
 ## Motion & Micro-interaction
 
 Motion makes healthcare feel attentive and alive without overwhelming the user:
-- **Progress**: adherence rings sweep to their target on mount and loading bars use a soft shimmer during sync. Nothing decorative moves on its own.
+- **Progress**: adherence rings sweep to their target on mount and loading bars use a soft shimmer during sync. The only decoration that moves on its own is the top bar's wave and Home's sky (clouds, birds, stars, the sun or moon).
 - **Morphing Status Pills & Haptic Scale**: Tapping "খেয়েছি" (I took it) triggers a tactile `scale(0.96)` spring press, morphs the status pill from amber/pending to emerald `taken` with a checkmark pop, and increments the live adherence bar.
 - **Pulsing Live Signals**: Unacknowledged missed-dose indicators and active voice/sync dots pulse gently (`1.0 -> 1.45` scale with fading ring).
 - **Accessibility**: All continuous or decorative animations honour `prefers-reduced-motion: reduce`, collapsing to instant state transitions.

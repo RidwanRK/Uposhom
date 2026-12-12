@@ -29,9 +29,11 @@ export * from './agents/router.js';
 export * from './vision/ocr-extract.js';
 export * from './vision/intake.js';
 export * from './vision/report-vault.js';
+export * from './vision/stock-list.js';
 
 // Bilingual Brand Matching & Trigram Search
 export * from './matching/brand-matcher.js';
+export * from './matching/stock-line.js';
 
 // Prescription & Diagnostic Report Lay-Bangla Explainer
 export * from './explainer/index.js';

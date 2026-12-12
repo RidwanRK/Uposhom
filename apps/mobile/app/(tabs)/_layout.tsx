@@ -18,7 +18,7 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: t('tabs.home'),
-          // Home's bar wears the sky of the day panel below it.
+          // The bar's wavy edge opens onto the sky of the full-width day box below it.
           header: () => <TopBar sky />,
           ...({ tabBarIconName: 'home-variant-outline' } as object),
         }}

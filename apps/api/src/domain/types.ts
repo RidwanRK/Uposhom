@@ -632,6 +632,8 @@ export interface DomainStore {
     save(pharmacy: PharmacyRecord): Promise<void>;
     list(): Promise<PharmacyRecord[]>;
     setStock(row: StockRecord): Promise<void>;
+    /** All or nothing. Each medicine at most once; the store's other medicines stay. */
+    setStockMany(rows: StockRecord[]): Promise<void>;
     stockOf(pharmacyId: string): Promise<StockRecord[]>;
     stockForDrug(drugBrandId: string): Promise<StockRecord[]>;
   };

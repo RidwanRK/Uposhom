@@ -1,20 +1,85 @@
-import { View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import { useEffect } from 'react';
+import { StyleSheet, View } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from 'react-native-reanimated';
+import Svg, { G, Path } from 'react-native-svg';
 import { colors } from '../theme/colors';
 
 /**
- * Brand artwork only: every piece here is hidden from screen readers and ignores touches.
- *
- * The app keeps decoration to a minimum (design.md "Evergreen & Ivory"): no contour lines, waves or
- * scenery. What is left is the brand mark.
+ * Decorative artwork only: every piece here is hidden from screen readers and ignores touches.
  */
 
 /**
- * Kept for the dark evergreen panels that used to carry contour lines: it now draws nothing, so the
- * panels stay flat and quiet.
+ * The faint flowing lines over a dark green panel (design.md TopBar): on-primary strokes at 15%
+ * opacity, filling the parent.
  */
-export function ContourLines(_props: { opacity?: number }) {
-  return null;
+export function ContourLines({ opacity = 0.15 }: { opacity?: number }) {
+  return (
+    <View
+      style={StyleSheet.absoluteFill}
+      pointerEvents="none"
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Svg width="100%" height="100%" viewBox="0 0 390 140" preserveAspectRatio="xMidYMid slice">
+        <G
+          stroke={colors.onPrimary}
+          strokeOpacity={Math.min(opacity, 0.2)}
+          strokeWidth={1.5}
+          fill="none"
+        >
+          <Path d="M-20 30C80 -10 180 70 300 20C350 0 390 25 420 15" />
+          <Path d="M-20 65C90 25 210 95 330 45C370 30 400 50 420 40" />
+          <Path d="M-20 100C100 60 220 130 340 80C380 64 404 84 420 76" />
+        </G>
+      </Svg>
+    </View>
+  );
+}
+
+/**
+ * The organic lower edge of the green top bar (design.md "Animated Wave"): what lies below (`color`,
+ * the page unless told otherwise) curves up into the green and drifts 12dp side to side over 6s.
+ * Place it directly under the green panel.
+ */
+export function Wave({
+  height = 24,
+  color = colors.background,
+}: {
+  height?: number;
+  color?: string;
+}) {
+  const reduce = useReducedMotion();
+  const t = useSharedValue(0);
+  useEffect(() => {
+    if (reduce) return;
+    t.value = withRepeat(
+      withTiming(1, { duration: 3000, easing: Easing.inOut(Easing.sin) }),
+      -1,
+      true,
+    );
+  }, [reduce, t]);
+  const drift = useAnimatedStyle(() => ({ transform: [{ translateX: -12 * t.value }] }));
+  return (
+    <View
+      pointerEvents="none"
+      importantForAccessibility="no-hide-descendants"
+      style={{ height, backgroundColor: colors.primary, overflow: 'hidden' }}
+    >
+      <Animated.View
+        style={[{ position: 'absolute', left: 0, bottom: -1, width: '108%', height }, drift]}
+      >
+        <Svg width="100%" height={height} viewBox="0 0 420 24" preserveAspectRatio="none">
+          <Path d="M0,12 C110,26 240,-2 420,14 L420,24 L0,24 Z" fill={color} />
+        </Svg>
+      </Animated.View>
+    </View>
+  );
 }
 
 /**

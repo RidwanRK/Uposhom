@@ -18,6 +18,8 @@ interface Props<T extends string> {
   onChange: (v: T) => void;
   /** 'onDark' sits on an emerald panel: frosted track, white pill for the chosen option. */
   tone?: 'light' | 'onDark';
+  /** A slimmer bar (40dp segments, touch area a little taller) for filters above a dense list; options size to their label. */
+  compact?: boolean;
 }
 
 /**
@@ -28,6 +30,7 @@ export function Segmented<T extends string>({
   value,
   onChange,
   tone = 'light',
+  compact = false,
 }: Props<T>) {
   const dark = tone === 'onDark';
   const reduce = useReducedMotion();
@@ -87,11 +90,18 @@ export function Segmented<T extends string>({
                   : { ...prev, [o.value]: { x: lx, width } },
               );
             }}
-            style={styles.seg}
+            hitSlop={compact ? { top: 8, bottom: 8 } : undefined}
+            style={[styles.seg, compact && styles.segCompact]}
           >
             <Text
               variant="labelLarge"
-              style={{ color: fg, textAlign: 'center', fontWeight: selected ? '600' : '500' }}
+              // The segment's full width: shrunk to the label, Android wraps Bangla and hides a word.
+              style={{
+                color: fg,
+                alignSelf: 'stretch',
+                textAlign: 'center',
+                fontWeight: selected ? '600' : '500',
+              }}
             >
               {o.label}
             </Text>
@@ -139,5 +149,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  segCompact: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 'auto',
+    minHeight: 40,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
 });

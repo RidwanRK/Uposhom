@@ -16,6 +16,9 @@ import {
   reportDetail,
   reportListResponse,
   setStockBody,
+  setStockManyBody,
+  setStockManyResponse,
+  stockMatchResponse,
   storeProfile,
   transcribeResponse,
   uploadAndParseResponse,
@@ -179,6 +182,22 @@ export function featureRoutes(features: FeatureService) {
           req.params.drugId,
           parse(setStockBody, req.body).status,
         ),
+      ),
+    );
+
+    // Many medicines at once: a spreadsheet or a photo is checked against the catalogue, the owner
+    // reviews the result, and only then is the list saved with the PUT.
+    app.post('/pharmacies/me/stock/import', async (req) => {
+      const { file } = await readUpload(req, 'file');
+      return stockMatchResponse.parse(await features.importStock(userOf(req), file));
+    });
+    app.post('/pharmacies/me/stock/scan', async (req) => {
+      const { file } = await readUpload(req, 'file');
+      return stockMatchResponse.parse(await features.scanStock(userOf(req), file));
+    });
+    app.put('/pharmacies/me/stock', async (req) =>
+      setStockManyResponse.parse(
+        await features.setStockMany(userOf(req), parse(setStockManyBody, req.body).items),
       ),
     );
 

@@ -10,6 +10,7 @@ describe('isPharmacyRouteAllowed', () => {
     expect(isPharmacyRouteAllowed(['(pharmacy)', 'profile'])).toBe(true);
     expect(isPharmacyRouteAllowed(['(pharmacy)', 'subscription'])).toBe(true);
     expect(isPharmacyRouteAllowed(['pharmacy-order', 'ord_123'])).toBe(true);
+    expect(isPharmacyRouteAllowed(['pharmacy-stock', 'review'])).toBe(true);
     expect(isPharmacyRouteAllowed(['settings'])).toBe(true);
     expect(isPharmacyRouteAllowed(['legal', 'privacy'])).toBe(true);
     expect(isPharmacyRouteAllowed(['(auth)', 'permissions'])).toBe(true);

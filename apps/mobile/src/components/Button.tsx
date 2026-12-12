@@ -91,7 +91,7 @@ export function Button({
       accessibilityState={{ disabled: inactive, busy: !!loading }}
       android_ripple={
         variant === 'ghost' || variant === 'secondary' || variant === 'light'
-          ? { color: 'rgba(31,74,61,0.10)' }
+          ? { color: 'rgba(0,97,79,0.12)' }
           : { color: 'rgba(255,255,255,0.25)' }
       }
       style={[{ alignSelf: 'stretch' }, style, { flex: undefined }]}

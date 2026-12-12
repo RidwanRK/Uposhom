@@ -104,8 +104,10 @@ with C's built-in samples, so they work locally; on the server the keys in `.env
 | `POST /voice/transcribe` (multipart `audio`), `POST /voice/query`                      | The query answers from that profile's real doses and is traced for the admin screen.                                                            |
 | `GET /insights/:profileId`                                                             | Patterns are locked on Free.                                                                                                                    |
 | `GET /drugs/search?q=`, `GET /drugs/generics?brand=`                                   | DGDA catalogue, Latin or Bangla.                                                                                                                |
-| `GET /pharmacies?lat=&lng=&area=&drugId=&radiusKm=`                                    | Pharmacy accounts' stores plus C's partner list; stock only as owners set it.                                                                   |
+| `GET /pharmacies?lat=&lng=&area=&drugId=&radiusKm=`                                    | Pharmacy accounts' stores. With `drugId`, only stores that have it in stock, as their owners set it.                                            |
 | `GET /pharmacies/me`, `PUT /pharmacies/me/profile`, `PUT /pharmacies/me/stock/:drugId` | Pharmacy accounts only (`403` otherwise).                                                                                                       |
+| `POST /pharmacies/me/stock/import`, `POST /pharmacies/me/stock/scan`                   | An `.xlsx`/CSV list, or a photo of one, checked against the catalogue. Saves nothing. 30 a day each (`429 STOCK_UPLOADS`).                      |
+| `PUT /pharmacies/me/stock`                                                             | The reviewed list, up to 2,000 medicines. Adds or updates; `404` and nothing saved if an id is not in the catalogue.                            |
 | `GET` / `PUT /account/settings`                                                        | `smsReminders: false` stops reminder SMS (the phone's alarm still rings); `discreetSms` leaves medicine names out of SMS.                       |
 
 Uploads are limited to 8 MB. Photos are not stored yet (no object storage).
