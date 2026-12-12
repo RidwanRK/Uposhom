@@ -4,7 +4,13 @@
  * the Drizzle schema in packages/db. Nothing outside src/domain knows which is in use, and
  * test/domain-contract.ts holds both to the same behaviour.
  */
-import type { DoseStatus, LinkRole, MealRelation } from '@uposhom/shared';
+import type {
+  DoseStatus,
+  LinkRole,
+  MealRelation,
+  PrescriptionClinicalNotes,
+  PrescriptionStructuredSummary,
+} from '@uposhom/shared';
 
 export interface MealAnchors {
   morning: string;
@@ -57,6 +63,8 @@ export interface PrescriptionRecord {
   confirmedAt: Date | null;
   /** When it was switched off. Null while its medicines are current. */
   stoppedAt: Date | null;
+  clinicalNotes?: PrescriptionClinicalNotes | null;
+  summary?: PrescriptionStructuredSummary | null;
   createdAt: Date;
 }
 

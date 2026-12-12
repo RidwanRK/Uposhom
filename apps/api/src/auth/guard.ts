@@ -37,6 +37,7 @@ const MEMBER_ROUTES: ReadonlySet<string> = new Set([
   'POST /api/v1/doses/:id/action',
   'GET /api/v1/profiles/:id/appointments',
   'GET /api/v1/profiles/:id/prescriptions',
+  'GET /api/v1/prescriptions/:id',
   'GET /api/v1/reports',
   'GET /api/v1/reports/:id',
   'GET /api/v1/insights/:id',

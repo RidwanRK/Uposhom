@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { generatePrescriptionSummary } from '@uposhom/ai';
 import { normalizeBdMsisdn } from '@uposhom/applink-client';
 import {
   DEFAULT_ANCHORS,
@@ -19,6 +20,7 @@ import type {
   DoseActionBody,
   DoseActionResponse,
   LinkRole,
+  PrescriptionClinicalNotes,
   PrescriptionSummary,
   PrescriptionsResponse,
   AgentTrace,
@@ -193,6 +195,52 @@ function displayTime(ms: number): string {
   return `${String(h12).padStart(2, '0')}:${m} ${h < 12 ? 'AM' : 'PM'}`;
 }
 
+function cleanClinicalNotes(
+  notes: PrescriptionClinicalNotes | null | undefined,
+): PrescriptionClinicalNotes | null {
+  if (!notes) return null;
+  const trim = (s?: string) => {
+    const t = s?.trim();
+    return t ? t : undefined;
+  };
+  const list = (arr?: string[]) => (arr ?? []).map((s) => s.trim()).filter((s) => s.length > 0);
+  const doctorName = trim(notes.doctorName);
+  const specialty = trim(notes.specialty);
+  const visitDate = trim(notes.visitDate);
+  const diagnosis = trim(notes.diagnosis);
+  const followUp = trim(notes.followUp);
+  const symptoms = list(notes.symptoms);
+  const vitals = list(notes.vitals);
+  const investigations = list(notes.investigations);
+  const advice = list(notes.advice);
+
+  if (
+    !doctorName &&
+    !specialty &&
+    !visitDate &&
+    !diagnosis &&
+    !followUp &&
+    symptoms.length === 0 &&
+    vitals.length === 0 &&
+    investigations.length === 0 &&
+    advice.length === 0
+  ) {
+    return null;
+  }
+
+  return {
+    ...(doctorName ? { doctorName } : {}),
+    ...(specialty ? { specialty } : {}),
+    ...(visitDate ? { visitDate } : {}),
+    symptoms,
+    ...(diagnosis ? { diagnosis } : {}),
+    vitals,
+    investigations,
+    advice,
+    ...(followUp ? { followUp } : {}),
+  };
+}
+
 function prescriptionDto(
   prescription: PrescriptionRecord,
   items: PrescriptionItemRecord[],
@@ -213,6 +261,8 @@ function prescriptionDto(
       isCritical: i.isCritical,
       courseEndsOn: i.courseEndsOn,
     })),
+    clinicalNotes: prescription.clinicalNotes ?? null,
+    summary: prescription.summary ?? null,
   };
 }
 
@@ -764,7 +814,11 @@ export function createDomainService(deps: DomainServiceDeps) {
   async function confirm(
     userId: string,
     prescriptionId: string,
-    body: { profileId: string; items: ConfirmItem[] },
+    body: {
+      profileId: string;
+      items: ConfirmItem[];
+      clinicalNotes?: PrescriptionClinicalNotes;
+    },
   ): Promise<ConfirmResponse> {
     const { profile } = await access(userId, body.profileId, true);
     if (body.items.length === 0 || body.items.length > 20) {
@@ -852,6 +906,15 @@ export function createDomainService(deps: DomainServiceDeps) {
       onHold: false,
     }));
 
+    const finalNotes =
+      body.clinicalNotes !== undefined
+        ? cleanClinicalNotes(body.clinicalNotes)
+        : cleanClinicalNotes(existing.clinicalNotes);
+    const summary = await generatePrescriptionSummary(body.items, finalNotes ?? undefined, {
+      useModel: true,
+      now,
+    });
+
     await store.prescriptions.saveConfirmed({
       prescription: {
         id,
@@ -862,6 +925,8 @@ export function createDomainService(deps: DomainServiceDeps) {
         confirmedBy: userId,
         confirmedAt: now,
         stoppedAt: null,
+        clinicalNotes: finalNotes,
+        summary,
         createdAt,
       },
       items,
@@ -874,6 +939,8 @@ export function createDomainService(deps: DomainServiceDeps) {
       scheduledEventsCount: doses.length,
       firstDoseAt: schedule.events[0]?.dueAt ?? null,
       banglaSummary: banglaSummary(body.items, schedule.items),
+      clinicalNotes: finalNotes,
+      summary,
     };
   }
 
@@ -885,6 +952,21 @@ export function createDomainService(deps: DomainServiceDeps) {
     await access(userId, profileId, false);
     const found = await store.prescriptions.listConfirmed(profileId);
     return { prescriptions: found.map((p) => prescriptionDto(p.prescription, p.items)) };
+  }
+
+  /** GET /prescriptions/:id: one confirmed prescription with its clinical notes and summary. */
+  async function getPrescription(
+    userId: string,
+    prescriptionId: string,
+  ): Promise<PrescriptionSummary> {
+    const existing = await store.prescriptions.findById(prescriptionId);
+    if (!existing || existing.status !== 'CONFIRMED') throw new DomainError('NOT_FOUND', 404);
+    await access(userId, existing.profileId, false);
+    const found = (await store.prescriptions.listConfirmed(existing.profileId)).find(
+      (p) => p.prescription.id === prescriptionId,
+    );
+    if (!found) throw new DomainError('NOT_FOUND', 404);
+    return prescriptionDto(found.prescription, found.items);
   }
 
   /**
@@ -1321,6 +1403,7 @@ export function createDomainService(deps: DomainServiceDeps) {
     updateProfile,
     confirm,
     listPrescriptions,
+    getPrescription,
     setPrescriptionActive,
     today,
     act,

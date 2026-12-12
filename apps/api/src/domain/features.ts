@@ -290,6 +290,8 @@ export function createFeatureService(deps: FeatureDeps) {
         confirmedBy: null,
         confirmedAt: null,
         stoppedAt: null,
+        clinicalNotes: result.clinicalNotes ?? null,
+        summary: null,
         createdAt: now,
       },
       items,
@@ -299,6 +301,7 @@ export function createFeatureService(deps: FeatureDeps) {
       draftPrescriptionId: id,
       transcribedText: result.transcribedText,
       extractedItems: result.extractedItems,
+      ...(result.clinicalNotes !== undefined ? { clinicalNotes: result.clinicalNotes } : {}),
     });
   }
 
