@@ -14,6 +14,7 @@ import { api } from '../src/api/endpoints';
 import { BottomSheet } from '../src/components/BottomSheet';
 import { Button } from '../src/components/Button';
 import { Chip } from '../src/components/Chip';
+import { ClinicalNotesEditor } from '../src/components/ClinicalNotesEditor';
 import { ConfirmItemCard, type ItemErrors } from '../src/components/ConfirmItemCard';
 import { Header } from '../src/components/Header';
 import { Icon } from '../src/components/Icon';
@@ -22,9 +23,9 @@ import { Banner } from '../src/components/Misc';
 import { Text } from '../src/components/Text';
 import { ZoomableImage } from '../src/components/ZoomableImage';
 import { qk, useActiveProfile } from '../src/hooks/queries';
-import { tCount, useT } from '../src/i18n';
+import { tCount, useLang, useT } from '../src/i18n';
 import { refreshReminders } from '../src/notifications/reminders';
-import { useDraft } from '../src/store/draft';
+import { hasClinicalNotes, useDraft } from '../src/store/draft';
 import { colors } from '../src/theme/colors';
 import { errorMessage, manualInputProblems, reasonText } from '../src/utils/errors';
 import { normalizePattern } from '../src/utils/patterns';
@@ -35,15 +36,31 @@ import { normalizePattern } from '../src/utils/patterns';
  */
 export default function Confirm() {
   const t = useT();
+  const lang = useLang();
   const { height } = useWindowDimensions();
   const qc = useQueryClient();
   const { profile, profiles, setActive } = useActiveProfile();
-  const { draftId, imageUri, transcript, items, update, add, remove, reset } = useDraft();
+  const {
+    draftId,
+    imageUri,
+    transcript,
+    items,
+    clinicalNotes,
+    update,
+    updateNotes,
+    add,
+    remove,
+    reset,
+  } = useDraft();
   const [showText, setShowText] = useState(false);
   const [errors, setErrors] = useState<Record<string, ItemErrors>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [success, setSuccess] = useState<{ count: number; summary: string } | null>(null);
+  const [success, setSuccess] = useState<{
+    prescriptionId: string;
+    count: number;
+    summary: string;
+  } | null>(null);
 
   const topHeight = Math.round(height * 0.4);
 
@@ -91,13 +108,23 @@ export default function Confirm() {
           isCritical: i.isCritical,
           pillCount: i.pillCount,
         })),
+        hasClinicalNotes(clinicalNotes) ? clinicalNotes : undefined,
       );
       void qc.invalidateQueries({ queryKey: qk.doses(profile.id) });
       void qc.invalidateQueries({ queryKey: qk.circle });
       void qc.invalidateQueries({ queryKey: qk.prescriptions });
       // This profile may not be the one on Home: set its new alarms now.
       void refreshReminders();
-      setSuccess({ count: res.scheduledEventsCount, summary: res.banglaSummary });
+      const summaryText = res.summary
+        ? lang === 'en'
+          ? res.summary.overviewEn
+          : res.summary.overviewBn
+        : res.banglaSummary;
+      setSuccess({
+        prescriptionId: res.prescriptionId,
+        count: res.scheduledEventsCount,
+        summary: summaryText,
+      });
     } catch (e) {
       // The schedule engine never guesses: items it cannot schedule exactly come back with reasons.
       const problems = manualInputProblems(e);
@@ -121,6 +148,14 @@ export default function Confirm() {
     reset();
     setSuccess(null);
     router.replace('/');
+  };
+
+  const openSummary = () => {
+    const id = success?.prescriptionId;
+    reset();
+    setSuccess(null);
+    if (id) router.replace(`/prescription/${id}`);
+    else router.replace('/');
   };
 
   return (
@@ -213,6 +248,7 @@ export default function Confirm() {
           ) : null}
           {/* A medicine on the prescription that the scan missed goes after the last one. */}
           <Button label={t('confirm.addMore')} variant="secondary" icon="plus" onPress={add} />
+          <ClinicalNotesEditor notes={clinicalNotes} onChange={updateNotes} />
         </ScrollView>
 
         <ActionBar>
@@ -239,7 +275,17 @@ export default function Confirm() {
         visible={!!success}
         onClose={finish}
         title={t('confirm.successTitle')}
-        footer={<Button label={t('confirm.goHome')} size="lg" onPress={finish} />}
+        footer={
+          <View style={{ gap: 10 }}>
+            <Button
+              label={t('confirm.viewSummary')}
+              variant="tonal"
+              icon="text-box-check-outline"
+              onPress={openSummary}
+            />
+            <Button label={t('confirm.goHome')} size="lg" onPress={finish} />
+          </View>
+        }
       >
         <View style={{ alignItems: 'center', gap: 10 }}>
           <Icon name="check-circle" size={56} color="taken" />
