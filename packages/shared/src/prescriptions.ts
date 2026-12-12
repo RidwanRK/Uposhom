@@ -16,10 +16,52 @@ export const extractedItem = z.object({
 });
 export type ExtractedItem = z.infer<typeof extractedItem>;
 
+/** Structured doctor's notes extracted from a prescription (all fields optional & editable). */
+export const prescriptionClinicalNotes = z.object({
+  doctorName: z.string().optional(),
+  specialty: z.string().optional(),
+  visitDate: z.string().optional(),
+  symptoms: z.array(z.string()).default([]),
+  diagnosis: z.string().optional(),
+  vitals: z.array(z.string()).default([]),
+  investigations: z.array(z.string()).default([]),
+  advice: z.array(z.string()).default([]),
+  followUp: z.string().optional(),
+});
+export type PrescriptionClinicalNotes = z.infer<typeof prescriptionClinicalNotes>;
+
+/** Bilingual plain-language guide for one confirmed medicine. */
+export const prescriptionMedicineGuide = z.object({
+  brandName: z.string(),
+  dosageStrength: z.string(),
+  genericName: z.string().optional(),
+  purposeBn: z.string().optional(),
+  purposeEn: z.string().optional(),
+  scheduleBn: z.string(),
+  scheduleEn: z.string(),
+  precautionsBn: z.string().optional(),
+  precautionsEn: z.string().optional(),
+  dietaryAdviceBn: z.string().optional(),
+  dietaryAdviceEn: z.string().optional(),
+  isCritical: z.boolean(),
+});
+export type PrescriptionMedicineGuide = z.infer<typeof prescriptionMedicineGuide>;
+
+/** Bilingual patient-friendly summary persisted on a confirmed prescription. */
+export const prescriptionStructuredSummary = z.object({
+  overviewBn: z.string(),
+  overviewEn: z.string(),
+  medicineGuides: z.array(prescriptionMedicineGuide).default([]),
+  generatedAt: z.string(),
+  usedFallback: z.boolean().optional(),
+});
+export type PrescriptionStructuredSummary = z.infer<typeof prescriptionStructuredSummary>;
+
 export const uploadAndParseResponse = z.object({
   draftPrescriptionId: z.string(),
   transcribedText: z.string(),
   extractedItems: z.array(extractedItem),
+  clinicalNotes: prescriptionClinicalNotes.optional(),
 });
 export type UploadAndParseResponse = z.infer<typeof uploadAndParseResponse>;
 
@@ -35,13 +77,19 @@ export const confirmItem = z.object({
 });
 export type ConfirmItem = z.infer<typeof confirmItem>;
 
-export const confirmBody = z.object({ profileId: z.string(), items: z.array(confirmItem) });
+export const confirmBody = z.object({
+  profileId: z.string(),
+  items: z.array(confirmItem),
+  clinicalNotes: prescriptionClinicalNotes.optional(),
+});
 export const confirmResponse = z.object({
   prescriptionId: z.string(),
   status: z.string(),
   scheduledEventsCount: z.number(),
   firstDoseAt: z.string().nullable().optional(),
   banglaSummary: z.string(),
+  clinicalNotes: prescriptionClinicalNotes.nullable().optional(),
+  summary: prescriptionStructuredSummary.nullable().optional(),
 });
 export type ConfirmResponse = z.infer<typeof confirmResponse>;
 
@@ -67,6 +115,8 @@ export const prescriptionSummary = z.object({
   confirmedAt: z.string(), // ISO with +06:00
   active: z.boolean(),
   items: z.array(prescriptionMedicine),
+  clinicalNotes: prescriptionClinicalNotes.nullable().optional(),
+  summary: prescriptionStructuredSummary.nullable().optional(),
 });
 export type PrescriptionSummary = z.infer<typeof prescriptionSummary>;
 
