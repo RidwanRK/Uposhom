@@ -4,7 +4,7 @@ import {
   matchBrandInDgda,
   isValidDosagePattern,
 } from '../src/vision/intake.js';
-import type { UploadAndParseResponse } from '@uposhom/shared';
+import { uploadAndParseResponse, type UploadAndParseResponse } from '@uposhom/shared';
 
 describe('Vision Intake Pipeline & Brand Matching', () => {
   it('correctly matches Bangladeshi brands against DGDA catalog', () => {
@@ -151,6 +151,9 @@ describe('Vision Intake Pipeline & Brand Matching', () => {
     });
 
     const item = result.extractedItems[0]!;
+    expect(item.brandName).toBe('UnknownHerbalMedicine');
+    expect(item.rawBrandName).toBe('UnknownHerbalMedicine');
+    expect(item.brandMatchStatus).toBe('unmatched');
     expect(item.isBrandVerifiedInDgda).toBe(false);
     expect(item.requiresManualReview).toBe(true);
     expect(item.confidence).toBeLessThanOrEqual(0.7);
@@ -187,5 +190,119 @@ describe('Vision Intake Pipeline & Brand Matching', () => {
     });
 
     expect(result.clinicalNotes).toEqual(fixtureWithNotes.clinicalNotes);
+  });
+
+  it('auto-corrects unambiguous 1-letter OCR misspellings while preserving rawBrandName', async () => {
+    const misspelledFixture: UploadAndParseResponse = {
+      draftPrescriptionId: 'draft-typo-004',
+      transcribedText:
+        'Tab. Mapa 500mg 1+0+1 5 days\nCap. Secio 20mg 1+0+1 14 days\nTab. Pantonik 20mg 1+0+0 14 days',
+      extractedItems: [
+        {
+          tempId: 'item-1',
+          brandName: 'Mapa',
+          strength: '500mg',
+          form: 'Tablet',
+          pattern: '1+0+1',
+          mealRelation: 'PC',
+          durationDays: 5,
+          confidence: 0.92,
+        },
+        {
+          tempId: 'item-2',
+          brandName: 'Secio',
+          strength: '20mg',
+          form: 'Capsule',
+          pattern: '1+0+1',
+          mealRelation: 'AC',
+          durationDays: 14,
+          confidence: 0.91,
+        },
+        {
+          tempId: 'item-3',
+          brandName: 'Pantonik',
+          strength: '20mg',
+          form: 'Tablet',
+          pattern: '1+0+0',
+          mealRelation: 'AC',
+          durationDays: 14,
+          confidence: 0.93,
+        },
+      ],
+    };
+
+    const result = await processPrescriptionIntake('mock://typos.webp', {
+      mockFixture: misspelledFixture,
+    });
+
+    const [napa, seclo, pantonix] = result.extractedItems;
+    expect(napa).toMatchObject({
+      brandName: 'Napa',
+      rawBrandName: 'Mapa',
+      brandMatchStatus: 'auto_corrected',
+      genericName: 'Paracetamol',
+      isBrandVerifiedInDgda: true,
+    });
+    expect(napa!.matchedDrugId).toBeTruthy();
+
+    expect(seclo).toMatchObject({
+      brandName: 'Seclo',
+      rawBrandName: 'Secio',
+      brandMatchStatus: 'auto_corrected',
+      genericName: 'Omeprazole',
+      isBrandVerifiedInDgda: true,
+    });
+
+    expect(pantonix).toMatchObject({
+      brandName: 'Pantonix',
+      rawBrandName: 'Pantonik',
+      brandMatchStatus: 'auto_corrected',
+      isBrandVerifiedInDgda: true,
+    });
+
+    // Ensure the shared API schema preserves all brand match metadata
+    const wirePayload = uploadAndParseResponse.parse({
+      draftPrescriptionId: result.draftPrescriptionId,
+      transcribedText: result.transcribedText,
+      extractedItems: result.extractedItems,
+    });
+    expect(wirePayload.extractedItems[0]?.rawBrandName).toBe('Mapa');
+    expect(wirePayload.extractedItems[0]?.brandMatchStatus).toBe('auto_corrected');
+    expect(wirePayload.extractedItems[0]?.matchedDrugId).toBe(napa!.matchedDrugId);
+  });
+
+  it('keeps AI text and surfaces candidates when a typo matches multiple look-alike brands', async () => {
+    const ambiguousFixture: UploadAndParseResponse = {
+      draftPrescriptionId: 'draft-ambiguous-005',
+      transcribedText: 'Tab. Napo 500mg 1+0+1 5 days',
+      extractedItems: [
+        {
+          tempId: 'item-1',
+          brandName: 'Napo',
+          strength: '500mg',
+          form: 'Tablet',
+          pattern: '1+0+1',
+          mealRelation: 'PC',
+          durationDays: 5,
+          confidence: 0.92,
+        },
+      ],
+    };
+
+    const result = await processPrescriptionIntake('mock://ambiguous.webp', {
+      mockFixture: ambiguousFixture,
+    });
+
+    const item = result.extractedItems[0]!;
+    expect(item.brandName).toBe('Napo');
+    expect(item.rawBrandName).toBe('Napo');
+    expect(item.brandMatchStatus).toBe('needs_confirmation');
+    expect(item.isBrandVerifiedInDgda).toBe(false);
+    expect(item.genericName).toBeUndefined();
+    expect(item.requiresManualReview).toBe(true);
+    expect(item.confidence).toBeLessThanOrEqual(0.7);
+    const suggestionNames = (item.brandSuggestions ?? []).map((s) => s.nameEn);
+    expect(suggestionNames).toContain('Napa');
+    expect(suggestionNames).toContain('Napro');
   });
 });

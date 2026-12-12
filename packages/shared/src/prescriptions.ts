@@ -1,9 +1,34 @@
 import { z } from 'zod';
 import { mealRelation } from './common.js';
 
+export const brandMatchStatus = z.enum([
+  'exact',
+  'auto_corrected',
+  'needs_confirmation',
+  'unmatched',
+]);
+export type BrandMatchStatus = z.infer<typeof brandMatchStatus>;
+
+export const brandSuggestion = z.object({
+  id: z.string(),
+  nameEn: z.string(),
+  nameBn: z.string(),
+  generic: z.string(),
+  strength: z.string(),
+  form: z.string(),
+  score: z.number(),
+});
+export type BrandSuggestion = z.infer<typeof brandSuggestion>;
+
 export const extractedItem = z.object({
   tempId: z.string(),
   brandName: z.string(),
+  /** What the AI originally read from the prescription before DB matching/correction. */
+  rawBrandName: z.string().optional(),
+  brandMatchStatus: brandMatchStatus.optional(),
+  matchedDrugId: z.string().optional(),
+  /** Closest distinct medicine candidates from the DGDA catalog for quick confirmation. */
+  brandSuggestions: z.array(brandSuggestion).optional(),
   genericName: z.string().optional(),
   strength: z.string(),
   form: z.string(),

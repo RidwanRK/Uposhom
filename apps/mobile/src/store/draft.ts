@@ -1,5 +1,10 @@
 import { create } from 'zustand';
-import type { ExtractedItem, PrescriptionClinicalNotes } from '@uposhom/shared';
+import type {
+  BrandMatchStatus,
+  BrandSuggestion,
+  ExtractedItem,
+  PrescriptionClinicalNotes,
+} from '@uposhom/shared';
 
 export const emptyClinicalNotes = (): PrescriptionClinicalNotes => ({
   symptoms: [],
@@ -28,6 +33,14 @@ export function hasClinicalNotes(notes: PrescriptionClinicalNotes): boolean {
 export interface DraftItem {
   key: string;
   brandName: string;
+  /** Original medicine name understood by the AI before DGDA cross-checking. */
+  rawBrandName?: string;
+  brandMatchStatus?: BrandMatchStatus;
+  matchedDrugId?: string;
+  /** Closest distinct medicine candidates from the DGDA database. */
+  brandSuggestions?: BrandSuggestion[];
+  /** False when the name was unmatched or ambiguous until the user confirms/edits/picks one. */
+  brandConfirmed: boolean;
   genericName?: string;
   strength: string;
   form: string;
@@ -73,6 +86,7 @@ const nextKey = () => `item_${Date.now()}_${counter++}`;
 export const blankItem = (): DraftItem => ({
   key: nextKey(),
   brandName: '',
+  brandConfirmed: true,
   strength: '',
   form: 'Tablet',
   pattern: '',
@@ -108,6 +122,12 @@ export const useDraft = create<DraftState>((set) => ({
       items: items.map((i) => ({
         key: nextKey(),
         brandName: i.brandName,
+        rawBrandName: i.rawBrandName,
+        brandMatchStatus: i.brandMatchStatus,
+        matchedDrugId: i.matchedDrugId,
+        brandSuggestions: i.brandSuggestions,
+        brandConfirmed:
+          i.brandMatchStatus !== 'unmatched' && i.brandMatchStatus !== 'needs_confirmation',
         genericName: i.genericName,
         strength: i.strength,
         form: i.form,

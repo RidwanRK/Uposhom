@@ -10,6 +10,8 @@
  */
 
 import {
+  type BrandMatchStatus,
+  type BrandSuggestion,
   type ExtractedItem,
   type PrescriptionClinicalNotes,
   uploadAndParseResponse,
@@ -17,7 +19,11 @@ import {
 import { extractPrescriptionVision, type OcrExtractionOptions } from './ocr-extract.js';
 import { extractNumbers, normalizeDigits } from '../guards/numeric-guard.js';
 import { type DgdaDrugRecord } from '../agents/generic-agent.js';
-import { matchBrand } from '../matching/brand-matcher.js';
+import {
+  matchBrand,
+  type BrandMatchHints,
+  type MatchReason,
+} from '../matching/brand-matcher.js';
 
 export interface IntakeItemValidation extends ExtractedItem {
   isBrandVerifiedInDgda: boolean;
@@ -40,18 +46,39 @@ export interface PrescriptionIntakeResult {
 }
 
 /**
- * Validates a brand name against DGDA catalog using exact, alias and trigram matching.
+ * Validates a brand name against the DGDA catalog using exact, alias, edit-distance,
+ * and trigram matching with optional strength/form disambiguation hints.
  */
-export function matchBrandInDgda(brandName: string): {
+export function matchBrandInDgda(
+  brandName: string,
+  hints?: BrandMatchHints,
+): {
   matched: boolean;
   drug?: DgdaDrugRecord;
   score?: number;
+  matchReason?: MatchReason;
+  isHighConfidence: boolean;
+  isAmbiguous: boolean;
+  suggestions: BrandSuggestion[];
 } {
-  const result = matchBrand(brandName);
+  const result = matchBrand(brandName, undefined, 5, hints);
+  const suggestions: BrandSuggestion[] = result.distinctCandidates.slice(0, 5).map((c) => ({
+    id: c.drug.id,
+    nameEn: c.drug.nameEn,
+    nameBn: c.drug.nameBn,
+    generic: c.drug.generic,
+    strength: c.drug.strength,
+    form: c.drug.form,
+    score: c.score,
+  }));
   return {
     matched: result.matched,
     drug: result.bestMatch?.drug,
     score: result.bestMatch?.score,
+    matchReason: result.bestMatch?.matchReason,
+    isHighConfidence: result.isHighConfidence,
+    isAmbiguous: result.isAmbiguous,
+    suggestions,
   };
 }
 
@@ -135,9 +162,51 @@ export async function processPrescriptionIntake(
       }
     }
 
-    // Match brand in DGDA database
-    const brandMatch = matchBrandInDgda(item.brandName);
-    const isBrandVerified = brandMatch.matched;
+    // Match brand in DGDA database using OCR strength/form hints for disambiguation
+    const rawBrandName = item.brandName.trim();
+    const brandMatch = matchBrandInDgda(rawBrandName, {
+      strength: item.strength,
+      form: item.form,
+    });
+    const isExactMatch =
+      brandMatch.matched &&
+      Boolean(brandMatch.drug) &&
+      (brandMatch.matchReason === 'EXACT_LATIN' ||
+        brandMatch.matchReason === 'EXACT_BANGLA' ||
+        brandMatch.matchReason === 'ALIAS_MATCH');
+    const canAutoCorrect =
+      brandMatch.matched &&
+      Boolean(brandMatch.drug) &&
+      !isExactMatch &&
+      brandMatch.isHighConfidence &&
+      !brandMatch.isAmbiguous;
+
+    let brandMatchStatus: BrandMatchStatus;
+    let resolvedBrandName = rawBrandName;
+    let isBrandVerified = false;
+    let matchedDrugId: string | undefined;
+    let brandSuggestions: BrandSuggestion[] | undefined;
+
+    if (isExactMatch && brandMatch.drug) {
+      brandMatchStatus = 'exact';
+      resolvedBrandName = brandMatch.drug.nameEn;
+      isBrandVerified = true;
+      matchedDrugId = brandMatch.drug.id;
+    } else if (canAutoCorrect && brandMatch.drug) {
+      brandMatchStatus = 'auto_corrected';
+      resolvedBrandName = brandMatch.drug.nameEn;
+      isBrandVerified = true;
+      matchedDrugId = brandMatch.drug.id;
+      brandSuggestions = brandMatch.suggestions;
+    } else if (brandMatch.matched && brandMatch.suggestions.length > 0) {
+      // Ambiguous look-alike or low-confidence fuzzy match: keep AI's text and ask the user
+      brandMatchStatus = 'needs_confirmation';
+      brandSuggestions = brandMatch.suggestions;
+    } else {
+      // Not found in DGDA catalog: show what AI understood and ask the user to confirm
+      brandMatchStatus = 'unmatched';
+    }
+
     const isPatternValid = isValidDosagePattern(item.pattern);
 
     // Adjust confidence if issues detected
@@ -165,10 +234,16 @@ export async function processPrescriptionIntake(
 
     validatedItems.push({
       ...item,
-      genericName: item.genericName || brandMatch.drug?.generic,
+      brandName: resolvedBrandName,
+      rawBrandName,
+      brandMatchStatus,
+      matchedDrugId,
+      brandSuggestions,
+      genericName:
+        item.genericName || (isBrandVerified ? brandMatch.drug?.generic : undefined),
       confidence,
       isBrandVerifiedInDgda: isBrandVerified,
-      matchedDgdaDrugId: brandMatch.drug?.id,
+      matchedDgdaDrugId: matchedDrugId,
       isPatternValid,
       numericDiscrepancy,
       discrepancyDetails,
