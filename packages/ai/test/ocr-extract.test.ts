@@ -14,6 +14,7 @@ vi.mock('../src/client.js', () => ({
 
 import {
   extractPrescriptionVision,
+  normalizeClinicalNotes,
   normalizePrescriptionOcrPayload,
   parseVisionJson,
 } from '../src/vision/ocr-extract.js';
@@ -253,5 +254,77 @@ describe('Vision OCR Extraction Normalization & Fallback Retry', () => {
     ).rejects.toThrow('fallback down');
     expect(createCompletionMock).toHaveBeenCalledTimes(1);
     expect(createCompletionMock.mock.calls[0]?.[0]?.model).toBe('particle-ai/particle-1:free');
+  });
+
+  it('normalizes clinicalNotes including nulls, comma-separated strings, and empty objects', () => {
+    expect(normalizeClinicalNotes(null)).toBeUndefined();
+    expect(normalizeClinicalNotes({ symptoms: [], diagnosis: null, advice: '' })).toBeUndefined();
+
+    const normalized = normalizeClinicalNotes({
+      doctorName: 'Dr. Mahmudul Hasan',
+      specialty: null,
+      symptoms: 'Fever, Cough; Headache',
+      diagnosis: 'Viral Fever',
+      vitals: ['BP 120/80 mmHg', '  '],
+      investigations: ['CBC'],
+      advice: 'Drink water\nTake rest',
+      followUp: 'After 7 days',
+    });
+
+    expect(normalized).toEqual({
+      doctorName: 'Dr. Mahmudul Hasan',
+      symptoms: ['Fever', 'Cough', 'Headache'],
+      diagnosis: 'Viral Fever',
+      vitals: ['BP 120/80 mmHg'],
+      investigations: ['CBC'],
+      advice: ['Drink water', 'Take rest'],
+      followUp: 'After 7 days',
+    });
+  });
+
+  it('preserves extracted clinicalNotes through extractPrescriptionVision', async () => {
+    createCompletionMock.mockResolvedValueOnce({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              draftPrescriptionId: 'draft-notes-1',
+              transcribedText: 'C/C: Fever\nTab. Napa 500mg 1+0+1 5 days\nFollow-up: 7 days',
+              extractedItems: [
+                {
+                  tempId: 'item-1',
+                  brandName: 'Napa',
+                  strength: '500mg',
+                  form: 'Tablet',
+                  pattern: '1+0+1',
+                  mealRelation: 'PC',
+                  durationDays: 5,
+                  confidence: 0.94,
+                },
+              ],
+              clinicalNotes: {
+                doctorName: 'Dr. Rahman',
+                symptoms: ['Fever'],
+                diagnosis: null,
+                vitals: ['Temp 101 F'],
+                investigations: [],
+                advice: ['Rest well'],
+                followUp: 'After 7 days',
+              },
+            }),
+          },
+        },
+      ],
+    });
+
+    const result = await extractPrescriptionVision('data:image/webp;base64,abc');
+    expect(result.clinicalNotes).toEqual({
+      doctorName: 'Dr. Rahman',
+      symptoms: ['Fever'],
+      vitals: ['Temp 101 F'],
+      investigations: [],
+      advice: ['Rest well'],
+      followUp: 'After 7 days',
+    });
   });
 });

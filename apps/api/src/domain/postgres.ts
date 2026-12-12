@@ -137,6 +137,8 @@ const toPrescription = (r: typeof prescriptions.$inferSelect): PrescriptionRecor
   confirmedBy: r.confirmedBy,
   confirmedAt: r.confirmedAt,
   stoppedAt: r.stoppedAt,
+  clinicalNotes: (r.clinicalNotes as PrescriptionRecord['clinicalNotes']) ?? null,
+  summary: (r.summary as PrescriptionRecord['summary']) ?? null,
   createdAt: r.createdAt,
 });
 

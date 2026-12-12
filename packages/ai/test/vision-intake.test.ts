@@ -159,6 +159,39 @@ describe('Vision Intake Pipeline & Brand Matching', () => {
     expect(item.confidence).toBeLessThanOrEqual(0.7);
   });
 
+  it('forwards extracted clinicalNotes through processPrescriptionIntake', async () => {
+    const fixtureWithNotes: UploadAndParseResponse = {
+      draftPrescriptionId: 'draft-notes-004',
+      transcribedText: 'C/C: Acidity\nCap. Seclo 20mg 1+0+1 AC 14 days\nAdv: Avoid spicy food',
+      extractedItems: [
+        {
+          tempId: 'item-1',
+          brandName: 'Seclo',
+          strength: '20mg',
+          form: 'Capsule',
+          pattern: '1+0+1',
+          mealRelation: 'AC',
+          durationDays: 14,
+          confidence: 0.94,
+        },
+      ],
+      clinicalNotes: {
+        doctorName: 'Dr. Farhana Akter',
+        symptoms: ['Acidity'],
+        vitals: [],
+        investigations: [],
+        advice: ['Avoid spicy food'],
+        followUp: 'After 14 days',
+      },
+    };
+
+    const result = await processPrescriptionIntake('mock://notes.webp', {
+      mockFixture: fixtureWithNotes,
+    });
+
+    expect(result.clinicalNotes).toEqual(fixtureWithNotes.clinicalNotes);
+  });
+
   it('auto-corrects unambiguous 1-letter OCR misspellings while preserving rawBrandName', async () => {
     const misspelledFixture: UploadAndParseResponse = {
       draftPrescriptionId: 'draft-typo-004',

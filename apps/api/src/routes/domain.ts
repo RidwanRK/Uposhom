@@ -150,9 +150,12 @@ export function domainRoutes(domain: DomainService, members: MemberService) {
       return reply.code(201).send(confirmResponse.parse(result));
     });
 
-    // The profile's prescriptions, and switching one off or on (see setPrescriptionActive).
+    // The profile's prescriptions, single detail view, and switching one off or on.
     app.get<{ Params: { id: string } }>('/profiles/:id/prescriptions', async (req) =>
       prescriptionsResponse.parse(await domain.listPrescriptions(userOf(req), req.params.id)),
+    );
+    app.get<{ Params: { id: string } }>('/prescriptions/:id', async (req) =>
+      prescriptionSummary.parse(await domain.getPrescription(userOf(req), req.params.id)),
     );
     app.put<{ Params: { id: string } }>('/prescriptions/:id/active', async (req) => {
       const body = parse(setPrescriptionActiveBody, req.body);

@@ -251,6 +251,10 @@ export const prescriptions = pgTable(
     /** R2 object key of the photo. Never a public URL. */
     imagePath: text('image_path'),
     transcribedText: text('transcribed_text'),
+    /** Structured doctor's notes extracted from the prescription (editable on confirm). */
+    clinicalNotes: jsonb('clinical_notes'),
+    /** Bilingual patient-friendly summary generated when the prescription is confirmed. */
+    summary: jsonb('summary'),
     startDate: date('start_date'),
     createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
     confirmedBy: text('confirmed_by').references(() => users.id, { onDelete: 'set null' }),
