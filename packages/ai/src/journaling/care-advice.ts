@@ -109,6 +109,28 @@ function forAge(
     : { department: 'PAEDIATRICS' };
 }
 
+/** Earlier entries on this many separate days must agree before they choose the department. */
+const HISTORY_AGREE_DAYS = 2;
+
+/**
+ * The department the earlier entries keep pointing to, or MEDICINE when they do not agree on one.
+ * Counted in separate days, so several entries on one bad day weigh the same as one; a tie goes to
+ * the department seen most recently.
+ */
+function departmentFromHistory(ctx: CareContext): DoctorDepartment {
+  const days = new Map<DoctorDepartment, Set<string>>();
+  for (const h of ctx.history) {
+    const dept = departmentFromText(h.symptoms);
+    if (dept === 'MEDICINE') continue;
+    days.set(dept, (days.get(dept) ?? new Set()).add(h.day));
+  }
+  const latest = (d: Set<string>) => [...d].sort().at(-1) ?? '';
+  const [top] = [...days]
+    .filter(([, d]) => d.size >= HISTORY_AGREE_DAYS)
+    .sort(([, a], [, b]) => b.size - a.size || latest(b).localeCompare(latest(a)));
+  return top ? top[0] : 'MEDICINE';
+}
+
 /** The advice from the keyword rules and the floors alone, no model. */
 export function ruleBasedCare(
   complaint: string,
@@ -116,9 +138,12 @@ export function ruleBasedCare(
   ctx: CareContext,
 ): CareAdvice {
   const said = saidText(complaint, answered);
-  // The complaint names the problem: its words count before the answers'.
-  const fromComplaint = departmentFromText(complaint);
-  const department = fromComplaint !== 'MEDICINE' ? fromComplaint : departmentFromText(said);
+  // The complaint names the problem: its words count before the answers'. When today's words are
+  // general ("weak", "fever"), what kept coming back on earlier days decides.
+  const department =
+    [departmentFromText(complaint), departmentFromText(said), departmentFromHistory(ctx)].find(
+      (d) => d !== 'MEDICINE',
+    ) ?? 'MEDICINE';
   return {
     urgency: careFloor(said, ctx),
     ...forAge(department, undefined, ctx),

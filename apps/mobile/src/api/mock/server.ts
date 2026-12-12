@@ -27,6 +27,7 @@
  */
 import type {
   AlertItem,
+  CareAdvice,
   ConfirmItem,
   Dose,
   DoctorSummary,
@@ -40,7 +41,13 @@ import type {
   StockStatus,
   StoreProfile,
 } from '@uposhom/shared';
-import { doseOpensAt, fallbackJournalQuestions, type PlannedQuestion } from '@uposhom/shared';
+import {
+  CARE_HISTORY_DAYS,
+  departmentFromText,
+  doseOpensAt,
+  fallbackJournalQuestions,
+  type PlannedQuestion,
+} from '@uposhom/shared';
 import { dhakaDateKey, dhakaParts } from '../../utils/dates';
 import { checkRedFlag, EMERGENCY_MESSAGE } from '../../utils/redflag';
 import { toBn, toLatinDigits } from '../../utils/bangla';
@@ -1719,13 +1726,22 @@ route('POST', '/symptoms/journal', true, async (req, _p, w) => {
     loggedAt: new Date().toISOString(),
     medicinesThen: medicinesAt(w, b.profileId, Date.now()),
   };
+  // Which doctor to see, by the server's keyword fallback. Mock journals reset on reload, so there
+  // are never earlier days to weigh; the stored summary leaves the advice out, as the doctor's does.
+  const care: CareAdvice = {
+    urgency: 'WATCH',
+    department: departmentFromText(j.first),
+    symptomDays: 1,
+    windowDays: CARE_HISTORY_DAYS,
+    source: 'RULES',
+  };
   w.summaries.set(summary.id ?? sid, summary);
   return ok({
     isRedFlag: false,
     doctorSummaryReady: true,
     sessionId: sid,
     nextQuestion: null,
-    summary,
+    summary: { ...summary, care },
     collectedSlots: { symptom: j.first },
   });
 });

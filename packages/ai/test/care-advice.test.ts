@@ -109,6 +109,38 @@ describe('rule-based advice', () => {
     // Teeth and eyes go straight to their own specialist.
     expect(ruleBasedCare('দাঁতে ব্যথা', [], ctx({ ageYears: 6 })).department).toBe('DENTAL');
   });
+
+  describe('when today is too general to name a department', () => {
+    const entry = (day: string, symptoms: string) => ({ day, symptoms, redFlag: false });
+    const stomach = [
+      entry('2026-12-09', 'পেট ব্যথা'),
+      entry('2026-12-10', 'বমি বমি ভাব আর পেট ব্যথা'),
+    ];
+
+    it('uses what kept coming back on earlier days', () => {
+      expect(ruleBasedCare('শরীর দুর্বল', [], ctx({ history: stomach }))).toMatchObject({
+        department: 'GASTROENTEROLOGY',
+        urgency: 'ROUTINE',
+        symptomDays: 3,
+      });
+      const dizzy = [entry('2026-12-08', 'মাথা ঘোরা'), entry('2026-12-11', 'হাত অবশ লাগে')];
+      expect(ruleBasedCare('শরীর দুর্বল', [], ctx({ history: dizzy })).department).toBe('NEUROLOGY');
+    });
+
+    it('needs two separate days, not two entries on one day', () => {
+      const oneDay = [entry('2026-12-10', 'পেট ব্যথা'), entry('2026-12-10', 'বমি')];
+      expect(ruleBasedCare('শরীর দুর্বল', [], ctx({ history: oneDay })).department).toBe('MEDICINE');
+    });
+
+    it('a tie goes to the more recent problem', () => {
+      const history = [...stomach, entry('2026-12-07', 'কাশি'), entry('2026-12-11', 'কাশি')];
+      expect(ruleBasedCare('শরীর দুর্বল', [], ctx({ history })).department).toBe('CHEST');
+    });
+
+    it('a clear complaint today still wins over the history', () => {
+      expect(ruleBasedCare('দাঁতে ব্যথা', [], ctx({ history: stomach })).department).toBe('DENTAL');
+    });
+  });
 });
 
 describe('model advice', () => {
