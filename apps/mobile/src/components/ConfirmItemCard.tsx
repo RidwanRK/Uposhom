@@ -30,6 +30,7 @@ const FORMS = ['Tablet', 'Capsule', 'Syrup', 'Injection'] as const;
 
 export interface ItemErrors {
   brand?: boolean;
+  unconfirmedBrand?: boolean;
   pattern?: boolean;
   duration?: boolean;
   /** Why the schedule engine would not schedule this item (already in Bangla). */
@@ -52,6 +53,11 @@ interface Props {
 export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Props) {
   const t = useT();
   const lang = useLang();
+  const needsBrandConfirm = !item.brandConfirmed && !item.manual;
+  const isAutoCorrected =
+    item.brandMatchStatus === 'auto_corrected' &&
+    Boolean(item.rawBrandName) &&
+    item.rawBrandName!.toLowerCase() !== item.brandName.trim().toLowerCase();
   const low = item.confidence < 0.9 && !item.manual;
   const [focused, setFocused] = useState(false);
   const [manualPattern, setManualPattern] = useState(() =>
@@ -72,17 +78,39 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
   }, [item.pattern]);
 
   const patternState = normalizePattern(item.pattern);
-  const showSuggestions =
+  const showLiveSuggestions =
     focused &&
     (suggest.data?.results.length ?? 0) > 0 &&
     !(
       suggest.data?.results.length === 1 &&
       suggest.data.results[0]?.nameEn.toLowerCase() === q.toLowerCase()
     );
+  const showScanSuggestions =
+    !showLiveSuggestions && needsBrandConfirm && (item.brandSuggestions?.length ?? 0) > 0;
+
+  const pickDrug = (d: {
+    id: string;
+    nameEn: string;
+    generic: string;
+    strength: string;
+    form: string;
+  }) => {
+    onChange({
+      brandName: d.nameEn,
+      genericName: d.generic,
+      strength: d.strength || item.strength,
+      form: d.form || item.form,
+      matchedDrugId: d.id,
+      brandMatchStatus: 'exact',
+      brandConfirmed: true,
+      confidence: item.confidence >= 0.7 ? 0.95 : item.confidence,
+    });
+    setFocused(false);
+  };
 
   return (
     <Card
-      borderColor={low ? colors.snooze : colors.primary}
+      borderColor={low || needsBrandConfirm ? colors.snooze : colors.primary}
       style={{ gap: 14 }}
       accessibilityLabel={`${t('confirm.tabItems')} ${toBn(index + 1)}`}
     >
@@ -118,7 +146,27 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
         </View>
       ) : null}
 
-      {low ? (
+      {needsBrandConfirm ? (
+        <View
+          style={{
+            gap: 8,
+            backgroundColor: colors.amberSoft,
+            padding: 12,
+            borderRadius: 12,
+          }}
+          accessibilityLiveRegion="polite"
+        >
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
+            <Icon name="alert" size={22} color="snooze" />
+            <Text variant="bodyMedium" style={{ color: colors.snooze, flex: 1 }}>
+              {item.brandMatchStatus === 'needs_confirmation' &&
+              (item.brandSuggestions?.length ?? 0) > 0
+                ? t('confirm.brandAmbiguous', { raw: item.rawBrandName || item.brandName })
+                : t('confirm.brandUnmatched', { raw: item.rawBrandName || item.brandName })}
+            </Text>
+          </View>
+        </View>
+      ) : low ? (
         <View
           style={{
             flexDirection: 'row',
@@ -136,31 +184,124 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
         </View>
       ) : null}
 
-      <View>
+      <View style={{ gap: 8 }}>
         <TextField
           label={t('confirm.brand')}
           value={item.brandName}
-          onChangeText={(v) => onChange({ brandName: v })}
+          onChangeText={(v) =>
+            onChange({
+              brandName: v,
+              matchedDrugId: undefined,
+              brandConfirmed:
+                item.brandConfirmed ||
+                v.trim().toLowerCase() !== (item.rawBrandName ?? '').trim().toLowerCase(),
+            })
+          }
           onFocus={() => setFocused(true)}
           onBlur={() => setTimeout(() => setFocused(false), 200)}
           placeholder={t('confirm.brandPlaceholder')}
-          error={errors?.brand ? t('confirm.needFix') : null}
+          error={
+            errors?.brand
+              ? t('confirm.needFix')
+              : errors?.unconfirmedBrand && needsBrandConfirm
+                ? t('confirm.needBrandConfirm')
+                : null
+          }
         />
-        {showSuggestions ? (
-          <View style={{ gap: 6, marginTop: 6 }}>
+
+        {isAutoCorrected && item.rawBrandName ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 8,
+              backgroundColor: colors.tintMint,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              borderRadius: 10,
+            }}
+          >
+            <Icon name="check-circle-outline" size={20} color="primary" />
+            <Text variant="bodyMedium" style={{ color: colors.primary, flex: 1 }}>
+              {t('confirm.brandAutoCorrected', { raw: item.rawBrandName })}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() =>
+                onChange({
+                  brandName: item.rawBrandName!,
+                  matchedDrugId: undefined,
+                  brandMatchStatus: 'unmatched',
+                  brandConfirmed: true,
+                })
+              }
+              style={{
+                minHeight: 36,
+                paddingHorizontal: 10,
+                justifyContent: 'center',
+                borderRadius: 8,
+                borderWidth: 1,
+                borderColor: colors.primary,
+              }}
+            >
+              <Text variant="caption" style={{ color: colors.primary }}>
+                {t('confirm.brandUseOriginal', { raw: item.rawBrandName })}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {showScanSuggestions ? (
+          <View style={{ gap: 6 }}>
+            {item.brandSuggestions!.slice(0, 4).map((d) => (
+              <Pressable
+                key={d.id}
+                accessibilityRole="button"
+                onPress={() => pickDrug(d)}
+                style={{
+                  minHeight: MIN_TOUCH,
+                  backgroundColor: colors.tintMint,
+                  borderRadius: 12,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  justifyContent: 'center',
+                }}
+              >
+                <Text variant="titleMedium">
+                  {d.nameEn}{' '}
+                  <Text variant="bodyMedium">
+                    {lang === 'bn' && d.nameBn !== d.nameEn ? `${d.nameBn} · ` : ''}
+                    {d.generic}
+                  </Text>
+                </Text>
+                <Text variant="caption">{formAndStrengthBn(d.form, d.strength)}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+
+        {needsBrandConfirm && q.length > 0 ? (
+          <Button
+            label={t('confirm.brandConfirmName', { name: q })}
+            variant="tonal"
+            icon="check"
+            onPress={() =>
+              onChange({
+                brandConfirmed: true,
+                confidence: item.confidence >= 0.7 ? 0.95 : item.confidence,
+              })
+            }
+          />
+        ) : null}
+
+        {showLiveSuggestions ? (
+          <View style={{ gap: 6 }}>
             {suggest.data?.results.slice(0, 4).map((d) => (
               <Pressable
                 key={d.id}
                 accessibilityRole="button"
-                onPress={() => {
-                  onChange({
-                    brandName: d.nameEn,
-                    genericName: d.generic,
-                    strength: d.strength,
-                    form: d.form,
-                  });
-                  setFocused(false);
-                }}
+                onPress={() => pickDrug(d)}
                 style={{
                   minHeight: MIN_TOUCH,
                   backgroundColor: colors.tintMint,

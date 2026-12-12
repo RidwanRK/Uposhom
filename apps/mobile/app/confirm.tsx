@@ -47,17 +47,31 @@ export default function Confirm() {
 
   const topHeight = Math.round(height * 0.4);
 
-  const validate = (): boolean => {
+  const validate = (): { ok: boolean; unconfirmedOnly: boolean } => {
     const e: Record<string, ItemErrors> = {};
+    let hasOtherError = false;
+    let hasUnconfirmed = false;
     for (const i of items) {
       const err: ItemErrors = {};
-      if (!i.brandName.trim()) err.brand = true;
-      if (!normalizePattern(i.pattern).valid) err.pattern = true;
-      if (!(i.durationDays >= 1)) err.duration = true;
-      if (err.brand || err.pattern || err.duration) e[i.key] = err;
+      if (!i.brandName.trim()) {
+        err.brand = true;
+        hasOtherError = true;
+      } else if (!i.brandConfirmed) {
+        err.unconfirmedBrand = true;
+        hasUnconfirmed = true;
+      }
+      if (!normalizePattern(i.pattern).valid) {
+        err.pattern = true;
+        hasOtherError = true;
+      }
+      if (!(i.durationDays >= 1)) {
+        err.duration = true;
+        hasOtherError = true;
+      }
+      if (err.brand || err.unconfirmedBrand || err.pattern || err.duration) e[i.key] = err;
     }
     setErrors(e);
-    return Object.keys(e).length === 0;
+    return { ok: Object.keys(e).length === 0, unconfirmedOnly: hasUnconfirmed && !hasOtherError };
   };
 
   const confirm = async () => {
@@ -66,8 +80,9 @@ export default function Confirm() {
       setMessage(t('confirm.noItems'));
       return;
     }
-    if (!validate()) {
-      setMessage(t('confirm.needFix'));
+    const v = validate();
+    if (!v.ok) {
+      setMessage(v.unconfirmedOnly ? t('confirm.needBrandConfirm') : t('confirm.needFix'));
       return;
     }
     if (!profile) return;
