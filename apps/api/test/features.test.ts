@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   accountSettings,
+  confirmResponse,
   doctorSummaryResponse,
   drugSearchResponse,
   genericsResponse,
@@ -8,6 +9,8 @@ import {
   journalResponse,
   myPharmacyResponse,
   pharmaciesResponse,
+  prescriptionSummary,
+  prescriptionsResponse,
   reportDetail,
   reportListResponse,
   transcribeResponse,
@@ -106,6 +109,82 @@ describe('prescription scan', () => {
     );
     expect(confirmed.statusCode).toBe(201);
     expect(confirmed.json().prescriptionId).toBe(body.draftPrescriptionId);
+    await t.h.app.close();
+  });
+
+  it('persists edited clinical notes, generates a bilingual summary, and serves GET /prescriptions/:id', async () => {
+    const t = await setup();
+    const scanRes = await t.upload('/prescriptions/upload-and-parse', 'file', IMAGE, {
+      profileId: t.self.id,
+    });
+    expect(scanRes.statusCode).toBe(200);
+    const scanned = uploadAndParseResponse.parse(scanRes.json());
+    expect(scanned.clinicalNotes?.symptoms.length).toBeGreaterThan(0);
+
+    const editedNotes = {
+      doctorName: 'Dr. Mahmudul Hasan',
+      specialty: 'Medicine',
+      symptoms: ['High fever', 'Acidity'],
+      diagnosis: 'Viral Fever',
+      vitals: ['Temp 101 F', 'BP 120/80 mmHg'],
+      investigations: ['CBC'],
+      advice: ['Hydrate well', 'Rest 3 days'],
+      followUp: 'After 5 days',
+    };
+
+    const items = scanned.extractedItems.map((i) => ({
+      brandName: i.brandName,
+      dosageStrength: i.strength,
+      form: i.form,
+      parsedPattern: i.pattern,
+      mealRelation: i.mealRelation,
+      durationDays: i.durationDays,
+      isCritical: false,
+    }));
+
+    const confirmRes = await t.h.api(
+      t.user,
+      'POST',
+      `/prescriptions/${scanned.draftPrescriptionId}/confirm`,
+      {
+        profileId: t.self.id,
+        items,
+        clinicalNotes: editedNotes,
+      },
+    );
+    expect(confirmRes.statusCode).toBe(201);
+    const confirmed = confirmResponse.parse(confirmRes.json());
+    expect(confirmed.clinicalNotes).toEqual(editedNotes);
+    expect(confirmed.summary?.overviewEn).toContain('Viral Fever');
+    expect(confirmed.summary?.overviewBn).toContain('Viral Fever');
+    expect(confirmed.summary?.medicineGuides).toHaveLength(items.length);
+
+    // GET /prescriptions/:id returns the persisted summary & notes
+    const detailRes = await t.h.api(
+      t.user,
+      'GET',
+      `/prescriptions/${confirmed.prescriptionId}`,
+    );
+    expect(detailRes.statusCode).toBe(200);
+    const detail = prescriptionSummary.parse(detailRes.json());
+    expect(detail.id).toBe(confirmed.prescriptionId);
+    expect(detail.clinicalNotes).toEqual(editedNotes);
+    expect(detail.summary?.overviewEn).toContain('After 5 days');
+
+    // GET /profiles/:id/prescriptions includes the summary & notes
+    const listRes = await t.h.api(t.user, 'GET', `/profiles/${t.self.id}/prescriptions`);
+    expect(listRes.statusCode).toBe(200);
+    const list = prescriptionsResponse.parse(listRes.json());
+    expect(list.prescriptions[0]?.summary?.overviewBn).toContain('Dr. Mahmudul Hasan');
+
+    // Strangers cannot read another user's prescription summary
+    const stranger = await t.h.addUser(OTHER, { msisdn: '8801711111112' });
+    const denied = await t.h.api(
+      stranger,
+      'GET',
+      `/prescriptions/${confirmed.prescriptionId}`,
+    );
+    expect(denied.statusCode).toBe(404);
     await t.h.app.close();
   });
 
