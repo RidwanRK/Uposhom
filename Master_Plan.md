@@ -182,8 +182,7 @@ uposhom/
 │   │   │   │   ├── intake.ts        # Prescription numeric cross-check, DGDA matching & confidence gate
 │   │   │   │   └── report-vault.ts  # Lab metric extractor & printed range comparator
 │   │   │   ├── voice/
-│   │   │   │   ├── transcribe.ts    # Groq Whisper STT (whisper-large-v3 -> whisper-large-v3-turbo) + OpenRouter fallback
-│   │   │   │   └── voice-spike.ts   # Day 1 Bangla STT benchmark dataset
+│   │   │   │   └── transcribe.ts    # Groq Whisper STT (whisper-large-v3 -> whisper-large-v3-turbo) + OpenRouter fallback
 │   │   │   ├── guards/
 │   │   │   │   ├── numeric-guard.ts # Deterministic dosage sanity guard
 │   │   │   │   └── redflag-guard.ts # Immediate emergency keyword interceptor
@@ -311,7 +310,7 @@ Principle: AI reads, routes and explains, code decides. No model output sets a d
 - Report vault: `report-vault.ts` reuses `openrouter-vision.ts` (fence/null normalization + `visionFallback` retry) to extract values, units, and the range printed on the report. `determineRangeFlag` compares deterministically against that printed range and returns `'UNKNOWN'` (never `'NORMAL'`) when no range is printed or parseable (e.g. `"-"`). Terms are explained from a 40-test Bangla glossary (`data/glossary.json`), always concluding with a doctor consultation reminder.
 - Drug-name search (finder and prescription brand matching): Latin and Bangla fuzzy/trigram matching over `data/dgda-drugs.json` (`nameEn`, `nameBn`, `bnAliases`), with each name's trigrams indexed once at load; moving to Postgres `pg_trgm` is planned. Only the curated entries (`data/drug-overrides.json`) have Bangla names; the rest show and match on the English brand name.
 - Generic finder: same active ingredient, strength and form, sorted by indicative price, with a note that a doctor or pharmacist confirms any substitution. Do not claim bioequivalence or government approval unless verified.
-- Voice: Day 1 spike (`docs/voice-spike-evaluation.md`) selected Whisper over Gemini Audio on Bangla conjunct and medical-entity accuracy. `expo-audio` records `.m4a` (`audio/mp4`), `POST /api/v1/voice/transcribe` transcribes via Groq Whisper (`whisper-large-v3` -> `whisper-large-v3-turbo`), and the mobile screen always shows the editable transcript before the user submits anything.
+- Voice: `expo-audio` records `.m4a` (`audio/mp4`), `POST /api/v1/voice/transcribe` transcribes via Groq Whisper (`whisper-large-v3` -> `whisper-large-v3-turbo`) with Bangla medical-vocabulary prompt biasing, and the mobile screen always shows the editable transcript before the user submits anything.
 - Voice schedule queries: Android reads the transcript via `POST /api/v1/voice/query` (read-only `runTriageRouter`), displays Bangla text, and reads it aloud on-device via `expo-speech` (`bn-BD`). Nothing is modified by a voice query.
 - Sickness-pattern analytics: deterministic timeline aggregation and rule-based pattern detection (`sickness-patterns.ts`) over symptom logs and confirmed prescriptions (e.g. repeated respiratory episodes or chronic maintenance), gated behind Premium and paired with curated tips (`data/health-tips.json`).
 - Strict Non-LLM Boundaries: Reply codes (`1`, `2`, `3`, `STOP`, `HELP`) **never call an LLM**. They remain 100% deterministic, zero-latency code paths.
@@ -1329,8 +1328,7 @@ Integration checkpoints (all four attend): Day 1 evening (contracts frozen in `p
   9. `packages/ai/src/analytics/sickness-patterns.ts`: Deterministic sickness-pattern analytics analyzing symptom frequency, seasonal clusters (e.g. winter respiratory spikes), and recurring maintenance prescriptions, paired with curated non-diagnostic tips.
   10. `packages/ai/src/voice/transcribe.ts`: Groq Whisper Bangla STT (`whisper-large-v3` -> `whisper-large-v3-turbo`) when `GROQ_API_KEY` is set, with OpenRouter audio fallback and fail-fast handling on account `402` balance errors.
   11. `data/`: Curated seed catalog containing 150+ DGDA drugs, 10 partner pharmacies, 30 synthetic prescriptions (printed and handwritten), 5 diagnostic lab reports, and labelled patient histories.
-  12. `docs/voice-spike-evaluation.md`: Day 1 Bangla STT benchmark plus production Groq Whisper routing update.
-  13. `packages/ai/test/live-openrouter.test.ts`: Live end-to-end agent validation test suite over OpenRouter, safely gated behind `RUN_LIVE_TESTS=1` (`pnpm test:live`) to prevent developer quota burn.
+  12. `packages/ai/test/live-openrouter.test.ts`: Live end-to-end agent validation test suite over OpenRouter, safely gated behind `RUN_LIVE_TESTS=1` (`pnpm test:live`) to prevent developer quota burn.
 * **Checkpoint artifacts & Verification**:
   - `pnpm --filter "@uposhom/ai" test`: 17 unit test suites and 144 tests passing 100%.
   - Vision normalization & automatic fallback verified in `test/ocr-extract.test.ts` and `test/ai-fallback.test.ts` (including Groq Whisper primary/fallback routing).

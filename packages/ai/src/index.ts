@@ -3,7 +3,7 @@
  *
  * OpenAI Agents SDK + OpenRouter Pipeline for Uposhom.
  * Multi-agent orchestration, deterministic safety guards, prescription vision OCR,
- * report vault parsing, DGDA generic finder, voice spike & transcription, and agent telemetry.
+ * report vault parsing, DGDA generic finder, Bangla voice transcription, and agent telemetry.
  */
 
 // Configuration & Client
@@ -38,8 +38,7 @@ export * from './explainer/index.js';
 export * from './explainer/prescription-summary.js';
 export * from './explainer/report-explainer.js';
 
-// Voice Processing & Spike Evaluation
-export * from './voice/voice-spike.js';
+// Voice Processing
 export * from './voice/transcribe.js';
 
 // Symptom Journaling & Clinical Summary
