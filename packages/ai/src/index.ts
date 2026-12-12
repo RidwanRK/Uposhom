@@ -35,6 +35,7 @@ export * from './matching/brand-matcher.js';
 
 // Prescription & Diagnostic Report Lay-Bangla Explainer
 export * from './explainer/index.js';
+export * from './explainer/prescription-summary.js';
 export * from './explainer/report-explainer.js';
 
 // Voice Processing & Spike Evaluation
