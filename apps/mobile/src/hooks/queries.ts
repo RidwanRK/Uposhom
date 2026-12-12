@@ -43,6 +43,7 @@ export const qk = {
   prescriptions: ['orderPrescriptions'] as const,
   /** Starts with `prescriptions`, so a new confirmation refreshes it too. */
   profilePrescriptions: (pid: string | undefined) => ['orderPrescriptions', pid] as const,
+  prescription: (id: string | undefined) => ['prescription', id] as const,
 };
 
 /**
@@ -220,18 +221,28 @@ export function usePrescriptions(profileId: string | undefined) {
   });
 }
 
+/** One confirmed prescription with its clinical notes and bilingual summary. */
+export function usePrescription(id: string | undefined) {
+  return useQuery({
+    queryKey: qk.prescription(id),
+    enabled: !!id,
+    queryFn: () => api.prescriptions.get(id!),
+  });
+}
+
 /** Switches a prescription off or on, then brings every list of medicines and the alarms along. */
 export function useSetPrescriptionActive(profileId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, active }: { id: string; active: boolean }) =>
       api.prescriptions.setActive(id, active),
-    onSettled: () => {
+    onSettled: (_data, _err, vars) => {
       // The server's doses changed: cancel or set this phone's alarms to match.
       void refreshReminders();
       void qc.invalidateQueries({ queryKey: qk.doses(profileId) });
       void qc.invalidateQueries({ queryKey: qk.circle });
       void qc.invalidateQueries({ queryKey: qk.alerts });
+      void qc.invalidateQueries({ queryKey: qk.prescription(vars.id) });
       // Returned: the switch stays busy until the list says what happened.
       return qc.invalidateQueries({ queryKey: qk.prescriptions });
     },

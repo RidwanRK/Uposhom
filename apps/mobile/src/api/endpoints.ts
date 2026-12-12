@@ -58,6 +58,7 @@ import {
   type DoseActionBody,
   type LinkRole,
   type MealTimes,
+  type PrescriptionClinicalNotes,
   type StockStatus,
   type StoreProfile,
 } from '@uposhom/shared';
@@ -246,15 +247,22 @@ export const api = {
         upload: { field: 'file', file, fields: profileId ? { profileId } : undefined },
         schema: uploadAndParseResponse,
       }),
-    confirm: (draftId: string, profileId: string, items: ConfirmItem[]) =>
+    confirm: (
+      draftId: string,
+      profileId: string,
+      items: ConfirmItem[],
+      clinicalNotes?: PrescriptionClinicalNotes,
+    ) =>
       request({
         method: 'POST',
         path: `/prescriptions/${draftId}/confirm`,
-        body: { profileId, items },
+        body: { profileId, items, ...(clinicalNotes ? { clinicalNotes } : {}) },
         schema: confirmResponse,
       }),
     list: (profileId: string) =>
       request({ path: `/profiles/${profileId}/prescriptions`, schema: prescriptionsResponse }),
+    get: (id: string) =>
+      request({ path: `/prescriptions/${id}`, schema: prescriptionSummary }),
     /** Off: its medicines stop being current. The server decides which doses go and come back. */
     setActive: (id: string, active: boolean) =>
       request({

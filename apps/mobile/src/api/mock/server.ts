@@ -33,6 +33,8 @@ import type {
   MedicineAtTime,
   OrderStatus,
   PharmacyOrder,
+  PrescriptionClinicalNotes,
+  PrescriptionStructuredSummary,
   PrescriptionSummary,
   Profile,
   StockStatus,
@@ -1320,6 +1322,71 @@ const SAMPLE_ITEMS = [
   },
 ];
 
+const SAMPLE_CLINICAL_NOTES: PrescriptionClinicalNotes = {
+  doctorName: 'Dr. Mahmudul Hasan',
+  specialty: 'Medicine',
+  symptoms: ['Fever', 'Acidity', 'Sneezing'],
+  diagnosis: 'Viral Fever with Gastritis',
+  vitals: ['Temp 100.4 F', 'BP 120/80 mmHg'],
+  investigations: ['CBC'],
+  advice: ['Drink plenty of water', 'Take adequate rest'],
+  followUp: 'After 7 days',
+};
+
+function buildMockPrescriptionSummary(
+  items: ConfirmItem[],
+  notes?: PrescriptionClinicalNotes | null,
+  now = Date.now(),
+): PrescriptionStructuredSummary {
+  const names = items.map((i) =>
+    i.dosageStrength ? `${i.brandName} ${i.dosageStrength}` : i.brandName,
+  );
+  const symptoms = notes?.symptoms?.filter(Boolean) ?? [];
+  const diagnosis = notes?.diagnosis?.trim();
+  const followUp = notes?.followUp?.trim();
+  const doctorName = notes?.doctorName?.trim();
+
+  const bnParts: string[] = [];
+  if (doctorName) bnParts.push(`${doctorName}-এর প্রেসক্রিপশন অনুযায়ী`);
+  if (diagnosis) {
+    bnParts.push(`${diagnosis}-এর জন্য মোট ${toBn(items.length)}টি ওষুধ দেওয়া হয়েছে: ${names.join(', ')}।`);
+  } else if (symptoms.length > 0) {
+    bnParts.push(`${symptoms.join(', ')} লক্ষণের জন্য মোট ${toBn(items.length)}টি ওষুধ দেওয়া হয়েছে: ${names.join(', ')}।`);
+  } else {
+    bnParts.push(`এই প্রেসক্রিপশনে মোট ${toBn(items.length)}টি ওষুধ নিশ্চিত করা হয়েছে: ${names.join(', ')}।`);
+  }
+  if (followUp) bnParts.push(`ফলো-আপ: ${followUp}।`);
+
+  const enParts: string[] = [];
+  const docPrefix = doctorName ? `Per ${doctorName}'s prescription, ` : '';
+  if (diagnosis) {
+    enParts.push(`${docPrefix}${items.length} medicines (${names.join(', ')}) were prescribed for ${diagnosis}.`);
+  } else if (symptoms.length > 0) {
+    enParts.push(`${docPrefix}${items.length} medicines (${names.join(', ')}) were prescribed for ${symptoms.join(', ')}.`);
+  } else {
+    enParts.push(`${docPrefix}${items.length} confirmed medicines: ${names.join(', ')}.`);
+  }
+  if (followUp) enParts.push(`Follow-up: ${followUp}.`);
+
+  return {
+    overviewBn: bnParts.join(' '),
+    overviewEn: enParts.join(' '),
+    medicineGuides: items.map((i) => {
+      const drug = drugByName(i.brandName);
+      return {
+        brandName: i.brandName,
+        dosageStrength: i.dosageStrength,
+        ...(drug?.generic ? { genericName: drug.generic } : {}),
+        scheduleBn: `${toBn(i.parsedPattern)} · ${relationText(i.mealRelation)} · ${toBn(i.durationDays)} দিন`,
+        scheduleEn: `${i.parsedPattern} · ${i.mealRelation} · ${i.durationDays} days`,
+        isCritical: i.isCritical,
+      };
+    }),
+    generatedAt: new Date(now).toISOString(),
+    usedFallback: false,
+  };
+}
+
 route('POST', '/prescriptions/upload-and-parse', true, async (_req, _p, w) => {
   if (w.tier === 'FREE' && w.scans >= FREE_SCAN_LIMIT) {
     if (w.scanCredits <= 0) return fail(402, 'PAYMENT_REQUIRED', 'SCAN');
@@ -1330,8 +1397,9 @@ route('POST', '/prescriptions/upload-and-parse', true, async (_req, _p, w) => {
   return ok({
     draftPrescriptionId: nid('pre_draft'),
     transcribedText:
-      'Tab Napa Extra 1+0+1 BDPC 5 days\nCap Seclo 20mg 1+0+0 30m AC 14 days\nTab Alatrol 10mg 0+0+1 PC 7 days',
+      'C/C: Fever, Acidity, Sneezing\nTab Napa Extra 1+0+1 BDPC 5 days\nCap Seclo 20mg 1+0+0 30m AC 14 days\nTab Alatrol 10mg 0+0+1 PC 7 days\nFollow-up: After 7 days',
     extractedItems: SAMPLE_ITEMS,
+    clinicalNotes: SAMPLE_CLINICAL_NOTES,
   });
 });
 
@@ -1339,7 +1407,11 @@ const SLOT_ORDER3 = ['morning', 'noon', 'night'] as const;
 const SLOT_ORDER4 = ['morning', 'noon', 'evening', 'night'] as const;
 
 route('POST', '/prescriptions/:id/confirm', true, async (req, _p, w) => {
-  const b = bodyOf<{ profileId: string; items: ConfirmItem[] }>(req);
+  const b = bodyOf<{
+    profileId: string;
+    items: ConfirmItem[];
+    clinicalNotes?: PrescriptionClinicalNotes;
+  }>(req);
   const profile = w.profiles.find((p) => p.id === b.profileId);
   if (!profile) return fail(404, 'NOT_FOUND');
   await sleep(700);
@@ -1396,6 +1468,8 @@ route('POST', '/prescriptions/:id/confirm', true, async (req, _p, w) => {
     const name = drug?.nameBn ?? item.brandName;
     phrases.push(`${name} ${toBn(item.parsedPattern)} ${relationText(item.mealRelation)}`.trim());
   }
+  const clinicalNotes = b.clinicalNotes ?? null;
+  const summary = buildMockPrescriptionSummary(b.items, clinicalNotes, now);
   w.prescriptions.unshift({
     id: prescriptionId,
     profileId: profile.id,
@@ -1416,6 +1490,8 @@ route('POST', '/prescriptions/:id/confirm', true, async (req, _p, w) => {
           ? null
           : dhakaDateKey(now + (Math.max(i.durationDays, 1) - 1) * DAY),
     })),
+    clinicalNotes,
+    summary,
   });
   return ok(
     {
@@ -1424,24 +1500,30 @@ route('POST', '/prescriptions/:id/confirm', true, async (req, _p, w) => {
       scheduledEventsCount: events,
       firstDoseAt: first,
       banglaSummary: `আপনার প্রেসক্রিপশনের জন্য মোট ${toBn(b.items.length)}টি ওষুধ শিডিউল করা হয়েছে। ${phrases.join('; ')}।`,
+      clinicalNotes,
+      summary,
     },
     201,
   );
 });
 
-/** A mock prescription as the list endpoint sends it. */
+/** A mock prescription as the list and detail endpoints send it. */
 const summaryOf = ({
   id,
   profileId,
   confirmedAt,
   active,
   items,
+  clinicalNotes,
+  summary,
 }: World['prescriptions'][number]): PrescriptionSummary => ({
   id,
   profileId,
   confirmedAt,
   active,
   items,
+  clinicalNotes: clinicalNotes ?? null,
+  summary: summary ?? null,
 });
 
 route('GET', '/profiles/:id/prescriptions', true, (_req, [id], w) =>
@@ -1454,6 +1536,12 @@ route('GET', '/profiles/:id/prescriptions', true, (_req, [id], w) =>
       })
     : fail(404, 'NOT_FOUND'),
 );
+
+route('GET', '/prescriptions/:id', true, (_req, [id], w) => {
+  const rx = w.prescriptions.find((p) => p.id === id);
+  if (!rx || !w.profiles.some((p) => p.id === rx.profileId)) return fail(404, 'NOT_FOUND');
+  return ok(summaryOf(rx));
+});
 
 route('PUT', '/prescriptions/:id/active', true, (req, [id], w) => {
   const rx = w.prescriptions.find((p) => p.id === id);

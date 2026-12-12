@@ -1,5 +1,28 @@
 import { create } from 'zustand';
-import type { ExtractedItem } from '@uposhom/shared';
+import type { ExtractedItem, PrescriptionClinicalNotes } from '@uposhom/shared';
+
+export const emptyClinicalNotes = (): PrescriptionClinicalNotes => ({
+  symptoms: [],
+  vitals: [],
+  investigations: [],
+  advice: [],
+});
+
+export function hasClinicalNotes(notes: PrescriptionClinicalNotes): boolean {
+  return (
+    Boolean(
+      notes.doctorName?.trim() ||
+        notes.specialty?.trim() ||
+        notes.visitDate?.trim() ||
+        notes.diagnosis?.trim() ||
+        notes.followUp?.trim(),
+    ) ||
+    notes.symptoms.some((s) => s.trim().length > 0) ||
+    notes.vitals.some((s) => s.trim().length > 0) ||
+    notes.investigations.some((s) => s.trim().length > 0) ||
+    notes.advice.some((s) => s.trim().length > 0)
+  );
+}
 
 /** One editable medicine card on the confirm screen. `pattern` is canonical Latin ('1+0+1'). */
 export interface DraftItem {
@@ -25,6 +48,7 @@ interface DraftState {
   imageUri: string | null;
   transcript: string;
   items: DraftItem[];
+  clinicalNotes: PrescriptionClinicalNotes;
   /**
    * A scanned prescription's draft. There is no other way in: medicines come only from a
    * prescription, so the confirm screen always has a draft and its photo.
@@ -34,8 +58,10 @@ interface DraftState {
     imageUri: string;
     transcript: string;
     items: ExtractedItem[];
+    clinicalNotes?: PrescriptionClinicalNotes;
   }) => void;
   update: (key: string, patch: Partial<DraftItem>) => void;
+  updateNotes: (patch: Partial<PrescriptionClinicalNotes>) => void;
   add: () => void;
   remove: (key: string) => void;
   reset: () => void;
@@ -62,12 +88,23 @@ export const useDraft = create<DraftState>((set) => ({
   imageUri: null,
   transcript: '',
   items: [],
+  clinicalNotes: emptyClinicalNotes(),
 
-  start: ({ draftId, imageUri, transcript, items }) =>
+  start: ({ draftId, imageUri, transcript, items, clinicalNotes }) =>
     set({
       draftId,
       imageUri,
       transcript,
+      clinicalNotes: clinicalNotes
+        ? {
+            ...emptyClinicalNotes(),
+            ...clinicalNotes,
+            symptoms: [...(clinicalNotes.symptoms ?? [])],
+            vitals: [...(clinicalNotes.vitals ?? [])],
+            investigations: [...(clinicalNotes.investigations ?? [])],
+            advice: [...(clinicalNotes.advice ?? [])],
+          }
+        : emptyClinicalNotes(),
       items: items.map((i) => ({
         key: nextKey(),
         brandName: i.brandName,
@@ -87,7 +124,17 @@ export const useDraft = create<DraftState>((set) => ({
   update: (key, patch) =>
     set((s) => ({ items: s.items.map((i) => (i.key === key ? { ...i, ...patch } : i)) })),
 
+  updateNotes: (patch) =>
+    set((s) => ({ clinicalNotes: { ...s.clinicalNotes, ...patch } })),
+
   add: () => set((s) => ({ items: [...s.items, blankItem()] })),
   remove: (key) => set((s) => ({ items: s.items.filter((i) => i.key !== key) })),
-  reset: () => set({ draftId: null, imageUri: null, transcript: '', items: [] }),
+  reset: () =>
+    set({
+      draftId: null,
+      imageUri: null,
+      transcript: '',
+      items: [],
+      clinicalNotes: emptyClinicalNotes(),
+    }),
 }));

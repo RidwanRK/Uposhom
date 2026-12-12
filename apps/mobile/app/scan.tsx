@@ -80,6 +80,7 @@ export default function Scan() {
         imageUri: file.uri,
         transcript: res.transcribedText,
         items: res.extractedItems,
+        clinicalNotes: res.clinicalNotes,
       });
       router.replace('/confirm');
     } catch (e) {
