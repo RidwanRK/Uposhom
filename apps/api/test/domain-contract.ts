@@ -1192,7 +1192,7 @@ export function domainContract(label: string, make: () => Promise<DomainUnderTes
         const { self } = await owner(t);
         const { item } = await prescribe(t, self.id, [0]);
         const rows = await t.store.items.confirmedForProfile(self.id, at(-60));
-        expect(rows).toEqual([{ item, confirmedAt: T0, active: true }]);
+        expect(rows).toEqual([{ item, confirmedAt: T0, active: true, scanned: false }]);
         expect(await t.store.items.confirmedForProfile(self.id, at(1))).toEqual([]);
       }));
 

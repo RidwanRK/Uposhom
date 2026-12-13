@@ -339,7 +339,7 @@ const styles = StyleSheet.create({
     minHeight: MIN_TOUCH * 2,
     ...elevation.card,
   },
-  // taken-soft at 60% (redesign home: bg-taken-soft/60), resting flat once done.
+  // taken-soft at 60% (bg-taken-soft/60), resting flat once done.
   cardTaken: { backgroundColor: '#E7FBF2', elevation: 0, shadowOpacity: 0 },
   topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   time: {

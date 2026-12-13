@@ -138,6 +138,7 @@ const toPrescription = (r: typeof prescriptions.$inferSelect): PrescriptionRecor
   confirmedAt: r.confirmedAt,
   stoppedAt: r.stoppedAt,
   ...(r.quickTake ? { quickTake: true } : {}),
+  ...(r.scanned ? { scanned: true } : {}),
   clinicalNotes: (r.clinicalNotes as PrescriptionRecord['clinicalNotes']) ?? null,
   summary: (r.summary as PrescriptionRecord['summary']) ?? null,
   createdAt: r.createdAt,
@@ -926,6 +927,7 @@ export function createPostgresDomainStore(db: Db): DomainStore {
             item: prescriptionItems,
             confirmedAt: prescriptions.confirmedAt,
             stoppedAt: prescriptions.stoppedAt,
+            scanned: prescriptions.scanned,
           })
           .from(prescriptionItems)
           .innerJoin(prescriptions, eq(prescriptions.id, prescriptionItems.prescriptionId))
@@ -942,6 +944,7 @@ export function createPostgresDomainStore(db: Db): DomainStore {
           item: toItem(r.item),
           confirmedAt: r.confirmedAt!,
           active: r.stoppedAt === null,
+          scanned: r.scanned,
         }));
       },
       async refillDueBetween(fromDate, toDate) {

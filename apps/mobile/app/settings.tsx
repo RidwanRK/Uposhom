@@ -37,6 +37,7 @@ import { colors, type TintName } from '../src/theme/colors';
 import { MIN_TOUCH } from '../src/theme/spacing';
 import { toBn } from '../src/utils/bangla';
 import { errorMessage } from '../src/utils/errors';
+import { deletePhotos } from '../src/utils/prescriptionPhotos';
 
 /** Screen 15: Settings. Reminders, discreet SMS, text size, subscription, privacy, help, sign out. */
 export default function Settings() {
@@ -83,7 +84,10 @@ export default function Settings() {
 
   const endSession = async (afterDelete = false) => {
     await cache.clear();
-    if (afterDelete) await useSession.getState().forgetAccount();
+    if (afterDelete) {
+      await deletePhotos();
+      await useSession.getState().forgetAccount();
+    }
     await clear();
     await cancelAllReminders().catch(() => undefined);
     // Signed out: offer this account again (password only). Deleted: back to the start.

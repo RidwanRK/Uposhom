@@ -26,6 +26,7 @@
  * server only. The real app never computes doses.
  */
 import type {
+  TimelineEntry,
   AlertItem,
   CareAdvice,
   ConfirmItem,
@@ -131,7 +132,7 @@ interface World {
   /** A Pharmacy account's daily counts for its dashboard, by `day|drugId` ('' = the store). */
   stats: Map<string, { shown: number; missed: number }>;
   /** Confirmed prescriptions, newest first: the Vault list, and attaching to an order. */
-  prescriptions: (PrescriptionSummary & { profileName: string })[];
+  prescriptions: (PrescriptionSummary & { profileName: string; scanned?: boolean })[];
 }
 
 type MockOrder = PharmacyOrder & {
@@ -281,6 +282,7 @@ function seedPrescription(
     profileName: w.profiles.find((p) => p.id === profileId)?.name ?? 'আমি',
     confirmedAt: new Date(confirmed).toISOString(),
     active: true,
+    scanned: true,
     items: medicines.map(([brandName, strength, pattern, durationDays, mealRelation]) => ({
       brandName,
       strength,
@@ -1358,20 +1360,30 @@ function buildMockPrescriptionSummary(
   const bnParts: string[] = [];
   if (doctorName) bnParts.push(`${doctorName}-এর প্রেসক্রিপশন অনুযায়ী`);
   if (diagnosis) {
-    bnParts.push(`${diagnosis}-এর জন্য মোট ${toBn(items.length)}টি ওষুধ দেওয়া হয়েছে: ${names.join(', ')}।`);
+    bnParts.push(
+      `${diagnosis}-এর জন্য মোট ${toBn(items.length)}টি ওষুধ দেওয়া হয়েছে: ${names.join(', ')}।`,
+    );
   } else if (symptoms.length > 0) {
-    bnParts.push(`${symptoms.join(', ')} লক্ষণের জন্য মোট ${toBn(items.length)}টি ওষুধ দেওয়া হয়েছে: ${names.join(', ')}।`);
+    bnParts.push(
+      `${symptoms.join(', ')} লক্ষণের জন্য মোট ${toBn(items.length)}টি ওষুধ দেওয়া হয়েছে: ${names.join(', ')}।`,
+    );
   } else {
-    bnParts.push(`এই প্রেসক্রিপশনে মোট ${toBn(items.length)}টি ওষুধ নিশ্চিত করা হয়েছে: ${names.join(', ')}।`);
+    bnParts.push(
+      `এই প্রেসক্রিপশনে মোট ${toBn(items.length)}টি ওষুধ নিশ্চিত করা হয়েছে: ${names.join(', ')}।`,
+    );
   }
   if (followUp) bnParts.push(`ফলো-আপ: ${followUp}।`);
 
   const enParts: string[] = [];
   const docPrefix = doctorName ? `Per ${doctorName}'s prescription, ` : '';
   if (diagnosis) {
-    enParts.push(`${docPrefix}${items.length} medicines (${names.join(', ')}) were prescribed for ${diagnosis}.`);
+    enParts.push(
+      `${docPrefix}${items.length} medicines (${names.join(', ')}) were prescribed for ${diagnosis}.`,
+    );
   } else if (symptoms.length > 0) {
-    enParts.push(`${docPrefix}${items.length} medicines (${names.join(', ')}) were prescribed for ${symptoms.join(', ')}.`);
+    enParts.push(
+      `${docPrefix}${items.length} medicines (${names.join(', ')}) were prescribed for ${symptoms.join(', ')}.`,
+    );
   } else {
     enParts.push(`${docPrefix}${items.length} confirmed medicines: ${names.join(', ')}.`);
   }
@@ -1415,7 +1427,7 @@ route('POST', '/prescriptions/upload-and-parse', true, async (_req, _p, w) => {
 const SLOT_ORDER3 = ['morning', 'noon', 'night'] as const;
 const SLOT_ORDER4 = ['morning', 'noon', 'evening', 'night'] as const;
 
-route('POST', '/prescriptions/:id/confirm', true, async (req, _p, w) => {
+route('POST', '/prescriptions/:id/confirm', true, async (req, [id], w) => {
   const b = bodyOf<{
     profileId: string;
     items: ConfirmItem[];
@@ -1490,6 +1502,7 @@ route('POST', '/prescriptions/:id/confirm', true, async (req, _p, w) => {
     profileName: profile.name,
     confirmedAt: new Date(now).toISOString(),
     active: true,
+    scanned: id !== 'new',
     items: b.items.map((i) => ({
       brandName: i.brandName,
       strength: i.dosageStrength || null,
@@ -2763,10 +2776,20 @@ route('POST', '/profiles/:id/appointments', true, (req, [id]) => {
 });
 
 // ---- insights
-route('GET', '/insights/:id', true, (_r, _p, w) => {
+route('GET', '/insights/:id', true, (_r, [id], w) => {
   const premium = w.tier === 'PREMIUM';
+  // The profile's own prescriptions, on top of a sample year of symptoms and typed-in medicines.
+  const own: TimelineEntry[] = w.prescriptions
+    .filter((p) => p.profileId === id)
+    .map((p) => ({
+      id: p.id,
+      date: dhakaDateKey(p.confirmedAt),
+      kind: 'PRESCRIPTION',
+      title: p.items.map((i) => [i.brandName, i.strength].filter(Boolean).join(' ')).join(', '),
+      ...(p.scanned ? { scanned: true } : {}),
+    }));
   return ok({
-    timeline: [...TIMELINE].sort((a, b) => newest(a.date, b.date)),
+    timeline: [...own, ...TIMELINE].sort((a, b) => newest(a.date, b.date)),
     patterns: premium ? PATTERNS : [],
     patternsLocked: !premium,
   });

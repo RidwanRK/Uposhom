@@ -68,6 +68,8 @@ export interface PrescriptionRecord {
    * every list of prescriptions and medicines below.
    */
   quickTake?: boolean;
+  /** Read from a scanned prescription. Absent for medicines typed in by hand. */
+  scanned?: boolean;
   clinicalNotes?: PrescriptionClinicalNotes | null;
   summary?: PrescriptionStructuredSummary | null;
   createdAt: Date;
@@ -606,12 +608,14 @@ export interface DomainStore {
     /**
      * Items of the profile's CONFIRMED prescriptions confirmed since then, newest first. Those of
      * switched-off prescriptions are history too: `active` says whether the medicine is current.
-     * Quick takes are left out.
+     * Quick takes are left out. `scanned`: from a scanned prescription, not typed in by hand.
      */
     confirmedForProfile(
       profileId: string,
       since: Date,
-    ): Promise<Array<{ item: PrescriptionItemRecord; confirmedAt: Date; active: boolean }>>;
+    ): Promise<
+      Array<{ item: PrescriptionItemRecord; confirmedAt: Date; active: boolean; scanned: boolean }>
+    >;
     /**
      * Items of switched-on CONFIRMED prescriptions whose refill date falls in [fromDate, toDate]
      * (YYYY-MM-DD).

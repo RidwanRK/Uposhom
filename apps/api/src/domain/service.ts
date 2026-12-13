@@ -943,6 +943,8 @@ export function createDomainService(deps: DomainServiceDeps) {
         confirmedBy: userId,
         confirmedAt: now,
         stoppedAt: null,
+        // Only a scan makes a draft; typed-in medicines come in as 'new'.
+        ...(draft ? { scanned: true } : {}),
         clinicalNotes: finalNotes,
         summary,
         createdAt,

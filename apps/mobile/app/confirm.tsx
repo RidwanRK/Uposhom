@@ -30,6 +30,7 @@ import { colors } from '../src/theme/colors';
 import { dosesPerDay } from '../src/utils/doseTimes';
 import { errorMessage, manualInputProblems, reasonText } from '../src/utils/errors';
 import { normalizePattern } from '../src/utils/patterns';
+import { savePhoto } from '../src/utils/prescriptionPhotos';
 
 /** The person gave this medicine its own clock times (they only count when not related to food). */
 const pickedTimes = (i: DraftItem) =>
@@ -138,6 +139,9 @@ export default function Confirm() {
       void qc.invalidateQueries({ queryKey: qk.doses(profile.id) });
       void qc.invalidateQueries({ queryKey: qk.circle });
       void qc.invalidateQueries({ queryKey: qk.prescriptions });
+      void qc.invalidateQueries({ queryKey: qk.insights(profile.id) });
+      // The server does not keep the photo: this phone does, for "View prescription".
+      if (imageUri) void savePhoto(res.prescriptionId, imageUri);
       // This profile may not be the one on Home: set its new alarms now.
       void refreshReminders();
       const summaryText = res.summary

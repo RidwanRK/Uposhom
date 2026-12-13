@@ -263,6 +263,8 @@ export const prescriptions = pgTable(
     stoppedAt: timestamp('stopped_at', { withTimezone: true }),
     /** One medicine logged with "I just took it": holds its dose, and is listed as no prescription. */
     quickTake: boolean('quick_take').notNull().default(false),
+    /** Its medicines were read from a scanned prescription, not typed in by hand. */
+    scanned: boolean('scanned').notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [

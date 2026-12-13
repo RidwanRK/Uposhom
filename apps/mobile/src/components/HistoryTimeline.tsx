@@ -12,11 +12,41 @@ import { Badge, Chip } from './Chip';
 import { Icon, type IconName } from './Icon';
 import { EmptyState } from './Misc';
 import { PressableScale } from './Motion';
+import { PrescriptionSheet } from './PrescriptionDetails';
 import { Text } from './Text';
 
 if (Platform.OS === 'android') UIManager.setLayoutAnimationEnabledExperimental?.(true);
 
-type Filter = 'ALL' | TimelineEntry['kind'];
+/**
+ * What an entry is called. Only medicines read from a scan are a prescription; those typed in by hand
+ * are just medicines (the server marks the scanned ones).
+ */
+type EntryType = 'SYMPTOM' | 'SCANNED' | 'TYPED';
+type Filter = 'ALL' | EntryType;
+
+const typeOf = (e: TimelineEntry): EntryType =>
+  e.kind === 'SYMPTOM' ? 'SYMPTOM' : e.scanned ? 'SCANNED' : 'TYPED';
+
+const LOOK = {
+  SYMPTOM: {
+    icon: 'stethoscope',
+    tint: tints.rose,
+    accent: tints.rose.fg,
+    label: 'insights.kindSymptom',
+  },
+  SCANNED: {
+    icon: 'file-document-outline',
+    tint: tints.mint,
+    accent: colors.primary,
+    label: 'insights.kindRx',
+  },
+  TYPED: {
+    icon: 'pill',
+    tint: tints.sky,
+    accent: tints.sky.fg,
+    label: 'insights.kindMedicine',
+  },
+} as const;
 
 const DAY_MS = 86_400_000;
 
@@ -26,38 +56,34 @@ function daysAgo(date: string, now: number): number {
   return Math.max(0, Math.round((today - Date.parse(`${date}T00:00:00+06:00`)) / DAY_MS));
 }
 
-/** The medicines of a prescription entry: the server joins them with commas. */
-const medicinesOf = (title: string) =>
-  title
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-
 const animate = () =>
   LayoutAnimation.configureNext(LayoutAnimation.create(180, 'easeInEaseOut', 'opacity'));
 
 /**
  * The health history as a timeline: newest first, month by month on one rail. Filter chips narrow it
- * to symptoms or medicines; a month folds away; an entry opens in place to show what it holds and
- * where to go next (the doctor's summary for a symptom, each medicine of a prescription).
+ * to symptoms, prescriptions or medicines; a month folds away. A symptom opens in place for its
+ * doctor's summary, a scanned prescription has a button to view it, and medicines typed in by hand
+ * only show their names: there is nothing more to open.
  */
 export function HistoryTimeline({ entries }: { entries: TimelineEntry[] }) {
   const t = useT();
   const [filter, setFilter] = useState<Filter>('ALL');
   const [openId, setOpenId] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
   const [folded, setFolded] = useState<Set<string>>(() => new Set());
   const now = Date.now();
 
   const counts = useMemo(
     () => ({
-      SYMPTOM: entries.filter((e) => e.kind === 'SYMPTOM').length,
-      PRESCRIPTION: entries.filter((e) => e.kind === 'PRESCRIPTION').length,
+      SYMPTOM: entries.filter((e) => typeOf(e) === 'SYMPTOM').length,
+      SCANNED: entries.filter((e) => typeOf(e) === 'SCANNED').length,
+      TYPED: entries.filter((e) => typeOf(e) === 'TYPED').length,
     }),
     [entries],
   );
 
   const months = useMemo(() => {
-    const shown = (filter === 'ALL' ? entries : entries.filter((e) => e.kind === filter))
+    const shown = (filter === 'ALL' ? entries : entries.filter((e) => typeOf(e) === filter))
       .slice()
       .sort((a, b) => b.date.localeCompare(a.date));
     const byMonth = new Map<string, TimelineEntry[]>();
@@ -94,7 +120,13 @@ export function HistoryTimeline({ entries }: { entries: TimelineEntry[] }) {
       icon: 'stethoscope',
       n: counts.SYMPTOM,
     },
-    { value: 'PRESCRIPTION', label: t('insights.filterRx'), icon: 'pill', n: counts.PRESCRIPTION },
+    {
+      value: 'SCANNED',
+      label: t('insights.filterRx'),
+      icon: 'file-document-outline',
+      n: counts.SCANNED,
+    },
+    { value: 'TYPED', label: t('insights.filterMedicines'), icon: 'pill', n: counts.TYPED },
   ];
 
   return (
@@ -120,8 +152,9 @@ export function HistoryTimeline({ entries }: { entries: TimelineEntry[] }) {
       ) : (
         months.map(([key, list]) => {
           const isFolded = folded.has(key);
-          const symptoms = list.filter((e) => e.kind === 'SYMPTOM').length;
-          const rx = list.length - symptoms;
+          const symptoms = list.filter((e) => typeOf(e) === 'SYMPTOM').length;
+          const rx = list.filter((e) => typeOf(e) === 'SCANNED').length;
+          const typed = list.length - symptoms - rx;
           return (
             <View key={key}>
               <Pressable
@@ -144,6 +177,12 @@ export function HistoryTimeline({ entries }: { entries: TimelineEntry[] }) {
                     ) : null}
                     {rx > 0 ? (
                       <CountDot color={colors.primary} label={tCount(t, 'insights.rxCount', rx)} />
+                    ) : null}
+                    {typed > 0 ? (
+                      <CountDot
+                        color={tints.sky.fg}
+                        label={tCount(t, 'insights.medicineCount', typed)}
+                      />
                     ) : null}
                   </View>
                 </View>
@@ -168,12 +207,14 @@ export function HistoryTimeline({ entries }: { entries: TimelineEntry[] }) {
                         animate();
                         setOpenId((cur) => (cur === e.id ? null : e.id));
                       }}
+                      onView={() => setViewing(e.id)}
                     />
                   ))}
             </View>
           );
         })
       )}
+      <PrescriptionSheet id={viewing} onClose={() => setViewing(null)} />
     </View>
   );
 }
@@ -187,7 +228,7 @@ function CountDot({ color, label }: { color: string; label: string }) {
   );
 }
 
-/** One entry on the rail: a coloured node, then a card that opens in place. */
+/** One entry on the rail: a coloured node, then its card. Only a symptom's card opens in place. */
 function TimelineRow({
   entry: e,
   now,
@@ -195,6 +236,7 @@ function TimelineRow({
   last,
   open,
   onToggle,
+  onView,
 }: {
   entry: TimelineEntry;
   now: number;
@@ -202,11 +244,12 @@ function TimelineRow({
   last: boolean;
   open: boolean;
   onToggle: () => void;
+  /** Shows the scanned prescription. */
+  onView: () => void;
 }) {
   const t = useT();
-  const symptom = e.kind === 'SYMPTOM';
-  const tint = symptom ? tints.rose : tints.mint;
-  const accent = symptom ? tints.rose.fg : colors.primary;
+  const type = typeOf(e);
+  const { icon, tint, accent, label } = LOOK[type];
   const ago = daysAgo(e.date, now);
   const when =
     ago === 0
@@ -214,7 +257,22 @@ function TimelineRow({
       : ago === 1
         ? t('insights.yesterday')
         : tCount(t, 'insights.daysAgo', ago);
-  const medicines = symptom ? [] : medicinesOf(e.title);
+  const cardStyle = [styles.card, { borderLeftColor: accent }];
+  const body = (
+    <>
+      <View style={styles.cardTop}>
+        <Badge label={t(label)} />
+        <Text variant="caption" style={{ flex: 1, textAlign: 'right' }} numberOfLines={1}>
+          {formatShortDateBn(`${e.date}T12:00:00+06:00`)} · {when}
+        </Text>
+      </View>
+      {/* Cut short only where a tap shows the rest. */}
+      <Text variant="titleMedium" numberOfLines={type === 'SYMPTOM' && !open ? 2 : undefined}>
+        {e.title}
+      </Text>
+      {e.therapeuticClass ? <Badge label={e.therapeuticClass} tone="primary" /> : null}
+    </>
+  );
 
   return (
     <View style={styles.row}>
@@ -228,80 +286,52 @@ function TimelineRow({
           ]}
         />
         <View style={[styles.node, { backgroundColor: tint.bg, borderColor: accent }]}>
-          <Icon name={symptom ? 'stethoscope' : 'pill'} size={16} color={accent} />
+          <Icon name={icon} size={16} color={accent} />
         </View>
       </View>
 
-      <PressableScale
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        accessibilityHint={t('insights.tapForMore')}
-        onPress={onToggle}
-        style={[
-          styles.card,
-          { borderLeftColor: accent },
-          open && { backgroundColor: colors.surfaceContainerLow },
-        ]}
-      >
-        <View style={styles.cardTop}>
-          <Badge label={symptom ? t('insights.kindSymptom') : t('insights.kindRx')} />
-          <Text variant="caption" style={{ flex: 1, textAlign: 'right' }} numberOfLines={1}>
-            {formatShortDateBn(`${e.date}T12:00:00+06:00`)} · {when}
-          </Text>
+      {type === 'SYMPTOM' ? (
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          accessibilityHint={t('insights.tapForMore')}
+          onPress={onToggle}
+          style={[...cardStyle, open && { backgroundColor: colors.surfaceContainerLow }]}
+        >
+          {body}
+          {open ? (
+            <View style={styles.details}>
+              <Button
+                label={t('insights.openSummary')}
+                icon="file-document-outline"
+                variant="secondary"
+                onPress={() =>
+                  router.push({ pathname: '/doctor-summary', params: { summaryId: e.id } })
+                }
+              />
+            </View>
+          ) : (
+            <View style={styles.more}>
+              <Text variant="caption">{t('insights.tapForMore')}</Text>
+              <Icon name="chevron-down" size={18} color="onSurfaceVariant" />
+            </View>
+          )}
+        </PressableScale>
+      ) : (
+        <View style={cardStyle}>
+          {body}
+          {type === 'SCANNED' ? (
+            <View style={styles.details}>
+              <Button
+                label={t('insights.viewRx')}
+                icon="file-eye-outline"
+                variant="secondary"
+                onPress={onView}
+              />
+            </View>
+          ) : null}
         </View>
-        <Text variant="titleMedium" numberOfLines={open ? undefined : 2}>
-          {e.title}
-        </Text>
-        {e.therapeuticClass ? <Badge label={e.therapeuticClass} tone="primary" /> : null}
-
-        {open ? (
-          <View style={styles.details}>
-            {symptom ? (
-              <>
-                <Button
-                  label={t('insights.openSummary')}
-                  icon="file-document-outline"
-                  variant="secondary"
-                  onPress={() =>
-                    router.push({ pathname: '/doctor-summary', params: { summaryId: e.id } })
-                  }
-                />
-                <Button
-                  label={t('insights.reportAgain')}
-                  icon="microphone"
-                  variant="ghost"
-                  onPress={() => router.push('/symptoms')}
-                />
-              </>
-            ) : (
-              <>
-                <Text variant="labelLarge">{t('insights.medicinesInRx')}</Text>
-                <View style={styles.medicines}>
-                  {medicines.map((m) => (
-                    <Chip
-                      key={m}
-                      icon="magnify"
-                      label={m}
-                      onPress={() =>
-                        router.push({
-                          pathname: '/explore',
-                          params: { q: m.replace(/\s+\d.*$/, '') },
-                        })
-                      }
-                    />
-                  ))}
-                </View>
-                <Text variant="caption">{t('insights.findCheaper')}</Text>
-              </>
-            )}
-          </View>
-        ) : (
-          <View style={styles.more}>
-            <Text variant="caption">{t('insights.tapForMore')}</Text>
-            <Icon name="chevron-down" size={18} color="onSurfaceVariant" />
-          </View>
-        )}
-      </PressableScale>
+      )}
     </View>
   );
 }
@@ -350,6 +380,5 @@ const styles = StyleSheet.create({
   },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   details: { gap: 10, paddingTop: 6 },
-  medicines: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   more: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 });
