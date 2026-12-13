@@ -1,15 +1,24 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import type { Dose } from '@uposhom/shared';
+import { doseOpensAt, type Dose } from '@uposhom/shared';
 import type { useDoseAction } from '../hooks/queries';
+import { useTakeDose } from '../hooks/useTakeDose';
 import { useT } from '../i18n';
+import { colors, tints } from '../theme/colors';
+import { MIN_TOUCH } from '../theme/spacing';
 import { bucketWord, toBn, type Bucket } from '../utils/bangla';
 import { bucketOfInstant, formatTimeBn } from '../utils/dates';
+import { medicineNames } from '../utils/drug';
+import { mealLabel } from '../utils/meal';
 import { BottomSheet } from './BottomSheet';
 import { Button } from './Button';
+import { Card } from './Card';
 import { Badge } from './Chip';
-import { BUCKET_ICON, BUCKET_TINT, DoseCard } from './DoseCard';
+import { BUCKET_ICON, BUCKET_TINT, DoseCard, formIcon } from './DoseCard';
+import { Icon } from './Icon';
 import { IconTile } from './Misc';
+import { PressableScale } from './Motion';
+import { PillButton } from './PillButton';
 import { Text } from './Text';
 
 export const BUCKETS: Bucket[] = ['morning', 'noon', 'evening', 'night'];
@@ -26,98 +35,176 @@ export function groupByBucket(doses: Dose[]): { bucket: Bucket; items: Dose[] }[
 }
 
 /**
- * Dose cards with Taken, Snooze and Skip, and the sheet asking why a dose is skipped. Grouped under
- * morning, noon, evening and night headers, or `flat` for a short list (Home's "due now").
- * `canAct` false shows the cards read only: a viewer, or a day that is not today.
+ * A day's medicines as a plain list, one card per part of the day: a row says what and when, with a
+ * small "I took it" at its end while it can be answered (and Undo right after). A tap on the row
+ * opens the dose in a sheet for snooze and skip. `canAct` false is read only: a viewer, or a day
+ * that is not today.
  */
 export function DoseList({
   doses,
   canAct,
   now,
   act,
-  flat,
 }: {
   doses: Dose[];
   canAct: boolean;
   now: number;
   act: ReturnType<typeof useDoseAction>;
-  flat?: boolean;
 }) {
   const t = useT();
-  const [skipFor, setSkipFor] = useState<Dose | null>(null);
-  const skipReasons = [
-    t('dose.skipReasons.nausea'),
-    t('dose.skipReasons.noMedicine'),
-    t('dose.skipReasons.doctor'),
-    t('dose.skipReasons.other'),
-  ];
-
-  const card = (d: Dose) => (
-    <DoseCard
-      key={d.id}
-      dose={d}
-      canAct={canAct}
-      now={now}
-      // Only a dose that can still be answered warns as overdue; another day's never shakes.
-      overdue={canAct && d.status === 'SCHEDULED' && new Date(d.dueAt).getTime() < now}
-      onTaken={() => act.mutate({ dose: d, body: { action: 'TAKEN' } })}
-      onSnooze={() => act.mutate({ dose: d, body: { action: 'SNOOZE', snoozeMinutes: 15 } })}
-      onSkip={() => setSkipFor(d)}
-    />
-  );
+  const { take, undo, canUndo } = useTakeDose(act);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   return (
-    <>
-      {flat ? (
-        <View style={{ gap: 12 }}>{doses.map(card)}</View>
-      ) : (
-        <View style={{ gap: 16 }}>
-          {groupByBucket(doses).map((g) => {
-            const left = g.items.filter((d) => PENDING.has(d.status)).length;
-            return (
-              <View key={g.bucket} style={{ gap: 8 }}>
-                <View style={styles.bucket}>
-                  <IconTile icon={BUCKET_ICON[g.bucket]} tint={BUCKET_TINT[g.bucket]} size={32} />
-                  <Text variant="titleMedium" accessibilityRole="header">
-                    {bucketWord(g.bucket)}
-                  </Text>
-                  {canAct ? (
-                    <Badge
-                      tone={left === 0 ? 'green' : 'amber'}
-                      label={
-                        left === 0 ? t('home.bucketDone') : t('home.bucketLeft', { n: toBn(left) })
-                      }
-                    />
-                  ) : null}
-                </View>
-                {g.items.map(card)}
-              </View>
-            );
-          })}
-        </View>
-      )}
+    <View style={{ gap: 14 }}>
+      {groupByBucket(doses).map((g) => {
+        const left = g.items.filter((d) => PENDING.has(d.status)).length;
+        return (
+          <View key={g.bucket} style={{ gap: 6 }}>
+            <View style={styles.bucket}>
+              <Icon
+                name={BUCKET_ICON[g.bucket]}
+                size={18}
+                color={tints[BUCKET_TINT[g.bucket]].fg}
+              />
+              <Text variant="titleMedium" accessibilityRole="header" style={{ flex: 1 }}>
+                {bucketWord(g.bucket)}
+              </Text>
+              {canAct ? (
+                <Text variant="caption">
+                  {left === 0 ? t('home.bucketDone') : t('home.bucketLeft', { n: toBn(left) })}
+                </Text>
+              ) : null}
+            </View>
+            <Card style={styles.card}>
+              {g.items.map((d, i) => (
+                <DoseRow
+                  key={d.id}
+                  dose={d}
+                  now={now}
+                  first={i === 0}
+                  canAct={canAct}
+                  onOpen={() => setOpenId(d.id)}
+                  onTake={() => take(d)}
+                  onUndo={canUndo(d.id) ? () => undo(d.id) : undefined}
+                />
+              ))}
+            </Card>
+          </View>
+        );
+      })}
 
-      <BottomSheet visible={!!skipFor} onClose={() => setSkipFor(null)} title={t('dose.skipTitle')}>
-        {skipReasons.map((reason) => (
-          <Button
-            key={reason}
-            label={reason}
-            variant="secondary"
-            onPress={() => {
-              if (skipFor)
-                act.mutate({ dose: skipFor, body: { action: 'SKIP', skipReason: reason } });
-              setSkipFor(null);
-            }}
-          />
-        ))}
-      </BottomSheet>
-    </>
+      <DoseSheet
+        dose={doses.find((d) => d.id === openId) ?? null}
+        canAct={canAct}
+        now={now}
+        act={act}
+        onClose={() => setOpenId(null)}
+      />
+    </View>
+  );
+}
+
+/** One medicine in the day's list. */
+function DoseRow({
+  dose: d,
+  now,
+  first,
+  canAct,
+  onOpen,
+  onTake,
+  onUndo,
+}: {
+  dose: Dose;
+  now: number;
+  first: boolean;
+  canAct: boolean;
+  onOpen: () => void;
+  onTake: () => void;
+  /** Only in the seconds after "I took it", while it can still be taken back. */
+  onUndo?: () => void;
+}) {
+  const t = useT();
+  const { primary: name } = medicineNames(d.medicine, d.medicineBn);
+  const taken = isTaken(d);
+  const pending = PENDING.has(d.status);
+  // Only a dose that can still be answered is late; another day's never is.
+  const late = canAct && d.status === 'SCHEDULED' && new Date(d.dueAt).getTime() < now;
+  const state = late ? t('home.overdue') : d.status === 'SNOOZED' ? t('dose.snoozed') : null;
+  const when = formatTimeBn(d.dueAt);
+  const details = [
+    // The name often carries the strength already ("Napa Extra 500mg+65mg").
+    d.strength && !name.includes(d.strength) ? d.strength : null,
+    mealLabel(t, d.mealRelation),
+    d.isCritical ? t('dose.critical') : null,
+  ].filter(Boolean);
+
+  return (
+    <View style={[styles.row, !first && styles.divider]}>
+      <PressableScale
+        accessibilityRole="button"
+        accessibilityLabel={[name, when, state, taken ? t('dose.taken') : null, ...details]
+          .filter(Boolean)
+          .join(', ')}
+        accessibilityHint={canAct && pending ? t('schedule.rowHint') : undefined}
+        onPress={onOpen}
+        style={styles.info}
+      >
+        <IconTile icon={formIcon(d.form)} tint={taken ? 'mint' : 'sky'} size={36} />
+        <View style={{ flex: 1 }}>
+          <Text
+            variant="titleMedium"
+            numberOfLines={2}
+            style={taken || d.status === 'SKIPPED' ? { color: colors.onSurfaceVariant } : undefined}
+          >
+            {name}
+          </Text>
+          <Text variant="caption" numberOfLines={2}>
+            <Text variant="caption" style={late ? { color: colors.snooze } : undefined}>
+              {[when, state].filter(Boolean).join(' · ')}
+            </Text>
+            {details.length ? ` · ${details.join(' · ')}` : ''}
+          </Text>
+        </View>
+      </PressableScale>
+
+      {taken ? (
+        <View style={styles.end} accessibilityLiveRegion="polite">
+          {onUndo ? (
+            <PillButton
+              label={t('dose.undo')}
+              icon="undo"
+              tone="outline"
+              accessibilityLabel={t('dose.undoA11y', { name })}
+              onPress={onUndo}
+            />
+          ) : d.status === 'TAKEN_LATE' ? (
+            <Text variant="labelSmall">{t('dose.takenLate')}</Text>
+          ) : null}
+          <Icon name="check-circle" size={22} color="taken" />
+        </View>
+      ) : d.status === 'SKIPPED' ? (
+        <Badge tone="gray" label={t('dose.skipped')} />
+      ) : d.status === 'MISSED' ? (
+        <Badge tone="amber" label={t('dose.missed')} />
+      ) : !canAct ? null : now >= doseOpensAt(d.dueAt) ? (
+        <PillButton
+          label={t('dose.markTaken')}
+          icon="check"
+          accessibilityLabel={t('home.tapToTake', { name })}
+          onPress={onTake}
+        />
+      ) : (
+        <Icon name="clock-outline" size={20} color="outline" />
+      )}
+    </View>
   );
 }
 
 /**
- * One dose in a sheet, from a tap on a compact row (Home's timeline): the full card with Taken,
- * Snooze and Skip, and the skip reasons in the same sheet.
+ * One dose in a sheet, from a tap on a compact row (the Schedule list, Home's arc): the full card
+ * with Taken, Snooze and Skip, and the skip reasons in the same sheet. `dose` is the live one: the
+ * sheet stays open after "I took it", showing Undo.
  */
 export function DoseSheet({
   dose,
@@ -136,8 +223,10 @@ export function DoseSheet({
   skip?: boolean;
 }) {
   const t = useT();
+  const { take, undo, canUndo } = useTakeDose(act);
   const [skipping, setSkipping] = useState(skip);
-  useEffect(() => setSkipping(skip), [dose, skip]);
+  const doseId = dose?.id;
+  useEffect(() => setSkipping(skip), [doseId, skip]);
   const close = () => {
     setSkipping(false);
     onClose();
@@ -172,10 +261,8 @@ export function DoseSheet({
           canAct={canAct}
           now={now}
           overdue={false}
-          onTaken={() => {
-            act.mutate({ dose, body: { action: 'TAKEN' } });
-            close();
-          }}
+          onTaken={() => take(dose)}
+          onUndo={canUndo(dose.id) ? () => undo(dose.id) : undefined}
           onSnooze={() => {
             act.mutate({ dose, body: { action: 'SNOOZE', snoozeMinutes: 15 } });
             close();
@@ -188,5 +275,17 @@ export function DoseSheet({
 }
 
 const styles = StyleSheet.create({
-  bucket: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  bucket: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 4 },
+  card: { paddingVertical: 2, paddingHorizontal: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: MIN_TOUCH },
+  divider: { borderTopWidth: 1, borderTopColor: colors.surfaceContainerHigh },
+  info: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: MIN_TOUCH,
+    paddingVertical: 8,
+  },
+  end: { flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

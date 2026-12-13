@@ -48,24 +48,22 @@ export interface DraftItem {
   mealRelation: ExtractedItem['mealRelation'];
   durationDays: number;
   pillCount?: number;
-  /** 0-1. Items added on the confirm screen are 1: a person typed them from the prescription. */
+  /** 0-1. Items added by hand are 1: a person typed them. */
   confidence: number;
   /** Only a person can turn this on, never the AI (design.md 6.3). Always starts false. */
   isCritical: boolean;
-  /** Added on the confirm screen (a medicine the scan missed), not read from the photo. */
+  /** Typed in by a person, not read from a photo. */
   manual: boolean;
 }
 
 interface DraftState {
+  /** The scanned prescription's draft; null when the medicines are typed in without a scan. */
   draftId: string | null;
   imageUri: string | null;
   transcript: string;
   items: DraftItem[];
   clinicalNotes: PrescriptionClinicalNotes;
-  /**
-   * A scanned prescription's draft. There is no other way in: medicines come only from a
-   * prescription, so the confirm screen always has a draft and its photo.
-   */
+  /** Medicines read from a scanned prescription, to check against its photo. */
   start: (d: {
     draftId: string;
     imageUri: string;
@@ -73,6 +71,8 @@ interface DraftState {
     items: ExtractedItem[];
     clinicalNotes?: PrescriptionClinicalNotes;
   }) => void;
+  /** No scan: one empty medicine to fill in by hand. */
+  startManual: () => void;
   update: (key: string, patch: Partial<DraftItem>) => void;
   updateNotes: (patch: Partial<PrescriptionClinicalNotes>) => void;
   add: () => void;
@@ -139,6 +139,15 @@ export const useDraft = create<DraftState>((set) => ({
         isCritical: false, // never trust a model-supplied critical flag
         manual: false,
       })),
+    }),
+
+  startManual: () =>
+    set({
+      draftId: null,
+      imageUri: null,
+      transcript: '',
+      items: [blankItem()],
+      clinicalNotes: emptyClinicalNotes(),
     }),
 
   update: (key, patch) =>

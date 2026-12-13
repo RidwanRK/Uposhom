@@ -21,6 +21,7 @@ import Animated, {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ApiError } from '../src/api/client';
 import { api } from '../src/api/endpoints';
+import { typeMedicinesIn } from '../src/components/AddMedicineSheet';
 import { Button } from '../src/components/Button';
 import { Icon, type IconName } from '../src/components/Icon';
 import { Halo } from '../src/components/Misc';
@@ -145,12 +146,18 @@ export default function Scan() {
             {permission.canAskAgain ? t('scan.permissionBody') : t('scan.blocked')}
           </Text>
         </View>
-        {/* A photo of the prescription works without the camera. */}
+        {/* Two ways that work without the camera. */}
         <Button
           label={t('scan.gallery')}
           icon="image-outline"
           variant="secondary"
           onPress={pickFromGallery}
+        />
+        <Button
+          label={t('scan.typeInstead')}
+          icon="pencil-outline"
+          variant="ghost"
+          onPress={() => typeMedicinesIn('replace')}
         />
       </Screen>
     );
@@ -200,6 +207,17 @@ export default function Scan() {
             active={torch}
           />
         </View>
+        <Pressable
+          accessibilityRole="button"
+          disabled={busy}
+          onPress={() => typeMedicinesIn('replace')}
+          style={styles.typeInstead}
+        >
+          <Icon name="pencil-outline" size={18} color="#FFFFFF" />
+          <Text variant="labelLarge" style={{ color: '#fff' }}>
+            {t('scan.typeInstead')}
+          </Text>
+        </Pressable>
       </SafeAreaView>
 
       <Animated.View
@@ -278,6 +296,15 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   shutterInner: { width: 62, height: 62, borderRadius: 31, backgroundColor: '#fff' },
+  typeInstead: {
+    minHeight: MIN_TOUCH,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 20,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+  },
   busy: {
     ...ABS,
     backgroundColor: 'rgba(0,0,0,0.7)',

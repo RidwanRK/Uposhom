@@ -102,6 +102,19 @@ describe('useDraft brand confirmation state', () => {
     });
   });
 
+  it('startManual drops an earlier scan and gives one empty medicine, with no draft', () => {
+    useDraft.getState().start({
+      draftId: 'pre_1',
+      imageUri: 'file:///rx.jpg',
+      transcript: 'Tab. Napa 500mg',
+      items: [],
+    });
+    useDraft.getState().startManual();
+    expect(useDraft.getState()).toMatchObject({ draftId: null, imageUri: null, transcript: '' });
+    expect(useDraft.getState().items).toHaveLength(1);
+    expect(useDraft.getState().items[0]).toMatchObject({ brandName: '', manual: true });
+  });
+
   it('starts manually added items as brandConfirmed', () => {
     expect(blankItem().brandConfirmed).toBe(true);
   });
