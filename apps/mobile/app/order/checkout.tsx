@@ -1,13 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import type { Fulfilment, QuoteStore } from '@uposhom/shared';
 import { api } from '../../src/api/endpoints';
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
-import { Badge, Chip } from '../../src/components/Chip';
+import { Badge } from '../../src/components/Chip';
 import { Header } from '../../src/components/Header';
 import { Icon } from '../../src/components/Icon';
 import { MapPicker } from '../../src/components/MapPicker';
@@ -20,6 +20,7 @@ import {
   Loading,
   SectionTitle,
 } from '../../src/components/Misc';
+import { PrescriptionPicker } from '../../src/components/PrescriptionPicker';
 import { Screen } from '../../src/components/Screen';
 import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
@@ -32,7 +33,7 @@ import { useSession } from '../../src/store/session';
 import { colors } from '../../src/theme/colors';
 import { MIN_TOUCH, radius } from '../../src/theme/spacing';
 import { toBn, toLatinDigits } from '../../src/utils/bangla';
-import { formatShortDateBn } from '../../src/utils/dates';
+import { addressOf, currentLocation } from '../../src/utils/currentLocation';
 import { formAndStrengthBn, medicineNames } from '../../src/utils/drug';
 import { errorMessage } from '../../src/utils/errors';
 import {
@@ -59,19 +60,28 @@ export default function Checkout() {
   const [fulfilment, setFulfilment] = useState<Fulfilment>('DELIVERY');
   const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [locating, setLocating] = useState(false);
+  /** The phone only knew roughly where it is: the spot needs a look on the map. */
+  const [rough, setRough] = useState(false);
+  const [locateFailed, setLocateFailed] = useState(false);
+  /** Counts the spots asked for, so a slow location reading never replaces a newer choice. */
+  const spot = useRef(0);
+  /** The address last filled from a spot: until it is edited, a new spot may replace it. */
+  const filled = useRef('');
+  /** What to say under the address after it was filled from a spot. */
+  const [placeNote, setPlaceNote] = useState<'addressFilled' | 'addressUnknown' | null>(null);
   const [picking, setPicking] = useState(false);
   const [name, setName] = useState(contact.name || user?.name || '');
   const [phone, setPhone] = useState(contact.phone || localBdMobile(user?.msisdn));
   const [address, setAddress] = useState(contact.address);
   const [note, setNote] = useState('');
   const [prescriptionId, setPrescriptionId] = useState<string | null>(null);
-  // A store chosen in Explore ("Order online from this store") comes first until changed.
   // When retrying after a decline/expiry, `exclude` deprioritizes the store that couldn't take it.
-  const params = useLocalSearchParams<{ store?: string; exclude?: string }>();
-  const requestedStoreId = typeof params.store === 'string' ? params.store : null;
+  const params = useLocalSearchParams<{ exclude?: string }>();
   const excludeStoreId = typeof params.exclude === 'string' ? params.exclude : null;
-  const [storeId, setStoreId] = useState<string | null>(requestedStoreId);
-  const [touched, setTouched] = useState<{ name?: boolean; phone?: boolean; address?: boolean }>({});
+  const [storeId, setStoreId] = useState<string | null>(null);
+  const [touched, setTouched] = useState<{ name?: boolean; phone?: boolean; address?: boolean }>(
+    {},
+  );
   const [message, setMessage] = useState<string | null>(null);
 
   const delivery = fulfilment === 'DELIVERY';
@@ -84,44 +94,52 @@ export default function Checkout() {
     return () => clearTimeout(id);
   }, [lines]);
 
-  const locate = async () => {
-    setLocating(true);
-    setMessage(null);
-    try {
-      const perm = await Location.requestForegroundPermissionsAsync();
-      if (!perm.granted) return setMessage(t('explore.locationDenied'));
-      const pos =
-        (await Location.getLastKnownPositionAsync()) ??
-        (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
-      setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-    } catch {
-      setMessage(t('explore.locationDenied'));
-    } finally {
-      setLocating(false);
+  // The address box is filled from a spot as a starting point. `replace` is only for "Use my current
+  // location": anywhere else, what the customer typed or used last time is never overwritten.
+  const describe = async (point: LatLng, replace: boolean) => {
+    const own = (text: string) => !!text.trim() && text !== filled.current;
+    if (!replace && own(address)) return;
+    const line = await addressOf(point);
+    if (line) {
+      const before = filled.current;
+      filled.current = line;
+      setAddress((now) => (replace || !now.trim() || now === before ? line : now));
     }
+    if (line || replace) setPlaceNote(line ? 'addressFilled' : 'addressUnknown');
   };
 
-  // The point chosen on the map. An empty address box is filled from it as a starting point (the
-  // phone's own geocoder, no extra API); whatever the customer typed is never overwritten.
   const pickOnMap = async (point: LatLng) => {
+    spot.current++;
     setPicking(false);
+    setLocating(false);
+    setLocateFailed(false);
     setCoords(point);
-    if (address.trim()) return;
-    try {
-      const [a] = await Location.reverseGeocodeAsync({ latitude: point.lat, longitude: point.lng });
-      const line = a
-        ? [a.name, a.street, a.district, a.city].filter((x, i, all) => x && all.indexOf(x) === i)
-        : [];
-      if (line.length) setAddress(line.join(', '));
-    } catch {
-      // No address suggestion: the customer types it.
+    setPlaceNote(null);
+    setRough(false);
+    await describe(point, false);
+  };
+
+  const locateMe = async (asked: boolean) => {
+    const turn = ++spot.current;
+    setLocating(true);
+    setLocateFailed(false);
+    const found = await currentLocation();
+    // A spot was chosen on the map while the phone was still looking: that one stands.
+    if (turn !== spot.current) return;
+    if (found) {
+      setCoords(found.point);
+      setRough(found.rough);
+      await describe(found.point, asked);
+    } else if (asked) {
+      setLocateFailed(true);
     }
+    if (turn === spot.current) setLocating(false);
   };
 
   // Use the location straight away if it was allowed before.
   useEffect(() => {
     void Location.getForegroundPermissionsAsync()
-      .then((p) => (p.granted ? locate() : undefined))
+      .then((p) => (p.granted ? locateMe(false) : undefined))
       .catch(() => undefined);
   }, []);
 
@@ -150,11 +168,6 @@ export default function Checkout() {
   );
   // The best non-excluded store is chosen until the customer picks another.
   const chosen: QuoteStore | undefined = pickDefaultStore(stores, storeId, excludeStoreId);
-  const requestedStoreMissing =
-    !!quote.data &&
-    !!requestedStoreId &&
-    storeId === requestedStoreId &&
-    !stores.some((s) => s.pharmacyId === requestedStoreId);
 
   const place = useMutation({
     mutationFn: () => {
@@ -294,10 +307,17 @@ export default function Checkout() {
             <Text variant="bodyMedium">{t('order.locationNeeded')}</Text>
           ) : null}
           <Button
+            label={t('order.useCurrent')}
+            icon="crosshairs-gps"
+            variant="tonal"
+            loading={locating}
+            onPress={() => void locateMe(true)}
+          />
+          {locateFailed ? <Banner text={t('order.locationFailed')} /> : null}
+          <Button
             label={coords ? t('order.changeOnMap') : t('order.pickOnMap')}
             icon={coords ? 'check-circle-outline' : 'map-marker-radius-outline'}
             variant="secondary"
-            loading={locating}
             onPress={() => setPicking(true)}
           />
           <MapPicker
@@ -307,16 +327,23 @@ export default function Checkout() {
             onClose={() => setPicking(false)}
             onConfirm={(p) => void pickOnMap(p)}
           />
+          {rough && coords ? <Banner text={t('order.locationRough')} /> : null}
           {delivery ? (
             <TextField
               label={t('order.address')}
               value={address}
               onChangeText={(v) => {
                 setAddress(v);
+                setPlaceNote(null);
                 setTouched((prev) => ({ ...prev, address: true }));
               }}
               onBlur={() => setTouched((prev) => ({ ...prev, address: true }))}
-              error={touched.address && validation.addressMissing ? t('order.addressRequired') : undefined}
+              hint={placeNote ? t(`order.${placeNote}`) : undefined}
+              error={
+                touched.address && validation.addressMissing
+                  ? t('order.addressRequired')
+                  : undefined
+              }
               multiline
             />
           ) : null}
@@ -328,7 +355,9 @@ export default function Checkout() {
               setTouched((prev) => ({ ...prev, name: true }));
             }}
             onBlur={() => setTouched((prev) => ({ ...prev, name: true }))}
-            error={touched.name && validation.nameMissing ? t('auth.signup.nameRequired') : undefined}
+            error={
+              touched.name && validation.nameMissing ? t('auth.signup.nameRequired') : undefined
+            }
           />
           <TextField
             label={t('order.phone')}
@@ -350,26 +379,11 @@ export default function Checkout() {
         </Card>
 
         {attachable.length > 0 ? (
-          <Card style={{ gap: 10 }}>
-            <Text variant="titleMedium">{t('order.prescription')}</Text>
-            <Text variant="caption">{t('order.prescriptionHint')}</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <Chip
-                label={t('order.noPrescription')}
-                selected={prescriptionId === null}
-                onPress={() => setPrescriptionId(null)}
-              />
-              {attachable.map((p) => (
-                <Chip
-                  key={p.id}
-                  icon="file-document-outline"
-                  label={`${p.profileName} · ${formatShortDateBn(p.confirmedAt)}`}
-                  selected={prescriptionId === p.id}
-                  onPress={() => setPrescriptionId(p.id)}
-                />
-              ))}
-            </View>
-          </Card>
+          <PrescriptionPicker
+            prescriptions={attachable}
+            selectedId={prescriptionId}
+            onSelect={setPrescriptionId}
+          />
         ) : null}
 
         <SectionTitle>{`${toBn(3)}. ${t('order.stepStore')}`}</SectionTitle>
@@ -383,9 +397,6 @@ export default function Checkout() {
             icon="store-off-outline"
             title={t(delivery ? 'order.noStores' : 'order.noStoresPickup')}
           />
-        ) : null}
-        {requestedStoreMissing && stores.length > 0 ? (
-          <Banner icon="information-outline" text={t('order.storeUnavailable')} />
         ) : null}
         {stores.map((s) => (
           <StoreChoice

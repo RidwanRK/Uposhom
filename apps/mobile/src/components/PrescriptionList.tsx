@@ -7,8 +7,8 @@ import { useLang, useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { toBn } from '../utils/bangla';
 import { dhakaDateKey, formatShortDateBn } from '../utils/dates';
+import { takenWhen } from '../utils/doseTimes';
 import { errorMessage } from '../utils/errors';
-import { mealLabel } from '../utils/meal';
 import { BottomSheet } from './BottomSheet';
 import { Button } from './Button';
 import { Card } from './Card';
@@ -59,8 +59,7 @@ export function PrescriptionList({
 
   const details = (m: PrescriptionMedicine) =>
     [
-      m.asNeeded ? t('rx.asNeeded') : toBn(m.pattern),
-      mealLabel(t, m.mealRelation),
+      takenWhen(t, m),
       m.durationDays ? t('rx.days', { n: toBn(m.durationDays) }) : null,
     ]
       .filter(Boolean)

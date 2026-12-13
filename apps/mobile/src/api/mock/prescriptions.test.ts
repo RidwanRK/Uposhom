@@ -4,6 +4,7 @@ import {
   confirmResponse,
   prescriptionSummary,
   prescriptionsResponse,
+  quickDoseResponse,
   todayDosesResponse,
 } from '@uposhom/shared';
 import { mockRequest } from './server';
@@ -111,5 +112,60 @@ describe('mock prescriptions', () => {
     expect(detail.clinicalNotes).toEqual(clinicalNotes);
     expect(detail.summary?.medicineGuides).toHaveLength(1);
     expect(detail.summary?.overviewEn).toContain('After 5 days');
+  });
+
+  it('puts doses at picked times, and logs a medicine just taken without a prescription', async () => {
+    const login = await call('POST', '/auth/login', null, {
+      email: 'times@example.com',
+      password: 'x',
+    });
+    const token = login.json.token as string;
+    const circle = await call('GET', '/circles', token);
+    const self = (circle.json.profiles as { id: string }[])[0]!.id;
+    const list = async () =>
+      prescriptionsResponse.parse(
+        (await call('GET', `/profiles/${self}/prescriptions`, token)).json,
+      ).prescriptions;
+    const before = (await list()).length;
+
+    await call('POST', '/prescriptions/new/confirm', token, {
+      profileId: self,
+      items: [
+        {
+          brandName: 'Testamin',
+          dosageStrength: '',
+          form: 'Tablet',
+          parsedPattern: '1+0+1',
+          mealRelation: 'NONE',
+          times: ['10:15', '16:40'],
+          durationDays: 2,
+          isCritical: false,
+        },
+      ],
+    });
+    const saved = await list();
+    expect(saved).toHaveLength(before + 1);
+    expect(saved[0]!.items[0]!.times).toEqual(['10:15', '16:40']);
+
+    const quick = await call('POST', `/profiles/${self}/quick-dose`, token, { brandName: 'Napa' });
+    expect(quick.status).toBe(201);
+    const { dose } = quickDoseResponse.parse(quick.json);
+    expect(dose.status).toBe('TAKEN');
+    expect(await list()).toHaveLength(before + 1);
+
+    const day = todayDosesResponse.parse(
+      (await call('GET', '/doses/today', token, undefined, { profileId: self, days: '2' })).json,
+    ).doses;
+    expect(day.some((d) => d.id === dose.id)).toBe(true);
+    const times = day
+      .filter((d) => d.medicine.startsWith('Testamin'))
+      .map((d) =>
+        new Date(d.dueAt).toLocaleTimeString('en-GB', {
+          timeZone: 'Asia/Dhaka',
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      );
+    expect([...new Set(times)].sort()).toEqual(['10:15', '16:40']);
   });
 });

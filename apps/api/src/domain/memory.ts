@@ -313,7 +313,13 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
       },
       async listConfirmed(profileId) {
         return [...prescriptions.values()]
-          .filter((p) => p.profileId === profileId && p.status === 'CONFIRMED' && p.confirmedAt)
+          .filter(
+            (p) =>
+              p.profileId === profileId &&
+              p.status === 'CONFIRMED' &&
+              p.confirmedAt &&
+              !p.quickTake,
+          )
           .sort(
             (a, b) =>
               b.confirmedAt!.getTime() - a.confirmedAt!.getTime() || b.id.localeCompare(a.id),
@@ -527,6 +533,7 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
         for (const it of items.values()) {
           const pre = prescriptions.get(it.prescriptionId);
           if (!pre || pre.profileId !== profileId || pre.status !== 'CONFIRMED') continue;
+          if (pre.quickTake) continue;
           if (!pre.confirmedAt || pre.confirmedAt < since) continue;
           out.push({
             item: copy(it),

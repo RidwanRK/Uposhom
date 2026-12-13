@@ -261,6 +261,8 @@ export const prescriptions = pgTable(
     confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
     /** Set while a person has the prescription switched off (its medicines are not current). */
     stoppedAt: timestamp('stopped_at', { withTimezone: true }),
+    /** One medicine logged with "I just took it": holds its dose, and is listed as no prescription. */
+    quickTake: boolean('quick_take').notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [
@@ -287,6 +289,8 @@ export const prescriptionItems = pgTable(
     /** The pattern a person confirmed; the engine schedules from this. */
     parsedPattern: text('parsed_pattern').notNull(),
     mealRelation: text('meal_relation', { enum: MEAL_RELATIONS }).notNull().default('NONE'),
+    /** ['HH:mm'] picked for a medicine not related to food. Null: timed by the profile's meals. */
+    doseTimes: jsonb('dose_times').$type<string[]>(),
     durationDays: integer('duration_days'),
     pillCount: numeric('pill_count', { precision: 7, scale: 2 }),
     asNeeded: boolean('as_needed').notNull().default(false),

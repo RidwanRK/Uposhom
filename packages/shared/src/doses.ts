@@ -48,6 +48,19 @@ export const todayDosesResponse = z.object({
 });
 export type TodayDosesResponse = z.infer<typeof todayDosesResponse>;
 
+/**
+ * POST /profiles/:id/quick-dose: a medicine just taken that is on no schedule (a headache, a fever).
+ * It is recorded as taken now. There is nothing to remind about, and it is not a prescription.
+ */
+export const quickDoseBody = z.object({
+  brandName: z.string().trim().min(1).max(120),
+  dosageStrength: z.string().trim().max(60).optional(),
+  form: z.string().trim().max(40).optional(),
+});
+export type QuickDoseBody = z.infer<typeof quickDoseBody>;
+export const quickDoseResponse = z.object({ dose });
+export type QuickDoseResponse = z.infer<typeof quickDoseResponse>;
+
 export const doseAction = z.enum(['TAKEN', 'SNOOZE', 'SKIP']);
 export type DoseAction = z.infer<typeof doseAction>;
 

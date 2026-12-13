@@ -80,6 +80,15 @@ export function resolveAnchors(
   return { MORNING: morning, NOON: noon, EVENING: evening, NIGHT: night };
 }
 
+/** The part of the day a picked clock time falls in. The app groups its day by the same hours. */
+export function slotOfClock(minutes: number): Exclude<Slot, 'STAT' | 'BEDTIME'> {
+  const hour = Math.floor(minutes / 60);
+  if (hour >= 4 && hour < 12) return 'MORNING';
+  if (hour >= 12 && hour < 16) return 'NOON';
+  if (hour >= 16 && hour < 20) return 'EVENING';
+  return 'NIGHT';
+}
+
 /** Minutes after the course day's midnight a slot's dose is due. May fall outside 0..1439. */
 export function slotMinutes(
   slot: Exclude<Slot, 'STAT'>,

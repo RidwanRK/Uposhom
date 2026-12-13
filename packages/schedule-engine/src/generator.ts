@@ -1,5 +1,18 @@
-import { SLOTS_FOR_COUNT, resolveAnchors, resolveConfig, slotMinutes } from './anchors.js';
-import { addDays, dhakaMidnight, parseInstant, toDhakaDate, toDhakaIso } from './dhaka.js';
+import {
+  SLOTS_FOR_COUNT,
+  resolveAnchors,
+  resolveConfig,
+  slotMinutes,
+  slotOfClock,
+} from './anchors.js';
+import {
+  addDays,
+  dhakaMidnight,
+  parseClock,
+  parseInstant,
+  toDhakaDate,
+  toDhakaIso,
+} from './dhaka.js';
 import { parsePattern } from './parser.js';
 import {
   ScheduleInputError,
@@ -138,7 +151,7 @@ function scheduleItem(
   }
   const meal: MealRelation = chosen !== 'NONE' ? chosen : (parsed.mealRelation ?? 'NONE');
 
-  let plan: Array<{ slot: Exclude<Slot, 'STAT'>; quantity: number }> =
+  let plan: Array<{ slot: Exclude<Slot, 'STAT'>; quantity: number; clock?: string }> =
     parsed.kind === 'BEDTIME'
       ? [{ slot: 'BEDTIME', quantity: parsed.quantity }]
       : parsed.quantities
@@ -158,6 +171,25 @@ function scheduleItem(
       plan = [
         { slot: meal === 'BEFORE_SLEEP' ? 'BEDTIME' : 'MORNING', quantity: plan[0]!.quantity },
       ];
+    }
+  }
+
+  // Timed by the clock: the pattern says how many doses and how much, the picked times say when.
+  if (item.times?.length) {
+    const minutes = item.times.map(parseClock);
+    if (
+      meal !== 'NONE' ||
+      minutes.length !== plan.length ||
+      minutes.some((m) => m === null) ||
+      new Set(minutes).size !== minutes.length
+    ) {
+      reasons.push('BAD_TIMES');
+    } else {
+      plan = plan.map((s, i) => ({
+        slot: slotOfClock(minutes[i]!),
+        quantity: s.quantity,
+        clock: item.times![i]!,
+      }));
     }
   }
 
@@ -182,14 +214,18 @@ function scheduleItem(
   for (let d = 0; d < courseDays; d++) {
     const dayMs = addDays(ctx.startMs, d);
     const courseDate = toDhakaDate(dayMs);
-    for (const { slot, quantity } of plan) {
-      const dueAtMs = dayMs + slotMinutes(slot, meal, ctx.anchors, ctx.config.offsets) * MINUTE_MS;
+    for (const { slot, quantity, clock } of plan) {
+      const minutes = clock
+        ? parseClock(clock)!
+        : slotMinutes(slot, meal, ctx.anchors, ctx.config.offsets);
+      const dueAtMs = dayMs + minutes * MINUTE_MS;
       if (dueAtMs < ctx.nowMs) {
         skipped++;
         continue;
       }
       itemEvents.push({
-        key: `${item.key}:${courseDate}:${slot}`,
+        // Two picked times can share a part of the day, so the time itself tells them apart.
+        key: `${item.key}:${courseDate}:${clock ?? slot}`,
         itemKey: item.key,
         courseDate,
         slot,

@@ -55,6 +55,12 @@ export interface PrescribedItem {
   pattern: string;
   /** Meal relation picked on the confirm screen. Defaults to NONE. */
   mealRelation?: MealRelation;
+  /**
+   * Clock times picked by a person for a medicine with no food or sleep relation, 'HH:mm' in
+   * Asia/Dhaka: one per dose of the day, in the order of the pattern. Left out, the doses fall at
+   * the profile's meal times.
+   */
+  times?: readonly string[];
   /** Course length in days, counted from the start date. Required unless as-needed or STAT. */
   durationDays?: number;
   /** Set by a person, never by the model. Carried onto every dose event. */
@@ -109,6 +115,8 @@ export type ManualReason =
   | 'MEAL_RELATION_CONFLICT'
   /** Before sleep and after waking are once a day; the pattern asks for more doses. */
   | 'TIMING_ONCE_A_DAY'
+  /** Picked clock times that are malformed, repeated, not one per dose, or beside a food relation. */
+  | 'BAD_TIMES'
   | 'MISSING_DURATION'
   | 'BAD_DURATION'
   | 'BAD_PILL_COUNT'
@@ -116,7 +124,7 @@ export type ManualReason =
 
 /** One scheduled dose. Immutable once generated. */
 export interface DoseEvent {
-  /** Idempotency key: the same item, day and slot always give the same key. */
+  /** Idempotency key: the same item, day and slot (or picked clock time) always give the same key. */
   key: string;
   itemKey: string;
   /** The course day this dose belongs to, 'YYYY-MM-DD'. */

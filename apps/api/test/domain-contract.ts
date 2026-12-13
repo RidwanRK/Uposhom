@@ -1195,5 +1195,43 @@ export function domainContract(label: string, make: () => Promise<DomainUnderTes
         expect(rows).toEqual([{ item, confirmedAt: T0, active: true }]);
         expect(await t.store.items.confirmedForProfile(self.id, at(1))).toEqual([]);
       }));
+
+    it('keeps picked dose times, and leaves a quick take out of every list but the doses', () =>
+      withStore(async (t) => {
+        const { self } = await owner(t);
+        const save = async (quickTake: boolean, times?: string[]) => {
+          const id = uid('pre');
+          const item = itemOf(id, times ? { mealRelation: 'NONE', times } : {});
+          const dose = doseOf(self.id, item.id, 0);
+          await t.store.prescriptions.saveConfirmed({
+            prescription: {
+              id,
+              profileId: self.id,
+              status: 'CONFIRMED',
+              startDate: '2026-11-22',
+              createdBy: null,
+              confirmedBy: null,
+              confirmedAt: T0,
+              stoppedAt: null,
+              ...(quickTake ? { quickTake } : {}),
+              createdAt: T0,
+            },
+            items: [item],
+            doses: [dose],
+          });
+          return { id, item, dose };
+        };
+        const timed = await save(false, ['09:15', '17:00']);
+        const quick = await save(true);
+        const listed = await t.store.prescriptions.listConfirmed(self.id);
+        expect(listed.map((p) => p.prescription.id)).toEqual([timed.id]);
+        expect(listed[0]!.items[0]!.times).toEqual(['09:15', '17:00']);
+        expect(
+          (await t.store.items.confirmedForProfile(self.id, at(-60))).map((r) => r.item.id),
+        ).toEqual([timed.item.id]);
+        expect(
+          (await t.store.doses.listForProfile(self.id, at(-1), at(1))).map((d) => d.id).sort(),
+        ).toEqual([timed.dose.id, quick.dose.id].sort());
+      }));
   });
 }

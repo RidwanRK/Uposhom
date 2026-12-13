@@ -137,6 +137,7 @@ const toPrescription = (r: typeof prescriptions.$inferSelect): PrescriptionRecor
   confirmedBy: r.confirmedBy,
   confirmedAt: r.confirmedAt,
   stoppedAt: r.stoppedAt,
+  ...(r.quickTake ? { quickTake: true } : {}),
   clinicalNotes: (r.clinicalNotes as PrescriptionRecord['clinicalNotes']) ?? null,
   summary: (r.summary as PrescriptionRecord['summary']) ?? null,
   createdAt: r.createdAt,
@@ -170,6 +171,7 @@ const toItem = (r: typeof prescriptionItems.$inferSelect): PrescriptionItemRecor
   form: r.form,
   parsedPattern: r.parsedPattern,
   mealRelation: r.mealRelation,
+  ...(r.doseTimes ? { times: r.doseTimes } : {}),
   durationDays: r.durationDays,
   pillCount: r.pillCount === null ? null : Number(r.pillCount),
   asNeeded: r.asNeeded,
@@ -576,8 +578,9 @@ export function createPostgresDomainStore(db: Db): DomainStore {
             await tx
               .insert(prescriptionItems)
               .values(
-                items.map((i) => ({
+                items.map(({ times, ...i }) => ({
                   ...i,
+                  doseTimes: times ?? null,
                   pillCount: i.pillCount === null ? null : String(i.pillCount),
                 })),
               )
@@ -596,7 +599,13 @@ export function createPostgresDomainStore(db: Db): DomainStore {
         const rows = await db
           .select()
           .from(prescriptions)
-          .where(and(eq(prescriptions.profileId, profileId), eq(prescriptions.status, 'CONFIRMED')))
+          .where(
+            and(
+              eq(prescriptions.profileId, profileId),
+              eq(prescriptions.status, 'CONFIRMED'),
+              eq(prescriptions.quickTake, false),
+            ),
+          )
           .orderBy(desc(prescriptions.confirmedAt), desc(prescriptions.id));
         if (!rows.length) return [];
         const itemRows = await db
@@ -924,6 +933,7 @@ export function createPostgresDomainStore(db: Db): DomainStore {
             and(
               eq(prescriptions.profileId, profileId),
               eq(prescriptions.status, 'CONFIRMED'),
+              eq(prescriptions.quickTake, false),
               gte(prescriptions.confirmedAt, since),
             ),
           )

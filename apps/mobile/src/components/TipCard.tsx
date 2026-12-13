@@ -17,14 +17,15 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 import { TIPS } from '../data/tips';
 import { useLang, useT } from '../i18n';
-import { colors } from '../theme/colors';
+import { colors, TIP_PALETTES } from '../theme/colors';
 import { radius } from '../theme/spacing';
 import { toBn } from '../utils/bangla';
 import { dhakaParts } from '../utils/dates';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 
 /** How long a tip stays before the next slides in on its own. */
@@ -32,6 +33,55 @@ const AUTO_MS = 7000;
 /** A swipe past this share of the card's width, or this fast, moves to the next tip. */
 const SWIPE_SHARE = 0.25;
 const SWIPE_VELOCITY = 600;
+
+/** A picture for each tip (by its id); the light bulb stands in for one without. */
+const TIP_ICONS: Record<string, IconName> = {
+  fiber_foods: 'food-apple-outline',
+  screen_break: 'eye-outline',
+  sunlight: 'white-balance-sunny',
+  antibiotic_viral: 'pill',
+  no_double_dose: 'numeric-1-circle-outline',
+  eat_rainbow: 'fruit-cherries',
+  move_more: 'walk',
+  deep_breath: 'weather-windy',
+  sleep: 'sleep',
+  paracetamol: 'pill',
+  dengue_days: 'thermometer',
+  antibiotic_resistance: 'bacteria-outline',
+  stroke_fast: 'brain',
+  burn_no_ice: 'fire',
+  no_crush: 'pill',
+  dengue_again: 'bug-outline',
+  silent_diabetes: 'water-outline',
+  gut_ecosystem: 'stomach',
+  pesticide_wash: 'water-pump',
+  blue_light: 'cellphone',
+};
+
+/** The card's fill: the tip's two colours, with two pale circles in the corners. */
+function TipBackdrop({ index, from, to }: { index: number; from: string; to: string }) {
+  // The id is per tip: on web every SVG on the page shares one set of ids.
+  const id = `tip-${index}`;
+  return (
+    <View
+      style={StyleSheet.absoluteFill}
+      pointerEvents="none"
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={from} />
+            <Stop offset="1" stopColor={to} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id})`} />
+        <Circle cx="96%" cy="6%" r={64} fill="#FFFFFF" fillOpacity={0.32} />
+        <Circle cx="4%" cy="104%" r={46} fill="#FFFFFF" fillOpacity={0.26} />
+      </Svg>
+    </View>
+  );
+}
 
 /**
  * The screen reader's state, live: an auto-moving card would pull the focus away from the user.
@@ -65,6 +115,7 @@ export function TipCard({ now }: { now: number }) {
   const [offset, setOffset] = useState(0);
   const index = (((daily + offset) % TIPS.length) + TIPS.length) % TIPS.length;
   const tip = TIPS[index]!;
+  const { from, to, ink } = TIP_PALETTES[index % TIP_PALETTES.length]!;
 
   const width = useSharedValue(0);
   const tx = useSharedValue(0);
@@ -198,21 +249,22 @@ export function TipCard({ now }: { now: number }) {
         accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
         onAccessibilityAction={onAction}
       >
+        <TipBackdrop index={index} from={from} to={to} />
         <View style={styles.tipHead}>
-          <View style={styles.tipIcon}>
-            <Icon name="lightbulb-on-outline" size={22} color="onTintSun" />
+          <View style={[styles.tipIcon, { backgroundColor: ink }]}>
+            <Icon name={TIP_ICONS[tip.id] ?? 'lightbulb-on-outline'} size={22} color="surface" />
           </View>
-          <Text variant="titleMedium" style={{ flex: 1, color: colors.onSurfaceVariant }}>
+          <Text variant="titleMedium" style={{ flex: 1, color: ink }}>
             {t('tips.today')}
           </Text>
         </View>
 
         <View style={textH ? { height: textH } : null}>
           <Animated.View style={[styles.body, slide]}>
-            <Text variant="bodyLarge" style={styles.tipTitle}>
+            <Text variant="bodyLarge" style={[styles.tipTitle, { color: ink }]}>
               {lang === 'en' ? tip.titleEn : tip.title}
             </Text>
-            <Text variant="bodyLarge" style={{ color: colors.onSurfaceVariant }}>
+            <Text variant="bodyLarge" style={{ color: colors.onSurface }}>
               {lang === 'en' ? tip.textEn : tip.text}
             </Text>
           </Animated.View>
@@ -235,7 +287,10 @@ export function TipCard({ now }: { now: number }) {
 
         <View style={styles.dots}>
           {TIPS.map((x, i) => (
-            <View key={x.id} style={[styles.dot, i === index && styles.dotOn]} />
+            <View
+              key={x.id}
+              style={[styles.dot, { backgroundColor: ink }, i === index && styles.dotOn]}
+            />
           ))}
         </View>
       </View>
@@ -245,9 +300,6 @@ export function TipCard({ now }: { now: number }) {
 
 const styles = StyleSheet.create({
   tip: {
-    backgroundColor: colors.surfaceContainerLowest,
-    borderWidth: 1,
-    borderColor: colors.outlineVariant,
     borderRadius: radius.xl,
     padding: 18,
     gap: 10,
@@ -258,15 +310,14 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: colors.tintSun,
     alignItems: 'center',
     justifyContent: 'center',
   },
   body: { gap: 4 },
-  tipTitle: { color: colors.onSurface, fontWeight: '600' },
+  tipTitle: { fontWeight: '600' },
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
   measureText: { position: 'absolute', left: 0, right: 0, top: 0 },
   dots: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 6 },
-  dot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.surfaceContainerHighest },
-  dotOn: { width: 16, backgroundColor: colors.primary },
+  dot: { width: 5, height: 5, borderRadius: 3, opacity: 0.28 },
+  dotOn: { width: 16, opacity: 1 },
 });

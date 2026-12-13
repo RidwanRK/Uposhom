@@ -22,11 +22,11 @@ import {
   myPharmacyResponse,
   okResponse,
   otpRequestResponse,
-  pharmaciesResponse,
   placeAutocompleteResponse,
   placeLocationResponse,
   prescriptionSummary,
   prescriptionsResponse,
+  quickDoseResponse,
   attachablePrescriptionsResponse,
   customerOrder,
   customerOrdersResponse,
@@ -62,6 +62,7 @@ import {
   type MealTimes,
   type SetStockManyBody,
   type PrescriptionClinicalNotes,
+  type QuickDoseBody,
   type StockStatus,
   type StoreProfile,
 } from '@uposhom/shared';
@@ -292,6 +293,14 @@ export const api = {
         headers: source ? { 'X-Action-Source': source } : undefined,
         schema: doseActionResponse,
       }),
+    /** A medicine on no schedule, recorded as taken now. */
+    quick: (profileId: string, body: QuickDoseBody) =>
+      request({
+        method: 'POST',
+        path: `/profiles/${profileId}/quick-dose`,
+        body,
+        schema: quickDoseResponse,
+      }),
     acknowledge: (doseId: string) =>
       request({ method: 'POST', path: `/doses/${doseId}/acknowledge`, schema: okResponse }),
   },
@@ -419,13 +428,6 @@ export const api = {
   },
 
   pharmacies: {
-    nearby: (p: {
-      lat?: number;
-      lng?: number;
-      area?: string;
-      drugId?: string;
-      radiusKm?: number;
-    }) => request({ path: '/pharmacies', query: p, schema: pharmaciesResponse }),
     me: () => request({ path: '/pharmacies/me', schema: myPharmacyResponse }),
     setStock: (drugId: string, status: StockStatus) =>
       request({

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { mealRelation } from './common.js';
+import { clockTime, mealRelation } from './common.js';
 
 export const brandMatchStatus = z.enum([
   'exact',
@@ -96,6 +96,11 @@ export const confirmItem = z.object({
   form: z.string(),
   parsedPattern: z.string(),
   mealRelation,
+  /**
+   * Clock times a person picked for a medicine not related to food (mealRelation NONE): one per dose
+   * of the day, in the order of the pattern. Left out, its doses fall at the profile's meal times.
+   */
+  times: z.array(clockTime).optional(),
   durationDays: z.number(),
   isCritical: z.boolean(),
   pillCount: z.number().optional(),
@@ -125,6 +130,8 @@ export const prescriptionMedicine = z.object({
   form: z.string().nullable(),
   pattern: z.string(),
   mealRelation,
+  /** The picked clock times, when it has its own instead of following meals. */
+  times: z.array(z.string()).optional(),
   durationDays: z.number().nullable(),
   asNeeded: z.boolean(),
   isCritical: z.boolean(),

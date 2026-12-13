@@ -110,6 +110,35 @@ export function formatMealRelationInEnglish(relation: string): string {
   }
 }
 
+/** '16:00' -> 'বিকাল ৪:০০', by the same parts of the day as the app. */
+function clockInBangla(hhmm: string): string {
+  const [h = 0] = hhmm.split(':').map(Number);
+  const part =
+    h >= 4 && h < 12 ? 'সকাল' : h >= 12 && h < 16 ? 'দুপুর' : h >= 16 && h < 20 ? 'বিকাল' : 'রাত';
+  return `${part} ${toBnDigits(`${h % 12 || 12}:${hhmm.slice(3)}`)}`;
+}
+
+function clockInEnglish(hhmm: string): string {
+  const [h = 0] = hhmm.split(':').map(Number);
+  return `${h % 12 || 12}:${hhmm.slice(3)} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/**
+ * A medicine with clock times picked by a person (not related to food): how much at each time.
+ * Null when it has none, and its doses follow the meals instead.
+ */
+export function formatPickedTimes(
+  item: Pick<ConfirmItem, 'parsedPattern' | 'times'>,
+): { bn: string; en: string } | null {
+  if (!item.times?.length) return null;
+  const amounts = item.parsedPattern.split(/[+-]/).filter((q) => q.trim() !== '0');
+  const amount = (i: number) => amounts[i]?.trim() || '1';
+  return {
+    bn: item.times.map((c, i) => `${clockInBangla(c)} - ${toBnDigits(amount(i))}টি`).join(', '),
+    en: item.times.map((c, i) => `${amount(i)} at ${clockInEnglish(c)}`).join(', '),
+  };
+}
+
 /**
  * Builds bilingual per-medicine guides joined with DGDA catalog & curated drug-info.json.
  */
@@ -120,6 +149,7 @@ export function buildMedicineGuides(items: ConfirmItem[]): PrescriptionMedicineG
     const genericName = info?.generic ?? brandMatch.bestMatch?.drug.generic;
     const therapeuticClass = info?.therapeuticClass ?? brandMatch.bestMatch?.drug.therapeuticClass;
 
+    const picked = formatPickedTimes(item);
     const patternBn = formatPatternInBangla(item.parsedPattern);
     const mealBn = formatMealRelationInBangla(item.mealRelation);
     const durationBn =
@@ -137,8 +167,12 @@ export function buildMedicineGuides(items: ConfirmItem[]): PrescriptionMedicineG
       ...(genericName ? { genericName } : {}),
       ...(info?.purposeBn ? { purposeBn: info.purposeBn } : {}),
       ...(purposeEn ? { purposeEn } : {}),
-      scheduleBn: `${patternBn} · ${mealBn} · ${durationBn}`,
-      scheduleEn: `${patternEn} · ${mealEn} · ${durationEn}`,
+      scheduleBn: picked
+        ? `${picked.bn} · ${durationBn}`
+        : `${patternBn} · ${mealBn} · ${durationBn}`,
+      scheduleEn: picked
+        ? `${picked.en} · ${durationEn}`
+        : `${patternEn} · ${mealEn} · ${durationEn}`,
       ...(info?.precautionsBn ? { precautionsBn: info.precautionsBn } : {}),
       ...(info?.dietaryAdviceBn ? { dietaryAdviceBn: info.dietaryAdviceBn } : {}),
       isCritical: item.isCritical,
@@ -156,6 +190,9 @@ export function extractAllowedSummaryNumbers(
 ): Set<string> {
   const allowed = extractAllowedNumbersFromItems(items);
   allowed.add(String(items.length));
+  for (const item of items) {
+    for (const n of extractNumbers(formatPickedTimes(item)?.en ?? '')) allowed.add(n);
+  }
 
   if (clinicalNotes) {
     const textParts = [

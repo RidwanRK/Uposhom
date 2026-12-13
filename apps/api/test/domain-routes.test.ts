@@ -3,6 +3,7 @@ import {
   circleResponse,
   confirmResponse,
   doseActionResponse,
+  quickDoseResponse,
   todayDosesResponse,
   type ConfirmItem,
 } from '@uposhom/shared';
@@ -220,6 +221,73 @@ describe('POST /prescriptions/:id/confirm', () => {
     expect(res.statusCode).toBe(422);
     expect(res.json().error.code).toBe('NEEDS_MANUAL_INPUT');
     expect((await today('?days=14')).doses).toEqual([]);
+    await h.app.close();
+  });
+});
+
+describe('medicines timed by the clock', () => {
+  it('puts the doses at the picked times and remembers them', async () => {
+    const { h, user, self, confirm, today } = await setup();
+    const res = await confirm(
+      [{ ...NAPA, mealRelation: 'NONE', times: ['10:15', '17:30'], durationDays: 2 }],
+      'new',
+    );
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json().banglaSummary).toContain('সকাল ১০:১৫ ও বিকাল ৫:৩০');
+    // It is 16:00 now: today's 10:15 has gone.
+    expect((await today('?days=3')).doses.map((d: { dueAt: string }) => d.dueAt)).toEqual([
+      '2026-11-22T17:30:00+06:00',
+      '2026-11-23T10:15:00+06:00',
+      '2026-11-23T17:30:00+06:00',
+    ]);
+    const list = (await h.api(user, 'GET', `/profiles/${self.id}/prescriptions`)).json();
+    expect(list.prescriptions[0].items[0].times).toEqual(['10:15', '17:30']);
+    await h.app.close();
+  });
+
+  it('sends times that do not fit the pattern back to the person', async () => {
+    const { h, confirm } = await setup();
+    const res = await confirm([{ ...NAPA, mealRelation: 'NONE', times: ['10:15'] }], 'new');
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error.details).toEqual([{ index: 0, reasons: ['BAD_TIMES'] }]);
+    await h.app.close();
+  });
+});
+
+describe('I just took it', () => {
+  it('records the dose as taken now, without a prescription or an effect on adherence', async () => {
+    const { h, user, self, today } = await setup();
+    const res = await h.api(user, 'POST', `/profiles/${self.id}/quick-dose`, {
+      brandName: ' Napa ',
+      dosageStrength: '500mg',
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    const { dose } = quickDoseResponse.parse(res.json());
+    expect(dose).toMatchObject({
+      medicine: 'Napa 500mg',
+      status: 'TAKEN',
+      dueAt: '2026-11-22T16:00:00+06:00',
+      takenAt: '2026-11-22T16:00:00+06:00',
+    });
+    const day = await today();
+    expect(day.doses.map((d: { id: string }) => d.id)).toEqual([dose.id]);
+    expect(day.adherenceRate).toBeNull();
+    const list = (await h.api(user, 'GET', `/profiles/${self.id}/prescriptions`)).json();
+    expect(list.prescriptions).toEqual([]);
+    expect((await h.api(user, 'GET', '/orders/prescriptions')).json().prescriptions).toEqual([]);
+    // It is closed: nothing is left to remind about or answer.
+    const snooze = await h.api(user, 'POST', `/doses/${dose.id}/action`, { action: 'SNOOZE' });
+    expect(snooze.json().error.code).toBe('DOSE_CLOSED');
+    await h.app.close();
+  });
+
+  it('needs a name, and a profile the person looks after', async () => {
+    const { h, user, self } = await setup();
+    const post = (u: typeof user, body: object) =>
+      h.api(u, 'POST', `/profiles/${self.id}/quick-dose`, body);
+    expect((await post(user, { brandName: '  ' })).statusCode).toBe(400);
+    const stranger = await h.addUser(OTHER, { msisdn: '8801700000000' });
+    expect([403, 404]).toContain((await post(stranger, { brandName: 'Napa' })).statusCode);
     await h.app.close();
   });
 });

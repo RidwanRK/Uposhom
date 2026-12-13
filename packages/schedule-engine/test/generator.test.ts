@@ -115,6 +115,49 @@ describe('times', () => {
     expect(pc.status).toBe('NEEDS_MANUAL_INPUT');
   });
 
+  it('times a medicine with no food relation by the clock times a person picked', () => {
+    const result = run([
+      { key: 'x', pattern: '1+0+2', times: ['09:15', '11:45'], durationDays: 2 },
+    ]);
+    expect(result.needsManualInput).toBe(false);
+    const day1 = result.events.slice(0, 2);
+    expect(day1.map((e) => [e.dueAt.slice(11, 16), e.slot, e.quantity])).toEqual([
+      ['09:15', 'MORNING', 1],
+      ['11:45', 'MORNING', 2],
+    ]);
+    // Two doses in the same part of the day stay two doses.
+    expect(new Set(result.events.map((e) => e.key)).size).toBe(4);
+    expect(result.items[0]).toMatchObject({ status: 'SCHEDULED', dosesPerDay: 2, eventCount: 4 });
+  });
+
+  it('files each picked time under the part of the day it falls in', () => {
+    const slotAt = (time: string) =>
+      run([{ key: 'x', pattern: '1+0+0', times: [time], durationDays: 2 }]).events.at(-1)!.slot;
+    const edges = ['03:59', '04:00', '11:59', '12:00', '15:59', '16:00', '19:59', '20:00'];
+    expect(edges.map(slotAt)).toEqual([
+      'NIGHT',
+      'MORNING',
+      'MORNING',
+      'NOON',
+      'NOON',
+      'EVENING',
+      'EVENING',
+      'NIGHT',
+    ]);
+  });
+
+  it('refuses picked times that are not one per dose, repeated, malformed or beside a meal', () => {
+    const reasons = (over: object) => {
+      const item = run([{ key: 'x', pattern: '1+0+1', durationDays: 1, ...over }]).items[0]!;
+      return item.status === 'NEEDS_MANUAL_INPUT' ? item.reasons : item.status;
+    };
+    expect(reasons({ times: ['09:00'] })).toEqual(['BAD_TIMES']);
+    expect(reasons({ times: ['09:00', '09:00'] })).toEqual(['BAD_TIMES']);
+    expect(reasons({ times: ['09:00', '25:00'] })).toEqual(['BAD_TIMES']);
+    expect(reasons({ times: ['09:00', '21:00'], mealRelation: 'PC' })).toEqual(['BAD_TIMES']);
+    expect(reasons({ times: ['09:00', '21:00'] })).toBe('SCHEDULED');
+  });
+
   it('follows the profile meal times and config offsets', () => {
     const { events } = run([{ key: 'x', pattern: '1+0+0 AC', durationDays: 1 }], {
       anchors: { morning: '07:15', noon: '12:00', evening: '17:00', night: '22:00' },

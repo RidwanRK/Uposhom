@@ -25,10 +25,15 @@ import { ZoomableImage } from '../src/components/ZoomableImage';
 import { qk, useActiveProfile } from '../src/hooks/queries';
 import { tCount, useLang, useT } from '../src/i18n';
 import { refreshReminders } from '../src/notifications/reminders';
-import { hasClinicalNotes, useDraft } from '../src/store/draft';
+import { hasClinicalNotes, useDraft, type DraftItem } from '../src/store/draft';
 import { colors } from '../src/theme/colors';
+import { dosesPerDay } from '../src/utils/doseTimes';
 import { errorMessage, manualInputProblems, reasonText } from '../src/utils/errors';
 import { normalizePattern } from '../src/utils/patterns';
+
+/** The person gave this medicine its own clock times (they only count when not related to food). */
+const pickedTimes = (i: DraftItem) =>
+  i.mealRelation === 'NONE' && !!i.times && i.times.length === dosesPerDay(i.pattern);
 
 /**
  * Screen 3: side-by-side visual confirmation (safety critical). No schedule is created until a person
@@ -88,7 +93,13 @@ export default function Confirm() {
         err.duration = true;
         hasOtherError = true;
       }
-      if (err.brand || err.unconfirmedBrand || err.pattern || err.duration) e[i.key] = err;
+      // Two doses at the same minute: the server would refuse them too.
+      if (pickedTimes(i) && new Set(i.times).size !== i.times!.length) {
+        err.reasons = [reasonText('BAD_TIMES', t)];
+        hasOtherError = true;
+      }
+      if (err.reasons || err.brand || err.unconfirmedBrand || err.pattern || err.duration)
+        e[i.key] = err;
     }
     setErrors(e);
     return { ok: Object.keys(e).length === 0, unconfirmedOnly: hasUnconfirmed && !hasOtherError };
@@ -117,6 +128,7 @@ export default function Confirm() {
           form: i.form,
           parsedPattern: normalizePattern(i.pattern).canonical,
           mealRelation: i.mealRelation,
+          ...(pickedTimes(i) ? { times: i.times } : {}),
           durationDays: i.durationDays,
           isCritical: i.isCritical,
           pillCount: i.pillCount,
@@ -222,6 +234,15 @@ export default function Confirm() {
             {manual ? t('confirm.reviewHintManual') : t('confirm.reviewHint')}
           </Text>
           {imageUri ? <Text variant="caption">{t('confirm.pinchHint')}</Text> : null}
+          {/* Only while the form is empty: leaving it would lose what was typed. */}
+          {manual && items.every((i) => !i.brandName.trim()) ? (
+            <Button
+              label={t('quick.link')}
+              variant="tonal"
+              icon="flash-outline"
+              onPress={() => router.replace('/quick-dose')}
+            />
+          ) : null}
 
           {profiles.length > 1 ? (
             <View style={{ gap: 6 }}>
@@ -252,6 +273,7 @@ export default function Confirm() {
               item={item}
               index={idx}
               errors={errors[item.key]}
+              mealTimes={profile?.mealTimes}
               onChange={(patch) => update(item.key, patch)}
               onRemove={() => remove(item.key)}
             />

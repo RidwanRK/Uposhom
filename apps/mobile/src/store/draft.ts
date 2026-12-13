@@ -46,6 +46,8 @@ export interface DraftItem {
   form: string;
   pattern: string;
   mealRelation: ExtractedItem['mealRelation'];
+  /** 'HH:mm' per dose, once the person picks a time (only used when not related to food). */
+  times?: string[];
   durationDays: number;
   pillCount?: number;
   /** 0-1. Items added by hand are 1: a person typed them. */
