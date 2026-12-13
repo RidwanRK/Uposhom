@@ -130,6 +130,22 @@ describe('times', () => {
     expect(result.items[0]).toMatchObject({ status: 'SCHEDULED', dosesPerDay: 2, eventCount: 4 });
   });
 
+  it('files each picked time under the part of the day it falls in', () => {
+    const slotAt = (time: string) =>
+      run([{ key: 'x', pattern: '1+0+0', times: [time], durationDays: 2 }]).events.at(-1)!.slot;
+    const edges = ['03:59', '04:00', '11:59', '12:00', '15:59', '16:00', '19:59', '20:00'];
+    expect(edges.map(slotAt)).toEqual([
+      'NIGHT',
+      'MORNING',
+      'MORNING',
+      'NOON',
+      'NOON',
+      'EVENING',
+      'EVENING',
+      'NIGHT',
+    ]);
+  });
+
   it('refuses picked times that are not one per dose, repeated, malformed or beside a meal', () => {
     const reasons = (over: object) => {
       const item = run([{ key: 'x', pattern: '1+0+1', durationDays: 1, ...over }]).items[0]!;
