@@ -27,7 +27,7 @@ import { deviceHour, skyAt } from './SkyScene';
 import { Text } from './Text';
 
 /**
- * The shared TopBar of the family tabs (design.md, redesign/home_dashboard): an emerald panel with
+ * The shared TopBar of the family tabs (design.md): an emerald panel with
  * faint contour lines and the drifting wave edge. On the left the white profile pill: whose routine
  * this is, with a crown for a Premium account, and for the owner a dropdown to switch family member.
  * On the right the language switch, the frosted bell and the ☰ tile that opens the account panel
