@@ -23,11 +23,11 @@ export function MapPicker({ visible, title, onConfirm, onClose }: MapPickerProps
     setMessage(null);
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
-      if (!perm.granted) return setMessage(t('explore.locationDenied'));
+      if (!perm.granted) return setMessage(t('map.locationDenied'));
       const pos = await Location.getCurrentPositionAsync({});
       onConfirm({ lat: pos.coords.latitude, lng: pos.coords.longitude });
     } catch {
-      setMessage(t('explore.locationDenied'));
+      setMessage(t('map.locationDenied'));
     } finally {
       setBusy(false);
     }

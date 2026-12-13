@@ -15,7 +15,7 @@ import { colors } from '../../src/theme/colors';
 import { MIN_TOUCH } from '../../src/theme/spacing';
 import { toBn } from '../../src/utils/bangla';
 import { dhakaDateKey, formatShortDateBn } from '../../src/utils/dates';
-import { mealLabel } from '../../src/utils/meal';
+import { takenWhen } from '../../src/utils/doseTimes';
 
 /** Bilingual Prescription Summary screen (opened from Health Vault or post-confirm sheet). */
 export default function PrescriptionDetail() {
@@ -274,8 +274,7 @@ function MedicineGuideCard({ guide }: { guide: PrescriptionMedicineGuide }) {
 function FallbackMedicineCard({ med }: { med: PrescriptionMedicine }) {
   const t = useT();
   const detail = [
-    med.asNeeded ? t('rx.asNeeded') : toBn(med.pattern),
-    mealLabel(t, med.mealRelation),
+    takenWhen(t, med),
     med.durationDays ? t('rx.days', { n: toBn(med.durationDays) }) : null,
   ]
     .filter(Boolean)

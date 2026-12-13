@@ -103,17 +103,6 @@ export function formatTabBadge(count: number | undefined): string | null {
   return count > 9 ? `${toBn(9)}+` : toBn(count);
 }
 
-/** Default nearby-pharmacy discovery radius in Explore, aligned with DELIVERY_MAX_KM (5 km). */
-export const EXPLORE_RADIUS_KM = 5;
-
-/** True when tapping "Order online from this store" will have at least one orderable medicine. */
-export function canStartOrderFromStore(
-  selectedDrug: { indicativePrice: number } | null,
-  cartCount: number,
-): boolean {
-  return cartCount > 0 || (selectedDrug !== null && selectedDrug.indicativePrice > 0);
-}
-
 const BD_MOBILE = /^(\+?88)?01[3-9]\d{8}$/;
 
 export interface CheckoutValidation {

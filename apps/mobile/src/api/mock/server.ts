@@ -43,6 +43,7 @@ import type {
   StoreProfile,
 } from '@uposhom/shared';
 import {
+  quickDoseBody,
   CARE_HISTORY_DAYS,
   departmentFromText,
   doseOpensAt,
@@ -1454,7 +1455,12 @@ route('POST', '/prescriptions/:id/confirm', true, async (req, _p, w) => {
               : rel === 'AFTER_WAKING'
                 ? -60
                 : 0;
-      const hhmm = hhmmShift(anchor, shift);
+      // Its own clock times, one per dose in the order of the pattern (not related to food).
+      const picked =
+        item.times?.length === perDay
+          ? item.times[slots.slice(0, i).filter((x) => x !== '0').length]
+          : undefined;
+      const hhmm = picked ?? hhmmShift(anchor, shift);
       for (let off = 0; off < courseDays; off++) {
         const dose = makeDose(
           b.profileId,
@@ -1490,6 +1496,7 @@ route('POST', '/prescriptions/:id/confirm', true, async (req, _p, w) => {
       form: i.form || null,
       pattern: i.parsedPattern,
       mealRelation: i.mealRelation,
+      ...(i.times?.length ? { times: i.times } : {}),
       durationDays: i.durationDays ?? null,
       asNeeded: i.parsedPattern === 'SOS',
       isCritical: i.isCritical,
@@ -1513,6 +1520,33 @@ route('POST', '/prescriptions/:id/confirm', true, async (req, _p, w) => {
     },
     201,
   );
+});
+
+/** "I just took it": a dose due and taken now. Like the API, it is no prescription. */
+route('POST', '/profiles/:id/quick-dose', true, async (req, [id], w) => {
+  const profile = w.profiles.find((p) => p.id === id);
+  if (!profile) return fail(404, 'NOT_FOUND');
+  if (profile.myRole === 'VIEWER') return fail(403, 'FORBIDDEN');
+  const b = quickDoseBody.safeParse(req.body);
+  if (!b.success) return fail(400, 'INVALID_INPUT');
+  await sleep(300);
+  const now = new Date().toISOString();
+  const { brandName, dosageStrength, form } = b.data;
+  const dose: Dose & { profileId: string } = {
+    id: nid('dose'),
+    profileId: profile.id,
+    dueAt: now,
+    medicine: [brandName, dosageStrength].filter(Boolean).join(' '),
+    ...(dosageStrength ? { strength: dosageStrength } : {}),
+    ...(form ? { form } : {}),
+    instructions: '',
+    mealRelation: 'NONE',
+    status: 'TAKEN',
+    takenAt: now,
+    isCritical: false,
+  };
+  w.doses.push(dose);
+  return ok({ dose }, 201);
 });
 
 /** A mock prescription as the list and detail endpoints send it. */

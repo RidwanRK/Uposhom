@@ -201,42 +201,40 @@ export default function Home() {
       )}
 
       {/* Scan and help stay one tap away; an add-medicines card already holds Scan, so not twice. */}
-      <Enter index={2} style={{ gap: 10 }}>
-        <SectionTitle>{t('home.quickTitle')}</SectionTitle>
-        <View style={styles.tiles}>
-          {locked || addCardShown ? null : (
+      {/* None of them are for a member's phone: scanning, the AI on the admin's account, and orders. */}
+      {locked ? null : (
+        <Enter index={2} style={{ gap: 10 }}>
+          <SectionTitle>{t('home.quickTitle')}</SectionTitle>
+          <View style={styles.tiles}>
+            {addCardShown ? null : (
+              <ActionTile
+                icon="line-scan"
+                tint="sky"
+                label={t('home.tiles.scan')}
+                onPress={() => router.push('/scan')}
+              />
+            )}
             <ActionTile
-              icon="line-scan"
-              tint="sky"
-              label={t('home.tiles.scan')}
-              onPress={() => router.push('/scan')}
+              icon="heart-pulse"
+              tint="rose"
+              label={t('home.tiles.symptoms')}
+              onPress={() => router.push('/symptoms')}
             />
-          )}
-          {/* Symptom checks and questions use the AI on the admin's account: not from a member's phone. */}
-          {locked ? null : (
-            <>
-              <ActionTile
-                icon="heart-pulse"
-                tint="rose"
-                label={t('home.tiles.symptoms')}
-                onPress={() => router.push('/symptoms')}
-              />
-              <ActionTile
-                icon="microphone-outline"
-                tint="lilac"
-                label={t('home.tiles.ask')}
-                onPress={() => router.push('/voice')}
-              />
-            </>
-          )}
-          <ActionTile
-            icon="pill-multiple"
-            tint="mint"
-            label={t('home.tiles.find')}
-            onPress={() => router.push('/(tabs)/explore')}
-          />
-        </View>
-      </Enter>
+            <ActionTile
+              icon="microphone-outline"
+              tint="lilac"
+              label={t('home.tiles.ask')}
+              onPress={() => router.push('/voice')}
+            />
+            <ActionTile
+              icon="clipboard-text-outline"
+              tint="mint"
+              label={t('home.tiles.orders')}
+              onPress={() => router.push('/orders')}
+            />
+          </View>
+        </Enter>
+      )}
 
       {starting ? (
         <Enter index={3}>

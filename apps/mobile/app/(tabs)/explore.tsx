@@ -1,9 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import * as Location from 'expo-location';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import type { DrugBrand, NearbyPharmacy } from '@uposhom/shared';
+import type { DrugBrand } from '@uposhom/shared';
 import { api } from '../../src/api/endpoints';
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
@@ -25,11 +24,8 @@ import { tCount, useLang, useT } from '../../src/i18n';
 import { defaultQty, useCart } from '../../src/store/cart';
 import { useSession } from '../../src/store/session';
 import { colors } from '../../src/theme/colors';
-import { bilingualLabel, toBn } from '../../src/utils/bangla';
-import { relativeAgoBn } from '../../src/utils/dates';
+import { formatMoneyBn, toBn } from '../../src/utils/bangla';
 import { formAndStrengthBn, medicineNames, savingPercent } from '../../src/utils/drug';
-import { formatMoneyBn } from '../../src/utils/bangla';
-import { canStartOrderFromStore, EXPLORE_RADIUS_KM } from '../../src/utils/orders';
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -40,7 +36,7 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-/** Screen 6: Generic drug finder and nearby pharmacy discovery. */
+/** Screen 6 (Services): find a medicine, compare cheaper generics and order. */
 export default function Explore() {
   const t = useT();
   const [q, setQ] = useState('');
@@ -118,8 +114,6 @@ export default function Explore() {
       ) : null}
 
       {selected ? <Comparison drug={selected} /> : null}
-
-      <Pharmacies drug={selected} />
     </ScrollView>
   );
 }
@@ -238,174 +232,6 @@ function DrugCard({ drug, saving }: { drug: DrugBrand; saving?: number | null })
             else notify(t('order.cartFull'), 'error');
           }}
         />
-      ) : null}
-    </Card>
-  );
-}
-
-function Pharmacies({ drug }: { drug: DrugBrand | null }) {
-  const t = useT();
-  const drugId = drug?.id;
-  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
-  const [area, setArea] = useState('');
-  const [denied, setDenied] = useState(false);
-  const darea = useDebounced(area.trim(), 500);
-
-  // If location was already allowed earlier, use it without asking again.
-  useEffect(() => {
-    void (async () => {
-      try {
-        const p = await Location.getForegroundPermissionsAsync();
-        if (p.granted) await locate();
-      } catch {
-        // ignore
-      }
-    })();
-  }, []);
-
-  const locate = async () => {
-    try {
-      const perm = await Location.requestForegroundPermissionsAsync();
-      if (!perm.granted) {
-        setDenied(true);
-        return;
-      }
-      const pos =
-        (await Location.getLastKnownPositionAsync()) ??
-        (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low }));
-      setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-      setDenied(false);
-    } catch {
-      setDenied(true);
-    }
-  };
-
-  const ready = !!coords || darea.length > 0;
-  const q = useQuery({
-    queryKey: ['pharmacies', coords?.lat, coords?.lng, darea, drugId],
-    enabled: ready,
-    queryFn: () =>
-      api.pharmacies.nearby({
-        lat: coords?.lat,
-        lng: coords?.lng,
-        area: darea || undefined,
-        drugId,
-        radiusKm: EXPLORE_RADIUS_KM,
-      }),
-  });
-
-  return (
-    <View style={{ gap: 12 }}>
-      <SectionTitle>{t('explore.pharmacies')}</SectionTitle>
-      {!drugId ? <Text variant="bodyMedium">{t('explore.selectDrug')}</Text> : null}
-      {denied ? (
-        <Text variant="bodyMedium" style={{ color: colors.snooze }}>
-          {t('explore.locationDenied')}
-        </Text>
-      ) : null}
-      <TextField
-        icon="map-marker-outline"
-        value={area}
-        onChangeText={setArea}
-        placeholder={t('explore.areaPlaceholder')}
-        accessibilityLabel={t('explore.findArea')}
-      />
-      {!coords ? (
-        <Button
-          label={t('explore.useLocation')}
-          variant="secondary"
-          icon="crosshairs-gps"
-          onPress={locate}
-        />
-      ) : null}
-
-      {!ready ? null : q.isLoading ? (
-        <Loading />
-      ) : q.isError ? (
-        <ErrorState error={q.error} onRetry={() => void q.refetch()} />
-      ) : (q.data?.pharmacies.length ?? 0) === 0 ? (
-        <EmptyState
-          icon="store-off-outline"
-          title={t(drugId ? 'explore.noPharmacyWithDrug' : 'explore.noPharmacy')}
-        />
-      ) : (
-        q.data?.pharmacies.map((p) => <PharmacyCard key={p.id} p={p} drug={drug} />)
-      )}
-      {drugId ? <Text variant="caption">{t('explore.stockNote')}</Text> : null}
-    </View>
-  );
-}
-
-/** A store near you. Ordering is online: the chosen medicine goes into the order, this store first. */
-function PharmacyCard({ p, drug }: { p: NearbyPharmacy; drug: DrugBrand | null }) {
-  const t = useT();
-  const notify = useNotify();
-  const canOrder = useSession((s) => s.user?.role === 'FAMILY_ADMIN');
-  const add = useCart((s) => s.add);
-  const cartCount = useCart((s) => s.items.length);
-  const inOrder = useCart((s) => (drug ? s.items.some((i) => i.drugId === drug.id) : false));
-  const orderHere = () => {
-    if (!canStartOrderFromStore(drug, cartCount)) {
-      notify(t('explore.selectDrug'));
-      return;
-    }
-    if (drug && drug.indicativePrice > 0 && !inOrder) {
-      add(
-        {
-          drugId: drug.id,
-          nameEn: drug.nameEn,
-          nameBn: drug.nameBn,
-          strength: drug.strength,
-          form: drug.form,
-          indicativePrice: drug.indicativePrice,
-        },
-        defaultQty(drug.form),
-      );
-    }
-    router.push({ pathname: '/order/checkout', params: { store: p.id } });
-  };
-  return (
-    <Card style={{ gap: 10 }} borderColor={p.isPartner ? colors.primary : undefined}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        <IconTile icon="storefront-outline" tint="peach" />
-        <View style={{ flex: 1, gap: 4 }}>
-          <Text variant="titleMedium">{p.name}</Text>
-          {p.isPartner ? (
-            <Badge
-              tone="primary"
-              icon="check-decagram"
-              label={bilingualLabel(t('explore.partner'), 'Partner')}
-            />
-          ) : null}
-        </View>
-      </View>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6 }}>
-        <Icon name="map-marker-outline" size={20} color="onSurfaceVariant" />
-        <Text variant="bodyMedium" style={{ flex: 1 }}>
-          {p.address}
-          {p.distanceKm != null ? ` · ${toBn(p.distanceKm)} ${t('explore.km')}` : ''}
-        </Text>
-      </View>
-      {p.stockStatus ? (
-        <View style={{ gap: 4 }}>
-          {p.stockStatus === 'IN_STOCK' ? (
-            <Badge
-              tone="green"
-              icon="check-circle"
-              label={bilingualLabel(t('explore.inStock'), 'In Stock')}
-            />
-          ) : (
-            <Badge tone="red" icon="close-circle" label={t('explore.outOfStock')} />
-          )}
-          {p.stockUpdatedAt ? (
-            <Text variant="caption">
-              {t('explore.updated', { when: relativeAgoBn(p.stockUpdatedAt) })}
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
-      {canOrder ? (
-        <Button label={t('order.orderOnline')} icon="cart-arrow-right" onPress={orderHere} />
       ) : null}
     </Card>
   );

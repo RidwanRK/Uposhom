@@ -42,6 +42,9 @@ export const mealRelation = z.enum([
 ]);
 export type MealRelation = z.infer<typeof mealRelation>;
 
+/** A clock time in Asia/Dhaka, 'HH:mm' on the 24 hour clock. */
+export const clockTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
 export const circleTier = z.enum(['FREE', 'PREMIUM']);
 export type CircleTier = z.infer<typeof circleTier>;
 

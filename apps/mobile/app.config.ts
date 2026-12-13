@@ -4,7 +4,8 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  * Android only. Permissions follow Master Plan section 4.1:
  * CAMERA, RECORD_AUDIO, POST_NOTIFICATIONS, SCHEDULE_EXACT_ALARM, RECEIVE_BOOT_COMPLETED,
  * ACCESS_COARSE_LOCATION, VIBRATE, INTERNET. USE_FULL_SCREEN_INTENT lets a medicine alarm open over
- * the lock screen.
+ * the lock screen. ACCESS_FINE_LOCATION is for "Use my current location" on an order: approximate
+ * location is off by a kilometre or more, which is no address to deliver to.
  *
  * No Applink variable ever appears here: the app only talks to our own API (EXPO_PUBLIC_API_URL).
  */
@@ -37,12 +38,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       'android.permission.USE_FULL_SCREEN_INTENT',
       'android.permission.RECEIVE_BOOT_COMPLETED',
       'android.permission.ACCESS_COARSE_LOCATION',
+      'android.permission.ACCESS_FINE_LOCATION',
       'android.permission.VIBRATE',
       'android.permission.INTERNET',
       'android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS',
     ],
     blockedPermissions: [
-      'android.permission.ACCESS_FINE_LOCATION',
       'android.permission.READ_EXTERNAL_STORAGE',
       'android.permission.WRITE_EXTERNAL_STORAGE',
       'android.permission.SYSTEM_ALERT_WINDOW',
@@ -90,7 +91,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     [
       'expo-location',
-      { locationWhenInUsePermission: 'কাছের ফার্মেসি দেখাতে আনুমানিক অবস্থান দরকার।' },
+      {
+        locationWhenInUsePermission:
+          'ওষুধ ডেলিভারির ঠিকানা ও কাছের ফার্মেসি ঠিক করতে আপনার অবস্থান দরকার।',
+      },
     ],
     ['expo-audio', { microphonePermission: 'বাংলায় কথা বলে জানাতে মাইক্রোফোন দরকার।' }],
     // The phone's own Bangla speech recogniser for the symptom and voice screens (useSpeechInput).

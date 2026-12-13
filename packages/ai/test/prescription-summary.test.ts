@@ -79,6 +79,25 @@ describe('Bilingual Prescription Summary Generator', () => {
     expect(summary.overviewEn).toContain('After 7 days');
   });
 
+  it('says the picked clock times, not morning and night, for a medicine not related to food', async () => {
+    const item: ConfirmItem = {
+      ...ITEMS[0]!,
+      mealRelation: 'NONE',
+      times: ['10:30', '16:00'],
+    };
+    const [guide] = buildMedicineGuides([item]);
+    expect(guide!.scheduleEn).toBe('1 at 10:30 AM, 1 at 4:00 PM · for 5 days');
+    expect(guide!.scheduleBn).toBe('সকাল ১০:৩০ - ১টি, বিকাল ৪:০০ - ১টি · ৫ দিন');
+    // The model may repeat those times without tripping the numeric guard.
+    const summary = await generatePrescriptionSummary([item], undefined, {
+      customResponse: {
+        overviewBn: 'সকাল ১০:৩০ ও বিকাল ৪:০০ টায় খাবেন।',
+        overviewEn: 'Take it at 10:30 AM and 4:00 PM.',
+      },
+    });
+    expect(summary.usedFallback).toBe(false);
+  });
+
   it('handles prescriptions without clinical notes cleanly', () => {
     const summary = buildDeterministicPrescriptionSummary(ITEMS);
     expect(summary.overviewBn).toContain('২টি ওষুধ');

@@ -20,8 +20,8 @@ const PIN = 48;
 
 /**
  * Full-screen Google map with a pin fixed in the centre: the user moves the map under the pin
- * (easier on a small phone than dragging a marker) and confirms. Only coarse location is used, for
- * the "my location" shortcut; the exact point always comes from the user placing the pin. The
+ * (easier on a small phone than dragging a marker) and confirms. The phone's location is only for the
+ * "my location" shortcut; the exact point always comes from the user placing the pin. The
  * search box on top jumps the map to a named place, after which the user fine-tunes the pin.
  */
 export function MapPicker({ visible, initial, title, onConfirm, onClose }: MapPickerProps) {
@@ -50,11 +50,11 @@ export function MapPicker({ visible, initial, title, onConfirm, onClose }: MapPi
     setMessage(null);
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
-      if (!perm.granted) return setMessage(t('explore.locationDenied'));
+      if (!perm.granted) return setMessage(t('map.locationDenied'));
       setHasPermission(true);
       moveTo(await currentPosition());
     } catch {
-      setMessage(t('explore.locationDenied'));
+      setMessage(t('map.locationDenied'));
     } finally {
       setLocating(false);
     }

@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setCurrentLang } from '../i18n/lang';
 import {
-  canStartOrderFromStore,
-  EXPLORE_RADIUS_KM,
   formatTabBadge,
   localBdMobile,
   minutesLeft,
@@ -86,14 +84,6 @@ describe('order helpers', () => {
       deliveryFee: 0,
       total: 0,
     });
-  });
-
-  it('guards ordering from a store card when cart is empty and no priced medicine is selected', () => {
-    expect(EXPLORE_RADIUS_KM).toBe(5);
-    expect(canStartOrderFromStore(null, 0)).toBe(false);
-    expect(canStartOrderFromStore({ indicativePrice: 0 }, 0)).toBe(false);
-    expect(canStartOrderFromStore({ indicativePrice: 12 }, 0)).toBe(true);
-    expect(canStartOrderFromStore(null, 1)).toBe(true);
   });
 
   it('validates checkout contact and delivery fields including Bangla mobile digits', () => {

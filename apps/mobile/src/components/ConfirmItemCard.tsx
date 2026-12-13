@@ -1,14 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import type { MealRelation } from '@uposhom/shared';
+import type { MealRelation, MealTimes } from '@uposhom/shared';
 import { api } from '../api/endpoints';
-import { useLang, useT } from '../i18n';
+import { useT } from '../i18n';
 import type { DraftItem } from '../store/draft';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH } from '../theme/spacing';
 import { toBn, toLatinDigits } from '../utils/bangla';
-import { formAndStrengthBn } from '../utils/drug';
+import { dosesPerDay } from '../utils/doseTimes';
 import {
   DURATION_STEPS,
   PATTERN_CHIPS,
@@ -19,9 +19,11 @@ import {
 import { Button } from './Button';
 import { Card } from './Card';
 import { Chip } from './Chip';
+import { DoseTimes } from './DoseTimes';
 import { Icon } from './Icon';
 import { Stepper } from './Misc';
 import { MEAL_CHOICES, isSleepTiming, mealChoiceLabel } from '../utils/meal';
+import { SuggestionList } from './SuggestionList';
 import { Switch56 } from './Switch56';
 import { Text } from './Text';
 import { TextField } from './TextField';
@@ -41,6 +43,8 @@ interface Props {
   item: DraftItem;
   index: number;
   errors?: ItemErrors;
+  /** The profile's meal times: where the doses of a medicine not related to food start. */
+  mealTimes?: MealTimes;
   onChange: (patch: Partial<DraftItem>) => void;
   onRemove: () => void;
 }
@@ -50,9 +54,8 @@ interface Props {
  * and above, amber with "please re-verify" below. The critical switch always starts off and only a
  * person can turn it on.
  */
-export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Props) {
+export function ConfirmItemCard({ item, index, errors, mealTimes, onChange, onRemove }: Props) {
   const t = useT();
-  const lang = useLang();
   const needsBrandConfirm = !item.brandConfirmed && !item.manual;
   const isAutoCorrected =
     item.brandMatchStatus === 'auto_corrected' &&
@@ -87,6 +90,13 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
     );
   const showScanSuggestions =
     !showLiveSuggestions && needsBrandConfirm && (item.brandSuggestions?.length ?? 0) > 0;
+
+  // Picked times are one per dose: a pattern with another number of doses starts them again.
+  const setPattern = (pattern: string) =>
+    onChange({
+      pattern,
+      ...(item.times && item.times.length !== dosesPerDay(pattern) ? { times: undefined } : {}),
+    });
 
   const pickDrug = (d: {
     id: string;
@@ -253,32 +263,7 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
         ) : null}
 
         {showScanSuggestions ? (
-          <View style={{ gap: 6 }}>
-            {item.brandSuggestions!.slice(0, 4).map((d) => (
-              <Pressable
-                key={d.id}
-                accessibilityRole="button"
-                onPress={() => pickDrug(d)}
-                style={{
-                  minHeight: MIN_TOUCH,
-                  backgroundColor: colors.tintMint,
-                  borderRadius: 12,
-                  paddingHorizontal: 12,
-                  paddingVertical: 8,
-                  justifyContent: 'center',
-                }}
-              >
-                <Text variant="titleMedium">
-                  {d.nameEn}{' '}
-                  <Text variant="bodyMedium">
-                    {lang === 'bn' && d.nameBn !== d.nameEn ? `${d.nameBn} · ` : ''}
-                    {d.generic}
-                  </Text>
-                </Text>
-                <Text variant="caption">{formAndStrengthBn(d.form, d.strength)}</Text>
-              </Pressable>
-            ))}
-          </View>
+          <SuggestionList drugs={item.brandSuggestions!} onPick={pickDrug} />
         ) : null}
 
         {needsBrandConfirm && q.length > 0 ? (
@@ -296,33 +281,7 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
         ) : null}
 
         {showLiveSuggestions ? (
-          <View style={{ gap: 6 }}>
-            {suggest.data?.results.slice(0, 4).map((d) => (
-              <Pressable
-                key={d.id}
-                accessibilityRole="button"
-                onPress={() => pickDrug(d)}
-                style={{
-                  minHeight: MIN_TOUCH,
-                  backgroundColor: colors.tintMint,
-                  borderRadius: 12,
-                  paddingHorizontal: 12,
-                  paddingVertical: 8,
-                  justifyContent: 'center',
-                }}
-              >
-                <Text variant="titleMedium">
-                  {d.nameEn}{' '}
-                  <Text variant="bodyMedium">
-                    {lang === 'bn' && d.nameBn !== d.nameEn ? `${d.nameBn} · ` : ''}
-                    {d.generic}
-                  </Text>
-                </Text>
-                {/* The form tells apart medicines that share a name and strength (Napa tablet, Napa suppository). */}
-                <Text variant="caption">{formAndStrengthBn(d.form, d.strength)}</Text>
-              </Pressable>
-            ))}
-          </View>
+          <SuggestionList drugs={suggest.data?.results ?? []} onPick={pickDrug} />
         ) : null}
       </View>
 
@@ -356,7 +315,7 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
               key={p}
               label={displayPattern(p)}
               selected={item.pattern === p}
-              onPress={() => onChange({ pattern: p })}
+              onPress={() => setPattern(p)}
             />
           ))}
         </View>
@@ -365,7 +324,7 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
           onChangeText={(v) => {
             setManualPattern(v);
             const r = normalizePattern(v);
-            onChange({ pattern: r.valid ? r.canonical : toLatinDigits(v) });
+            setPattern(r.valid ? r.canonical : toLatinDigits(v));
           }}
           placeholder={t('confirm.patternManual')}
           error={
@@ -399,6 +358,14 @@ export function ConfirmItemCard({ item, index, errors, onChange, onRemove }: Pro
         </View>
         {isSleepTiming(item.mealRelation) ? (
           <Text variant="caption">{t('confirm.mealOnceHint')}</Text>
+        ) : null}
+        {item.mealRelation === 'NONE' ? (
+          <DoseTimes
+            pattern={item.pattern}
+            times={item.times}
+            mealTimes={mealTimes}
+            onChange={(times) => onChange({ times })}
+          />
         ) : null}
       </View>
 

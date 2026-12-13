@@ -211,6 +211,7 @@ function runningAt(prescriptions: Prescriptions, at: Date): MedicineSnapshot[] {
         name,
         pattern: item.parsedPattern,
         mealRelation: item.mealRelation,
+        ...(item.times ? { times: item.times } : {}),
         asNeeded: item.asNeeded,
         since: toDhakaDate(p.confirmedAt.getTime()),
       });

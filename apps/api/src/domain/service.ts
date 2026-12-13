@@ -27,6 +27,8 @@ import type {
   AlertItem,
   Profile,
   ProfileLink,
+  QuickDoseBody,
+  QuickDoseResponse,
   TodayDosesResponse,
 } from '@uposhom/shared';
 import { maskEmail } from '../auth/email.js';
@@ -167,9 +169,17 @@ const MEAL_BN: Record<string, string> = {
   AFTER_WAKING: 'ঘুম থেকে উঠে',
 };
 
+/** '16:00' -> 'বিকাল ৪:০০', by the same parts of the day as the app and the schedule engine. */
+function clockBn(hhmm: string): string {
+  const h = Number(hhmm.slice(0, 2));
+  const part =
+    h >= 4 && h < 12 ? 'সকাল' : h >= 12 && h < 16 ? 'দুপুর' : h >= 16 && h < 20 ? 'বিকাল' : 'রাত';
+  return `${part} ${toBn(`${h % 12 || 12}:${hhmm.slice(3)}`)}`;
+}
+
 /** One deterministic Bangla line per confirmed prescription. No model is involved. */
 export function banglaSummary(
-  items: Array<{ brandName: string; mealRelation: string }>,
+  items: Array<{ brandName: string; mealRelation: string; times?: string[] | undefined }>,
   schedules: ItemSchedule[],
 ): string {
   const parts = items.map((item, i) => {
@@ -177,7 +187,7 @@ export function banglaSummary(
     if (s.status === 'AS_NEEDED') return `${item.brandName} প্রয়োজনে`;
     if (s.status !== 'SCHEDULED') return item.brandName;
     // 'সকালে ও রাতে', 'সকালে, দুপুরে ও রাতে'
-    const names = s.slots.map((slot) => SLOT_BN[slot]!);
+    const names = item.times?.length ? item.times.map(clockBn) : s.slots.map((x) => SLOT_BN[x]!);
     const when =
       names.length > 1 ? `${names.slice(0, -1).join(', ')} ও ${names[names.length - 1]}` : names[0];
     return [item.brandName, when, s.slots[0] === 'STAT' ? '' : MEAL_BN[item.mealRelation]]
@@ -256,6 +266,7 @@ function prescriptionDto(
       form: i.form,
       pattern: i.parsedPattern,
       mealRelation: i.mealRelation,
+      ...(i.times ? { times: i.times } : {}),
       durationDays: i.durationDays,
       asNeeded: i.asNeeded,
       isCritical: i.isCritical,
@@ -274,7 +285,10 @@ function doseDto(d: DoseView): Dose {
     dueAt: toDhakaIso(d.dueAt.getTime()),
     medicine: [d.brandName, d.strength].filter(Boolean).join(' '),
     ...(d.form ? { form: d.form } : {}),
-    instructions: [SLOT_BN[d.slot], MEAL_BN[d.mealRelation]].filter(Boolean).join(', '),
+    // 'এখনই' (now) is only for a one-off dose still to take.
+    instructions: [taken && d.slot === 'STAT' ? '' : SLOT_BN[d.slot], MEAL_BN[d.mealRelation]]
+      .filter(Boolean)
+      .join(', '),
     status: d.status,
     takenAt: taken && d.actedAt ? toDhakaIso(d.actedAt.getTime()) : null,
     isCritical: d.isCritical,
@@ -291,12 +305,14 @@ const isTaken = (d: DoseRecord) => d.status === 'TAKEN' || d.status === 'TAKEN_L
 /**
  * Percent of decided doses taken over the look-back window. A dose counts once it is past due by
  * the late threshold; skipped doses are left out (a skip with a reason is not a lapse). Null when
- * nothing has come due yet.
+ * nothing has come due yet. A one-off dose (STAT, or one logged with "I just took it") is not part
+ * of a routine, so it never moves the rate.
  */
 export function adherenceRate(doses: DoseRecord[], now: Date): number | null {
   const cutoff = now.getTime() - DOSE_RULES.lateAfterMinutes * MINUTE;
   const counted = doses.filter(
-    (d) => d.status !== 'SKIPPED' && (isTaken(d) || d.dueAt.getTime() <= cutoff),
+    (d) =>
+      d.slot !== 'STAT' && d.status !== 'SKIPPED' && (isTaken(d) || d.dueAt.getTime() <= cutoff),
   );
   if (counted.length === 0) return null;
   return Math.round((counted.filter(isTaken).length / counted.length) * 1000) / 10;
@@ -844,6 +860,7 @@ export function createDomainService(deps: DomainServiceDeps) {
           key: itemIds[i]!,
           pattern: item.parsedPattern,
           mealRelation: item.mealRelation,
+          ...(item.times?.length ? { times: item.times } : {}),
           durationDays: item.durationDays,
           isCritical: item.isCritical,
           ...(item.pillCount !== undefined ? { pillCount: item.pillCount } : {}),
@@ -879,6 +896,7 @@ export function createDomainService(deps: DomainServiceDeps) {
         form: item.form.trim() || null,
         parsedPattern: item.parsedPattern,
         mealRelation: item.mealRelation,
+        ...(item.times?.length && s.status === 'SCHEDULED' ? { times: item.times } : {}),
         durationDays: s.status === 'AS_NEEDED' ? null : item.durationDays,
         pillCount: item.pillCount ?? null,
         asNeeded: s.status === 'AS_NEEDED',
@@ -941,6 +959,91 @@ export function createDomainService(deps: DomainServiceDeps) {
       banglaSummary: banglaSummary(body.items, schedule.items),
       clinicalNotes: finalNotes,
       summary,
+    };
+  }
+
+  /**
+   * POST /profiles/:id/quick-dose: "I just took it", for a medicine on no schedule. Saved as a dose
+   * due and taken now, so it is in the day and the history. Nothing is left to remind about.
+   */
+  async function quickDose(
+    userId: string,
+    profileId: string,
+    body: QuickDoseBody,
+  ): Promise<QuickDoseResponse> {
+    const { profile } = await access(userId, profileId, true);
+    const now = deps.now();
+    const today = toDhakaDate(now.getTime());
+    const prescriptionId = newId('pre');
+    const item: PrescriptionItemRecord = {
+      id: newId('itm'),
+      prescriptionId,
+      position: 0,
+      brandName: body.brandName.trim(),
+      strength: body.dosageStrength?.trim() || null,
+      form: body.form?.trim() || null,
+      parsedPattern: 'STAT',
+      mealRelation: 'NONE',
+      durationDays: null,
+      pillCount: null,
+      asNeeded: false,
+      isCritical: false,
+      courseEndsOn: null,
+      refillDueOn: null,
+    };
+    const dose: DoseRecord = {
+      id: newId('dose'),
+      profileId: profile.id,
+      prescriptionItemId: item.id,
+      idempotencyKey: `${item.id}:STAT`,
+      courseDate: today,
+      slot: 'STAT',
+      quantity: 1,
+      mealRelation: 'NONE',
+      dueAt: now,
+      isCritical: false,
+      // Closed from the start: the reminder worker can never see it open.
+      status: 'TAKEN',
+      stage: 'CLOSED',
+      snoozedUntil: null,
+      actedAt: now,
+      onHold: false,
+    };
+    await store.prescriptions.saveConfirmed({
+      prescription: {
+        id: prescriptionId,
+        profileId: profile.id,
+        status: 'CONFIRMED',
+        startDate: today,
+        createdBy: userId,
+        confirmedBy: userId,
+        confirmedAt: now,
+        stoppedAt: null,
+        quickTake: true,
+        createdAt: now,
+      },
+      items: [item],
+      doses: [dose],
+    });
+    await store.doses.applyAction(
+      dose.id,
+      { status: 'TAKEN', stage: 'CLOSED', actedAt: now, snoozedUntil: null },
+      {
+        doseEventId: dose.id,
+        action: 'TAKEN',
+        channel: 'APP',
+        actorUserId: userId,
+        reason: null,
+        at: now,
+      },
+    );
+    return {
+      dose: doseDto({
+        ...dose,
+        brandName: item.brandName,
+        strength: item.strength,
+        form: item.form,
+      }),
     };
   }
 
@@ -1402,6 +1505,7 @@ export function createDomainService(deps: DomainServiceDeps) {
     createProfile,
     updateProfile,
     confirm,
+    quickDose,
     listPrescriptions,
     getPrescription,
     setPrescriptionActive,

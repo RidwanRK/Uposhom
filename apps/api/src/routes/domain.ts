@@ -20,6 +20,8 @@ import {
   doseActionResponse,
   prescriptionSummary,
   prescriptionsResponse,
+  quickDoseBody,
+  quickDoseResponse,
   profile,
   setPrescriptionActiveBody,
   todayDosesResponse,
@@ -148,6 +150,13 @@ export function domainRoutes(domain: DomainService, members: MemberService) {
       const body = parse(confirmBody, req.body);
       const result = await domain.confirm(userOf(req), req.params.id, body);
       return reply.code(201).send(confirmResponse.parse(result));
+    });
+
+    // "I just took it": a medicine on no schedule, recorded as taken now.
+    app.post<{ Params: { id: string } }>('/profiles/:id/quick-dose', async (req, reply) => {
+      const body = parse(quickDoseBody, req.body);
+      const result = await domain.quickDose(userOf(req), req.params.id, body);
+      return reply.code(201).send(quickDoseResponse.parse(result));
     });
 
     // The profile's prescriptions, single detail view, and switching one off or on.

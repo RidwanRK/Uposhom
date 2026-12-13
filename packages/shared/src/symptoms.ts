@@ -20,6 +20,8 @@ export const medicineAtTime = z.object({
   name: z.string(),
   pattern: z.string(),
   mealRelation: z.string(),
+  /** The picked clock times, when it has its own instead of following meals. */
+  times: z.array(z.string()).optional(),
   asNeeded: z.boolean(),
   /** YYYY-MM-DD the prescription was confirmed. */
   since: z.string(),

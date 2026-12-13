@@ -63,6 +63,11 @@ export interface PrescriptionRecord {
   confirmedAt: Date | null;
   /** When it was switched off. Null while its medicines are current. */
   stoppedAt: Date | null;
+  /**
+   * One medicine logged with "I just took it". It only holds that taken dose: it is left out of
+   * every list of prescriptions and medicines below.
+   */
+  quickTake?: boolean;
   clinicalNotes?: PrescriptionClinicalNotes | null;
   summary?: PrescriptionStructuredSummary | null;
   createdAt: Date;
@@ -77,6 +82,8 @@ export interface PrescriptionItemRecord {
   form: string | null;
   parsedPattern: string;
   mealRelation: MealRelation;
+  /** 'HH:mm' per dose, picked by a person. Absent when the doses follow the profile's meals. */
+  times?: string[];
   durationDays: number | null;
   pillCount: number | null;
   asNeeded: boolean;
@@ -507,7 +514,7 @@ export interface DomainStore {
       items: PrescriptionItemRecord[];
       doses: DoseRecord[];
     }): Promise<void>;
-    /** The profile's CONFIRMED prescriptions with their items in order, newest first. */
+    /** The profile's CONFIRMED prescriptions (no quick takes) with their items, newest first. */
     listConfirmed(
       profileId: string,
     ): Promise<Array<{ prescription: PrescriptionRecord; items: PrescriptionItemRecord[] }>>;
@@ -599,6 +606,7 @@ export interface DomainStore {
     /**
      * Items of the profile's CONFIRMED prescriptions confirmed since then, newest first. Those of
      * switched-off prescriptions are history too: `active` says whether the medicine is current.
+     * Quick takes are left out.
      */
     confirmedForProfile(
       profileId: string,

@@ -17,7 +17,7 @@ export function typeMedicinesIn(how: 'push' | 'replace' = 'push'): void {
   else router.push('/confirm');
 }
 
-/** The two ways to add medicines: scan a prescription, or type them in. */
+/** The ways to add medicines: scan a prescription, type them in, or log one just taken. */
 export function AddMedicineSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const t = useT();
   const go = (open: () => void) => {
@@ -39,6 +39,13 @@ export function AddMedicineSheet({ visible, onClose }: { visible: boolean; onClo
         title={t('addMedicine.type')}
         sub={t('addMedicine.typeSub')}
         onPress={() => go(() => typeMedicinesIn())}
+      />
+      <Option
+        icon="flash-outline"
+        tint="sun"
+        title={t('addMedicine.quick')}
+        sub={t('addMedicine.quickSub')}
+        onPress={() => go(() => router.push('/quick-dose'))}
       />
     </BottomSheet>
   );

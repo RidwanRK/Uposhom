@@ -5,6 +5,7 @@ import type {
   Dose,
   DoseActionBody,
   Profile,
+  QuickDoseBody,
   TodayDosesResponse,
 } from '@uposhom/shared';
 import { api } from '../api/endpoints';
@@ -317,6 +318,19 @@ export function useDoseAction(profileId: string | undefined) {
       void qc.invalidateQueries({ queryKey: qk.doses(dose.profileId ?? profileId) });
       void qc.invalidateQueries({ queryKey: qk.circle });
       void qc.invalidateQueries({ queryKey: qk.alerts });
+    },
+  });
+}
+
+/** "I just took it": logs a medicine on no schedule as taken now, then refreshes the day. */
+export function useQuickDose() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ profileId, body }: { profileId: string; body: QuickDoseBody }) =>
+      api.doses.quick(profileId, body),
+    onSuccess: (_r, { profileId }) => {
+      void qc.invalidateQueries({ queryKey: qk.doses(profileId) });
+      void qc.invalidateQueries({ queryKey: qk.circle });
     },
   });
 }

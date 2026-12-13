@@ -1,8 +1,7 @@
 import type { MedicineAtTime } from '@uposhom/shared';
 import type { TFn } from '../i18n';
-import { toBn } from './bangla';
 import { formatShortDateBn, formatTimeBn } from './dates';
-import { mealLabel } from './meal';
+import { takenWhen } from './doseTimes';
 
 /**
  * One medicine of a doctor summary as a line: name, how it is taken, since when, and the latest
@@ -21,8 +20,7 @@ export function medicineAtTimeLine(t: TFn, m: MedicineAtTime): string {
           : t('doctorSummary.doseOpen');
   return [
     m.name,
-    m.asNeeded ? t('rx.asNeeded') : toBn(m.pattern),
-    mealLabel(t, m.mealRelation),
+    takenWhen(t, m),
     t('doctorSummary.since', { date: formatShortDateBn(`${m.since}T12:00:00+06:00`) }),
     dose ? t('doctorSummary.lastDose', { time: when(dose.dueAt), status: status(dose) }) : null,
   ]
