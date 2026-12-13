@@ -1,4 +1,3 @@
-import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -13,6 +12,7 @@ import Animated, {
 import Svg, { Path } from 'react-native-svg';
 import { doseOpensAt, type Dose } from '@uposhom/shared';
 import type { useDoseAction } from '../hooks/queries';
+import { useTakeDose } from '../hooks/useTakeDose';
 import { tCount, useLang, useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH, radius } from '../theme/spacing';
@@ -25,6 +25,7 @@ import { PENDING, groupByBucket, isTaken } from './DoseDay';
 import { Icon } from './Icon';
 import { IconTile } from './Misc';
 import { PressableScale } from './Motion';
+import { PillButton } from './PillButton';
 import { SkyBackdrop, SunMoon, deviceHour, skyAt } from './SkyScene';
 import { Text } from './Text';
 import { mealLabel } from '../utils/meal';
@@ -554,10 +555,7 @@ function SlotSheet({
   const firstWaiting = items.find((d) => PENDING.has(d.status) && !answerable(d, now));
   const left = items.filter((d) => PENDING.has(d.status)).length;
 
-  const take = (list: Dose[]) => {
-    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-    for (const d of list) act.mutate({ dose: d, body: { action: 'TAKEN' } });
-  };
+  const { take, undo, canUndo } = useTakeDose(act);
 
   return (
     <BottomSheet
@@ -572,7 +570,7 @@ function SlotSheet({
               variant="success"
               size="lg"
               icon="check-all"
-              onPress={() => take(open)}
+              onPress={() => take(...open)}
             />
           ) : null}
           <Pressable
@@ -624,7 +622,8 @@ function SlotSheet({
               now={now}
               lang={lang}
               canTake={canAct && answerable(d, now)}
-              onTake={() => take([d])}
+              onTake={() => take(d)}
+              onUndo={canUndo(d.id) ? () => undo(d.id) : undefined}
               onPress={() => onOpen(d)}
             />
           ))}
@@ -641,6 +640,7 @@ function SheetRow({
   lang,
   canTake,
   onTake,
+  onUndo,
   onPress,
 }: {
   dose: Dose;
@@ -648,6 +648,8 @@ function SheetRow({
   lang: 'bn' | 'en';
   canTake: boolean;
   onTake: () => void;
+  /** Only in the seconds after "I took it", while it can still be taken back. */
+  onUndo?: () => void;
   onPress: () => void;
 }) {
   const t = useT();
@@ -697,7 +699,15 @@ function SheetRow({
           </Text>
         </View>
       </PressableScale>
-      {taken ? (
+      {taken && onUndo ? (
+        <PillButton
+          label={t('dose.undo')}
+          icon="undo"
+          tone="outline"
+          accessibilityLabel={t('dose.undoA11y', { name: names.primary })}
+          onPress={onUndo}
+        />
+      ) : taken ? (
         <View style={styles.statusCol}>
           <Icon name="check-circle" size={26} color="taken" />
           <Text variant="labelSmall" style={{ color: colors.taken }}>

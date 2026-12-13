@@ -7,6 +7,7 @@ import { colors } from '../theme/colors';
 import { MIN_TOUCH, radius } from '../theme/spacing';
 import { formatClockBn, toBn } from '../utils/bangla';
 import { formatTimeBn } from '../utils/dates';
+import { typeMedicinesIn } from './AddMedicineSheet';
 import { Button } from './Button';
 import { Card } from './Card';
 import { Icon, type IconName } from './Icon';
@@ -14,16 +15,27 @@ import { IconTile } from './Misc';
 import { PressableScale } from './Motion';
 import { Text } from './Text';
 
-/** The one way to add a medicine: scan (or pick a photo of) a prescription. */
+/** The two ways to add a medicine: scan (or pick a photo of) a prescription, or type it in. */
 function AddMedicineActions() {
   const t = useT();
   return (
-    <Button
-      label={t('home.start.scan')}
-      icon="line-scan"
-      size="md"
-      onPress={() => router.push('/scan')}
-    />
+    <View style={{ flexDirection: 'row', gap: 8 }}>
+      <View style={{ flex: 1 }}>
+        <Button
+          label={t('home.start.scan')}
+          icon="line-scan"
+          onPress={() => router.push('/scan')}
+        />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Button
+          label={t('home.start.type')}
+          icon="pencil-outline"
+          variant="secondary"
+          onPress={() => typeMedicinesIn()}
+        />
+      </View>
+    </View>
   );
 }
 
@@ -35,7 +47,7 @@ interface Step {
   done: boolean;
   /** A short button at the row's end (Fix, Add), for a step not done yet. */
   action?: { label: string; onPress: () => void };
-  /** Content under the row (the scan button). */
+  /** Content under the row (the add-medicine buttons). */
   children?: ReactNode;
 }
 
@@ -86,7 +98,7 @@ function StepRow({ step, last }: { step: Step; last: boolean }) {
 /**
  * Home for someone with no medicines yet: the few steps that make the app useful, each driven by
  * what the app already knows (reminder health, the family circle), not a tour to swipe through.
- * Adding a medicine is the step this card exists for, so its scan button sits inside it.
+ * Adding a medicine is the step this card exists for, so its buttons sit inside it.
  */
 export function GettingStarted({
   remindersOk,

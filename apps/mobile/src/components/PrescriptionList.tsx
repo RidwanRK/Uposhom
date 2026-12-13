@@ -30,9 +30,12 @@ const finished = (p: PrescriptionSummary, today: string) =>
 export function PrescriptionList({
   profile,
   readOnly,
+  onAdd,
 }: {
   profile: Profile | undefined;
   readOnly: boolean;
+  /** The empty list's button: scan a prescription or type medicines in. */
+  onAdd: () => void;
 }) {
   const t = useT();
   const lang = useLang();
@@ -71,9 +74,7 @@ export function PrescriptionList({
       <EmptyState
         icon="file-document-outline"
         title={t('vault.emptyRx')}
-        {...(readOnly
-          ? {}
-          : { actionLabel: t('vault.addScan'), onAction: () => router.push('/scan') })}
+        {...(readOnly ? {} : { actionLabel: t('addMedicine.title'), onAction: onAdd })}
       />
     );
 

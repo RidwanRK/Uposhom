@@ -17,6 +17,7 @@ import {
 } from '../notifications/reminders';
 import { useSession } from '../store/session';
 import { useSettings } from '../store/settings';
+import { useTakenHold, withHeld } from '../store/takenHold';
 import { onTimeShift } from '../dev/timeShift';
 
 export const qk = {
@@ -249,6 +250,13 @@ export function useSetPrescriptionActive(profileId: string | undefined) {
   });
 }
 
+/** The doses as the person sees them: one just marked taken counts as taken before it is sent. */
+export function useHeldDoses(doses: Dose[]): Dose[] {
+  const held = useTakenHold((s) => s.held);
+  return useMemo(() => withHeld(doses, held), [doses, held]);
+}
+
+/** Answers a dose. For "I took it" use useTakeDose, which gives a few seconds to undo first. */
 export function useDoseAction(profileId: string | undefined) {
   const qc = useQueryClient();
   return useMutation({
@@ -265,12 +273,14 @@ export function useDoseAction(profileId: string | undefined) {
       }
     },
     onMutate: async ({ dose, body }) => {
-      // Every list of this profile's doses (Home's today, the Schedule tab's ranges) at once.
-      await qc.cancelQueries({ queryKey: qk.doses(profileId) });
-      const prev = qc.getQueriesData<TodayWithSource>({ queryKey: qk.doses(profileId) });
+      // Every list of this profile's doses (Home's today, the Schedule tab's ranges) at once. The
+      // dose's own profile: another one may be on screen by the time a held answer is sent.
+      const key = qk.doses(dose.profileId ?? profileId);
+      await qc.cancelQueries({ queryKey: key });
+      const prev = qc.getQueriesData<TodayWithSource>({ queryKey: key });
       const status =
         body.action === 'TAKEN' ? 'TAKEN' : body.action === 'SKIP' ? 'SKIPPED' : 'SNOOZED';
-      qc.setQueriesData<TodayWithSource>({ queryKey: qk.doses(profileId) }, (old) =>
+      qc.setQueriesData<TodayWithSource>({ queryKey: key }, (old) =>
         old
           ? {
               ...old,
@@ -301,10 +311,10 @@ export function useDoseAction(profileId: string | undefined) {
     onError: (_e, _v, ctx) => {
       for (const [key, data] of ctx?.prev ?? []) qc.setQueryData(key, data);
     },
-    onSettled: () => {
+    onSettled: (_r, _e, { dose }) => {
       // The server has the answer now, whatever a refresh running during the tap was told.
       void refreshReminders();
-      void qc.invalidateQueries({ queryKey: qk.doses(profileId) });
+      void qc.invalidateQueries({ queryKey: qk.doses(dose.profileId ?? profileId) });
       void qc.invalidateQueries({ queryKey: qk.circle });
       void qc.invalidateQueries({ queryKey: qk.alerts });
     },

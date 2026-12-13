@@ -42,13 +42,15 @@ interface Props {
    */
   now?: number;
   onTaken: () => void;
+  /** Given only in the seconds after "I took it", while it can still be taken back. */
+  onUndo?: () => void;
   onSnooze: () => void;
   onSkip: () => void;
 }
 
 const DONE = new Set<Dose['status']>(['TAKEN', 'TAKEN_LATE', 'SKIPPED', 'MISSED']);
 
-export function DoseCard({ dose, canAct, overdue, now, onTaken, onSnooze, onSkip }: Props) {
+export function DoseCard({ dose, canAct, overdue, now, onTaken, onUndo, onSnooze, onSkip }: Props) {
   const t = useT();
   const lang = useLang();
   const done = DONE.has(dose.status);
@@ -210,35 +212,38 @@ export function DoseCard({ dose, canAct, overdue, now, onTaken, onSnooze, onSkip
       </View>
 
       {swipeEnabled ? (
-        <View style={{ gap: 8 }}>
-          {/* One clear tap marks the dose; the swipe is a shortcut, not the only way. */}
+        // Each as wide as its label. One tap marks the dose; the swipe is a shortcut.
+        <View style={styles.actions}>
           <Button
             label={t('dose.markTaken')}
             variant="success"
-            size="lg"
             icon="check-bold"
+            fullWidth={false}
             onPress={confirm}
           />
-          <View style={styles.actions}>
-            {/* Snooze has the longer label; Skip is short, so it takes less of the row. */}
-            <View style={{ flex: 3 }}>
-              <Button
-                label={t('dose.snooze')}
-                variant="secondary"
-                icon="alarm-snooze"
-                onPress={onSnooze}
-              />
-            </View>
-            <View style={{ flex: 2 }}>
-              <Button
-                label={t('dose.skip')}
-                variant="ghost"
-                icon="skip-next-circle-outline"
-                onPress={onSkip}
-              />
-            </View>
-          </View>
+          <Button
+            label={t('dose.snooze')}
+            variant="secondary"
+            icon="alarm-snooze"
+            fullWidth={false}
+            onPress={onSnooze}
+          />
+          <Button
+            label={t('dose.skip')}
+            variant="ghost"
+            icon="skip-next-circle-outline"
+            fullWidth={false}
+            onPress={onSkip}
+          />
         </View>
+      ) : taken && onUndo ? (
+        <Button
+          label={t('dose.undo')}
+          variant="secondary"
+          icon="undo"
+          fullWidth={false}
+          onPress={onUndo}
+        />
       ) : locked ? (
         <View style={styles.locked} accessibilityLiveRegion="polite">
           <Icon name="lock-clock" size={24} color="onSurfaceVariant" />
@@ -356,7 +361,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
   },
   hint: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  actions: { flexDirection: 'row', gap: 8 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   locked: {
     flexDirection: 'row',
     alignItems: 'center',

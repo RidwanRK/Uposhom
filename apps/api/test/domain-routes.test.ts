@@ -198,11 +198,27 @@ describe('POST /prescriptions/:id/confirm', () => {
     await h.app.close();
   });
 
-  it('refuses medicines typed in without a prescription, and saves nothing', async () => {
+  it('schedules medicines typed in without a scan, each time as a prescription of its own', async () => {
     const { h, confirm, today } = await setup();
     const res = await confirm([NAPA], 'new');
-    expect(res.statusCode).toBe(403);
-    expect(res.json().error.code).toBe('PRESCRIPTION_REQUIRED');
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ status: 'CONFIRMED' });
+    expect(res.json().prescriptionId).not.toBe('new');
+    const first = (await today('?days=14')).doses.length;
+    expect(first).toBeGreaterThan(0);
+
+    const again = await confirm([SECLO], 'new');
+    expect(again.statusCode).toBe(201);
+    expect(again.json().prescriptionId).not.toBe(res.json().prescriptionId);
+    expect((await today('?days=14')).doses.length).toBeGreaterThan(first);
+    await h.app.close();
+  });
+
+  it('holds typed-in medicines to the same checks: an unclear pattern saves nothing', async () => {
+    const { h, confirm, today } = await setup();
+    const res = await confirm([{ ...NAPA, parsedPattern: 'sometimes' }], 'new');
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error.code).toBe('NEEDS_MANUAL_INPUT');
     expect((await today('?days=14')).doses).toEqual([]);
     await h.app.close();
   });

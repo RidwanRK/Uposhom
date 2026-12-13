@@ -33,6 +33,7 @@ import { normalizePattern } from '../src/utils/patterns';
 /**
  * Screen 3: side-by-side visual confirmation (safety critical). No schedule is created until a person
  * has compared the photo with every parsed field and pressed confirm. The AI never decides a dose.
+ * Without a scan (useDraft.startManual) it is the form to type medicines in by hand.
  */
 export default function Confirm() {
   const t = useT();
@@ -62,6 +63,8 @@ export default function Confirm() {
     summary: string;
   } | null>(null);
 
+  /** Typed in by hand: no photo to compare with, and no prescription behind it. */
+  const manual = !draftId;
   const topHeight = Math.round(height * 0.4);
 
   const validate = (): { ok: boolean; unconfirmedOnly: boolean } => {
@@ -103,15 +106,10 @@ export default function Confirm() {
       return;
     }
     if (!profile) return;
-    // Medicines come only from a scanned prescription: without its draft there is nothing to confirm.
-    if (!draftId) {
-      router.replace('/scan');
-      return;
-    }
     setBusy(true);
     try {
       const res = await api.prescriptions.confirm(
-        draftId,
+        draftId ?? 'new',
         profile.id,
         items.map((i) => ({
           brandName: i.brandName.trim(),
@@ -176,7 +174,7 @@ export default function Confirm() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Header
-        title={t('confirm.title')}
+        title={manual ? t('confirm.titleManual') : t('confirm.title')}
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))}
       />
 
@@ -220,7 +218,9 @@ export default function Confirm() {
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
         >
-          <Text variant="bodyLarge">{t('confirm.reviewHint')}</Text>
+          <Text variant="bodyLarge">
+            {manual ? t('confirm.reviewHintManual') : t('confirm.reviewHint')}
+          </Text>
           {imageUri ? <Text variant="caption">{t('confirm.pinchHint')}</Text> : null}
 
           {profiles.length > 1 ? (
@@ -261,7 +261,7 @@ export default function Confirm() {
               {t('confirm.noItems')}
             </Text>
           ) : null}
-          {/* A medicine on the prescription that the scan missed goes after the last one. */}
+          {/* Another medicine, or one the scan missed, goes after the last one. */}
           <Button label={t('confirm.addMore')} variant="secondary" icon="plus" onPress={add} />
           <ClinicalNotesEditor notes={clinicalNotes} onChange={updateNotes} />
         </ScrollView>
@@ -277,7 +277,7 @@ export default function Confirm() {
             </Text>
           ) : null}
           <Button
-            label={t('confirm.confirm')}
+            label={manual ? t('confirm.confirmManual') : t('confirm.confirm')}
             size="lg"
             icon="check-all"
             loading={busy}
@@ -293,7 +293,7 @@ export default function Confirm() {
         footer={
           <View style={{ gap: 10 }}>
             <Button
-              label={t('confirm.viewSummary')}
+              label={manual ? t('confirm.viewSummaryManual') : t('confirm.viewSummary')}
               variant="tonal"
               icon="text-box-check-outline"
               onPress={openSummary}

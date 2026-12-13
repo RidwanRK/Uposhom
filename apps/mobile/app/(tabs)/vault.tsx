@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { api } from '../../src/api/endpoints';
+import { AddMedicineSheet } from '../../src/components/AddMedicineSheet';
 import { Button } from '../../src/components/Button';
 import { Card } from '../../src/components/Card';
 import { HistoryView } from '../../src/components/HistoryView';
@@ -35,6 +36,7 @@ type Seg = 'rx' | 'reports' | 'history';
 export default function Vault() {
   const t = useT();
   const [seg, setSeg] = useState<Seg>('rx');
+  const [adding, setAdding] = useState(false);
   const panel = useDelayedSwap(seg);
   const { profile } = useActiveProfile();
   // A member's own phone reads the vault but adds nothing (scans, uploads and checks may cost).
@@ -55,10 +57,10 @@ export default function Vault() {
       {locked ? null : (
         <View style={styles.quick}>
           <ActionCard
-            icon="line-scan"
+            icon="pill"
             tint="sky"
-            label={t('vault.addScan')}
-            onPress={() => router.push('/scan')}
+            label={t('addMedicine.title')}
+            onPress={() => setAdding(true)}
           />
           <ActionCard
             icon="heart-pulse"
@@ -78,12 +80,15 @@ export default function Vault() {
         ]}
       />
       <Animated.View style={panel.style}>
-        {panel.shown === 'rx' ? <PrescriptionList profile={profile} readOnly={locked} /> : null}
+        {panel.shown === 'rx' ? (
+          <PrescriptionList profile={profile} readOnly={locked} onAdd={() => setAdding(true)} />
+        ) : null}
         {panel.shown === 'reports' ? (
           <ReportList profileId={profile?.id} readOnly={locked} />
         ) : null}
         {panel.shown === 'history' ? <HistoryView profileId={profile?.id} /> : null}
       </Animated.View>
+      <AddMedicineSheet visible={adding} onClose={() => setAdding(false)} />
     </ScrollView>
   );
 }

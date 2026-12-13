@@ -1,16 +1,19 @@
 import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import type { Dose } from '@uposhom/shared';
-import { Card } from '../../src/components/Card';
-import { DoseList, PENDING, isTaken } from '../../src/components/DoseDay';
+import { AddMedicineSheet } from '../../src/components/AddMedicineSheet';
+import { DoseList, isTaken } from '../../src/components/DoseDay';
 import { Banner, EmptyState, ErrorState, Loading } from '../../src/components/Misc';
 import { Meter, PressableScale } from '../../src/components/Motion';
+import { PillButton } from '../../src/components/PillButton';
 import { Text } from '../../src/components/Text';
 import {
   canActOn,
   useActiveProfile,
   useDoseAction,
   useDoseRange,
+  useHeldDoses,
+  useMemberPhone,
   useNow,
 } from '../../src/hooks/queries';
 import { tCount, useT } from '../../src/i18n';
@@ -30,8 +33,8 @@ import {
 /** The days the strip shows: a week back (what was taken) and the 14-day window ahead. */
 const PAST_DAYS = 7;
 const AHEAD_DAYS = 14;
-const CHIP_WIDTH = 60;
-const CHIP_GAP = 8;
+const CHIP_WIDTH = 46;
+const CHIP_GAP = 4;
 
 type DayState = 'none' | 'done' | 'missed' | 'open';
 
@@ -66,24 +69,31 @@ export default function Schedule() {
   const ahead = useDoseRange(profile?.id, today, AHEAD_DAYS);
   const act = useDoseAction(profile?.id);
   const [selected, setSelected] = useState(today);
+  const [adding, setAdding] = useState(false);
+  // A member's own phone adds nothing: that is the admin's.
+  const { member } = useMemberPhone();
   const strip = useRef<ComponentRef<typeof ScrollView>>(null);
 
   const days = useMemo(
     () => Array.from({ length: PAST_DAYS + AHEAD_DAYS }, (_, i) => shiftDateKey(pastFrom, i)),
     [pastFrom],
   );
-  const byDay = useMemo(() => {
-    const map = new Map<string, Dose[]>();
+  const loaded = useMemo(() => {
     // By id: a server without `from` answers both ranges from today, and a dose must show once.
     const unique = new Map(
       [...(past.data?.doses ?? []), ...(ahead.data?.doses ?? [])].map((d) => [d.id, d]),
     );
-    for (const d of unique.values()) {
+    return [...unique.values()];
+  }, [past.data, ahead.data]);
+  const all = useHeldDoses(loaded);
+  const byDay = useMemo(() => {
+    const map = new Map<string, Dose[]>();
+    for (const d of all) {
       const key = dhakaDateKey(d.dueAt);
       map.set(key, [...(map.get(key) ?? []), d]);
     }
     return map;
-  }, [past.data, ahead.data]);
+  }, [all]);
 
   // A day that scrolled out of the window (the app left open past midnight) falls back to today.
   const day = days.includes(selected) ? selected : today;
@@ -95,7 +105,14 @@ export default function Schedule() {
 
   const taken = doses.filter(isTaken).length;
   const missed = doses.filter((d) => d.status === 'MISSED' || d.status === 'SKIPPED').length;
-  const left = doses.filter((d) => PENDING.has(d.status)).length;
+  const canAct = canActOn(profile);
+  const note = isPast
+    ? t('schedule.pastNote')
+    : !isToday
+      ? t('schedule.futureNote')
+      : canAct
+        ? null
+        : t('home.viewerNote');
 
   const relative =
     day === today
@@ -122,12 +139,22 @@ export default function Schedule() {
       }
       showsVerticalScrollIndicator={false}
     >
-      <View style={{ gap: 2 }}>
-        <Text variant="displayLarge" accessibilityRole="header">
-          {t('schedule.title')}
-        </Text>
-        {profile ? (
-          <Text variant="bodyMedium">{t('schedule.subtitle', { name: profile.name })}</Text>
+      <View style={styles.head}>
+        <View style={{ flex: 1 }}>
+          <Text variant="headlineLarge" accessibilityRole="header">
+            {t('schedule.title')}
+          </Text>
+          {profile ? (
+            <Text variant="caption">{t('schedule.subtitle', { name: profile.name })}</Text>
+          ) : null}
+        </View>
+        {canAct && !member ? (
+          <PillButton
+            label={t('schedule.add')}
+            icon="plus"
+            accessibilityLabel={t('addMedicine.title')}
+            onPress={() => setAdding(true)}
+          />
         ) : null}
       </View>
 
@@ -166,7 +193,7 @@ export default function Schedule() {
                 {weekdayShort(at)}
               </Text>
               <Text
-                variant="titleLarge"
+                variant="titleMedium"
                 style={{ color: on ? colors.onPrimary : colors.onSurface }}
               >
                 {toBn(dhakaParts(at).day)}
@@ -181,52 +208,33 @@ export default function Schedule() {
           );
         })}
       </ScrollView>
-      <Text variant="caption">{t('schedule.window')}</Text>
 
-      <Card style={{ gap: 12 }}>
-        <View style={{ gap: 2 }}>
-          {relative ? (
-            <Text variant="labelSmall" style={{ color: colors.primary }}>
-              {relative}
-            </Text>
-          ) : null}
-          <Text variant="titleLarge">{formatDateBn(dateKeyInstant(day))}</Text>
-          <Text variant="bodyMedium">{tCount(t, 'schedule.medicines', doses.length)}</Text>
-        </View>
+      {/* The day in one line and a thin bar: the list below is what matters. */}
+      <View style={{ gap: 6 }}>
+        <Text variant="titleMedium">
+          {[relative, formatDateBn(dateKeyInstant(day))].filter(Boolean).join(' · ')}
+        </Text>
         {doses.length > 0 ? (
           <>
-            <Meter value={taken / doses.length} />
-            <View style={styles.stats}>
-              <Stat value={taken} label={t('schedule.taken')} color={colors.taken} />
-              {isPast || missed > 0 ? (
-                <Stat value={missed} label={t('schedule.missed')} color={colors.snooze} />
+            {day <= today ? <Meter value={taken / doses.length} height={4} /> : null}
+            <Text variant="caption">
+              {day > today
+                ? tCount(t, 'schedule.medicines', doses.length)
+                : t('schedule.takenOf', { n: toBn(taken), total: toBn(doses.length) })}
+              {missed > 0 ? (
+                <Text variant="caption" style={{ color: colors.snooze }}>
+                  {` · ${t('schedule.missedCount', { n: toBn(missed) })}`}
+                </Text>
               ) : null}
-              {isPast ? null : (
-                <Stat
-                  value={left}
-                  label={isToday ? t('schedule.left') : t('schedule.planned')}
-                  color={colors.onSurfaceVariant}
-                />
-              )}
-            </View>
+            </Text>
+            {note ? <Text variant="caption">{note}</Text> : null}
           </>
         ) : null}
-      </Card>
+      </View>
 
       {act.isError ? (
         <Banner icon="alert-circle-outline" text={errorMessage(act.error, t)} />
       ) : null}
-      {!isToday && doses.length > 0 ? (
-        <Banner
-          icon={isPast ? 'history' : 'calendar-clock-outline'}
-          tone="mint"
-          text={isPast ? t('schedule.pastNote') : t('schedule.futureNote')}
-        />
-      ) : null}
-      {isToday && !canActOn(profile) ? (
-        <Banner icon="eye-outline" text={t('home.viewerNote')} tone="mint" />
-      ) : null}
-
       {loading && doses.length === 0 ? (
         <Loading label={t('common.loading')} />
       ) : failed.isError && !failed.data ? (
@@ -234,41 +242,30 @@ export default function Schedule() {
       ) : doses.length === 0 ? (
         <EmptyState icon="calendar-blank-outline" title={t('schedule.empty')} />
       ) : (
-        <DoseList doses={doses} canAct={isToday && canActOn(profile)} now={now} act={act} />
+        <DoseList doses={doses} canAct={isToday && canAct} now={now} act={act} />
       )}
+
+      <AddMedicineSheet visible={adding} onClose={() => setAdding(false)} />
     </ScrollView>
   );
 }
 
-function Stat({ value, label, color }: { value: number; label: string; color: string }) {
-  return (
-    <View style={{ flex: 1, gap: 2 }}>
-      <Text variant="headlineMedium" style={{ color }}>
-        {toBn(value)}
-      </Text>
-      <Text variant="labelSmall">{label}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 20, paddingTop: 16, gap: 18, paddingBottom: 32 },
+  content: { paddingHorizontal: 20, paddingTop: 16, gap: 14, paddingBottom: 32 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   strip: { marginHorizontal: -20 },
   stripContent: { paddingHorizontal: 20, gap: CHIP_GAP },
   chip: {
     width: CHIP_WIDTH,
-    minHeight: MIN_TOUCH + 24,
-    borderRadius: radius.lg,
+    minHeight: MIN_TOUCH,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
-    paddingVertical: 8,
-    backgroundColor: colors.surfaceContainerLowest,
+    paddingVertical: 4,
     borderWidth: 1,
-    borderColor: colors.outlineVariant,
+    borderColor: 'transparent',
   },
   chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipToday: { borderColor: colors.primary, borderWidth: 2 },
-  dot: { width: 6, height: 6, borderRadius: 3 },
-  stats: { flexDirection: 'row', gap: 12 },
+  chipToday: { borderColor: colors.primary },
+  dot: { width: 5, height: 5, borderRadius: 2.5, marginTop: 2 },
 });

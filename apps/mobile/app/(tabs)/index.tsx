@@ -26,6 +26,7 @@ import {
   useCircle,
   useDoseAction,
   useHasPrescriptions,
+  useHeldDoses,
   useMemberPhone,
   useNow,
   usePremium,
@@ -81,13 +82,14 @@ export default function Home() {
   );
 
   // The query also brings tomorrow (for the device alarms): Home is about today.
-  const doses = useMemo(
+  const todays = useMemo(
     () =>
       (data?.doses ?? [])
         .filter((d) => dhakaDateKey(d.dueAt) === today)
         .sort((a, b) => a.dueAt.localeCompare(b.dueAt)),
     [data, today],
   );
+  const doses = useHeldDoses(todays);
   // The query also brings tomorrow: with nothing today, the first dose still to come.
   const nextLater = useMemo(
     () =>
@@ -247,7 +249,8 @@ export default function Home() {
       </Enter>
 
       <DoseSheet
-        dose={sheet?.dose ?? null}
+        // The live one, so the open sheet follows its answer and Undo.
+        dose={sheet ? (doses.find((d) => d.id === sheet.dose.id) ?? sheet.dose) : null}
         skip={sheet?.skip}
         canAct={canAct}
         now={now}
