@@ -27,12 +27,17 @@ import { toBn } from '../utils/bangla';
 import { dhakaParts } from '../utils/dates';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
+import { TipSketch } from './TipSketch';
 
 /** How long a tip stays before the next slides in on its own. */
 const AUTO_MS = 7000;
 /** A swipe past this share of the card's width, or this fast, moves to the next tip. */
 const SWIPE_SHARE = 0.25;
 const SWIPE_VELOCITY = 600;
+const CARD_PAD = 18;
+/** Space between a tip's text and its sketch, and the least height a sketch gets (longest tip). */
+const SKETCH_GAP = 10;
+const SKETCH_MIN_H = 76;
 
 /** A picture for each tip (by its id); the light bulb stands in for one without. */
 const TIP_ICONS: Record<string, IconName> = {
@@ -219,14 +224,20 @@ export function TipCard({ now }: { now: number }) {
     ),
   }));
 
-  // The text area keeps the height of the longest tip, so the card never jumps as tips change.
-  const [textH, setTextH] = useState(0);
-  const heights = useRef<number[]>([]);
+  // The body keeps the height of the longest tip plus a sketch, so the card never jumps as tips
+  // change; a shorter tip leaves its sketch more room. Known once every tip has been measured.
+  const [innerW, setInnerW] = useState(0);
+  const [textHeights, setTextHeights] = useState<number[]>([]);
+  const measured = useRef<number[]>([]);
   const measure = (i: number, h: number) => {
-    heights.current[i] = h;
-    const tallest = Math.max(...heights.current.filter(Boolean));
-    if (tallest !== textH) setTextH(tallest);
+    if (measured.current[i] === h) return;
+    measured.current[i] = h;
+    if (measured.current.filter(Boolean).length === TIPS.length) {
+      setTextHeights([...measured.current]);
+    }
   };
+  const bodyH = textHeights.length ? Math.max(...textHeights) + SKETCH_GAP + SKETCH_MIN_H : 0;
+  const sketchH = bodyH ? bodyH - textHeights[index]! - SKETCH_GAP : 0;
 
   const position = t('tips.position', { n: toBn(index + 1), total: toBn(TIPS.length) });
   const onAction = (e: AccessibilityActionEvent) => {
@@ -238,7 +249,10 @@ export function TipCard({ now }: { now: number }) {
     <GestureDetector gesture={pan}>
       <View
         style={styles.tip}
-        onLayout={(e) => (width.value = e.nativeEvent.layout.width)}
+        onLayout={(e) => {
+          width.value = e.nativeEvent.layout.width;
+          setInnerW(e.nativeEvent.layout.width - CARD_PAD * 2);
+        }}
         accessible
         accessibilityRole="adjustable"
         accessibilityLabel={`${t('tips.today')}. ${
@@ -259,14 +273,23 @@ export function TipCard({ now }: { now: number }) {
           </Text>
         </View>
 
-        <View style={textH ? { height: textH } : null}>
-          <Animated.View style={[styles.body, slide]}>
-            <Text variant="bodyLarge" style={[styles.tipTitle, { color: ink }]}>
-              {lang === 'en' ? tip.titleEn : tip.title}
-            </Text>
-            <Text variant="bodyLarge" style={{ color: colors.onSurface }}>
-              {lang === 'en' ? tip.textEn : tip.text}
-            </Text>
+        <View style={bodyH ? { height: bodyH } : null}>
+          <Animated.View style={slide}>
+            <View style={styles.body}>
+              <Text variant="bodyLarge" style={[styles.tipTitle, { color: ink }]}>
+                {lang === 'en' ? tip.titleEn : tip.title}
+              </Text>
+              <Text variant="bodyLarge" style={{ color: colors.onSurface }}>
+                {lang === 'en' ? tip.textEn : tip.text}
+              </Text>
+            </View>
+            <View
+              style={styles.sketch}
+              pointerEvents="none"
+              importantForAccessibility="no-hide-descendants"
+            >
+              <TipSketch id={tip.id} ink={ink} width={innerW} height={sketchH} />
+            </View>
           </Animated.View>
           {/* Every tip laid out unseen at the card's width, to find the tallest. */}
           <View style={styles.measure} pointerEvents="none" aria-hidden>
@@ -301,7 +324,7 @@ export function TipCard({ now }: { now: number }) {
 const styles = StyleSheet.create({
   tip: {
     borderRadius: radius.xl,
-    padding: 18,
+    padding: CARD_PAD,
     gap: 10,
     overflow: 'hidden',
   },
@@ -314,6 +337,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   body: { gap: 4 },
+  sketch: { marginTop: SKETCH_GAP },
   tipTitle: { fontWeight: '600' },
   measure: { position: 'absolute', left: 0, right: 0, top: 0, opacity: 0 },
   measureText: { position: 'absolute', left: 0, right: 0, top: 0 },
