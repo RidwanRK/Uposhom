@@ -104,7 +104,7 @@ with C's built-in samples, so they work locally; on the server the keys in `.env
 | `POST /symptoms/journal`                                                               | C's journal with the red-flag guard first. A finished journal is kept; its summary id is used by the doctor summary.                            |
 | `POST /summaries/doctor`                                                               | Premium, or a paid credit: otherwise `402 PAYMENT_REQUIRED`, message `DOCTOR_SUMMARY`.                                                          |
 | `POST /voice/transcribe` (multipart `audio`), `POST /voice/query`                      | The query answers from that profile's real doses and is traced for the admin screen.                                                            |
-| `GET /insights/:profileId`                                                             | Patterns are locked on Free.                                                                                                                    |
+| `GET /insights/:profileId`                                                             | Patterns are locked on Free. A `PRESCRIPTION` entry has `scanned: true` when it came from a scan, and no `scanned` when it was typed in.                                                                                                                    |
 | `GET /drugs/search?q=`, `GET /drugs/generics?brand=`                                   | DGDA catalogue, Latin or Bangla.                                                                                                                |
 | `GET /pharmacies?lat=&lng=&area=&drugId=&radiusKm=`                                    | Pharmacy accounts' stores. With `drugId`, only stores that have it in stock, as their owners set it.                                            |
 | `GET /pharmacies/me`, `PUT /pharmacies/me/profile`, `PUT /pharmacies/me/stock/:drugId` | Pharmacy accounts only (`403` otherwise).                                                                                                       |
@@ -112,4 +112,4 @@ with C's built-in samples, so they work locally; on the server the keys in `.env
 | `PUT /pharmacies/me/stock`                                                             | The reviewed list, up to 2,000 medicines. Adds or updates; `404` and nothing saved if an id is not in the catalogue.                            |
 | `GET` / `PUT /account/settings`                                                        | `smsReminders: false` stops reminder SMS (the phone's alarm still rings); `discreetSms` leaves medicine names out of SMS.                       |
 
-Uploads are limited to 8 MB. Photos are not stored yet (no object storage).
+Uploads are limited to 8 MB. Photos are not stored on the server (no object storage): the phone that scanned a prescription keeps its photo for "View prescription".

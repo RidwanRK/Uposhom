@@ -54,4 +54,8 @@ export const DOMAIN_MIGRATIONS: Migration[] = [
     id: '0012_dose_times_quick_take',
     sql: 'ALTER TABLE "prescription_items" ADD COLUMN "dose_times" jsonb;--> statement-breakpoint\nALTER TABLE "prescriptions" ADD COLUMN "quick_take" boolean DEFAULT false NOT NULL;',
   },
+  {
+    id: '0013_prescription_scanned',
+    sql: 'ALTER TABLE "prescriptions" ADD COLUMN "scanned" boolean DEFAULT false NOT NULL;--> statement-breakpoint\n-- Rows from before this column: a scan is saved as a draft first and confirmed later, while medicines\n-- typed in by hand are created and confirmed at the same instant.\nUPDATE "prescriptions" SET "scanned" = true WHERE "confirmed_at" IS NULL OR "created_at" < "confirmed_at";',
+  },
 ];

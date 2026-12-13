@@ -769,8 +769,33 @@ describe('insights', () => {
       (await t.h.api(t.user, 'GET', `/insights/${t.self.id}`)).json(),
     );
     expect(after.timeline).toHaveLength(1);
-    expect(after.timeline[0]).toMatchObject({ kind: 'PRESCRIPTION' });
+    expect(after.timeline[0]).toMatchObject({ kind: 'PRESCRIPTION', scanned: true });
     expect(after.timeline[0]!.title).toContain('Seclo');
+    await t.h.app.close();
+  });
+
+  it('does not call medicines typed in by hand a scanned prescription', async () => {
+    const t = await setup();
+    const typed = await t.h.api(t.user, 'POST', '/prescriptions/new/confirm', {
+      profileId: t.self.id,
+      items: [
+        {
+          brandName: 'Napa',
+          dosageStrength: '500mg',
+          form: 'Tablet',
+          parsedPattern: '1+0+1',
+          mealRelation: 'PC',
+          durationDays: 3,
+          isCritical: false,
+        },
+      ],
+    });
+    expect(typed.statusCode, typed.body).toBe(201);
+    const { timeline } = insightsResponse.parse(
+      (await t.h.api(t.user, 'GET', `/insights/${t.self.id}`)).json(),
+    );
+    expect(timeline).toHaveLength(1);
+    expect(timeline[0]).not.toHaveProperty('scanned');
     await t.h.app.close();
   });
 });

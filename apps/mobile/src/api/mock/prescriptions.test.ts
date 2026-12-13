@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   attachablePrescriptionsResponse,
   confirmResponse,
+  insightsResponse,
   prescriptionSummary,
   prescriptionsResponse,
   quickDoseResponse,
@@ -146,6 +147,13 @@ describe('mock prescriptions', () => {
     const saved = await list();
     expect(saved).toHaveLength(before + 1);
     expect(saved[0]!.items[0]!.times).toEqual(['10:15', '16:40']);
+
+    // Typed in by hand, so the history does not call it a scanned prescription.
+    const { timeline } = insightsResponse.parse(
+      (await call('GET', `/insights/${self}`, token)).json,
+    );
+    expect(timeline.find((e) => e.title === 'Testamin')).not.toHaveProperty('scanned');
+    expect(timeline.some((e) => e.scanned)).toBe(true);
 
     const quick = await call('POST', `/profiles/${self}/quick-dose`, token, { brandName: 'Napa' });
     expect(quick.status).toBe(201);

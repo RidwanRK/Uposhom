@@ -529,7 +529,7 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
     },
     items: {
       async confirmedForProfile(profileId, since) {
-        const out: Array<{ item: PrescriptionItemRecord; confirmedAt: Date; active: boolean }> = [];
+        const out: Awaited<ReturnType<DomainStore['items']['confirmedForProfile']>> = [];
         for (const it of items.values()) {
           const pre = prescriptions.get(it.prescriptionId);
           if (!pre || pre.profileId !== profileId || pre.status !== 'CONFIRMED') continue;
@@ -539,6 +539,7 @@ export function createMemoryDomainStore(): DomainStore & { logs: DoseLogRecord[]
             item: copy(it),
             confirmedAt: pre.confirmedAt,
             active: pre.stoppedAt === null,
+            scanned: pre.scanned === true,
           });
         }
         return out.sort(

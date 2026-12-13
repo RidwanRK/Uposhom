@@ -1,19 +1,17 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { AttachablePrescription } from '@uposhom/shared';
-import { usePrescription } from '../hooks/queries';
 import { tCount, useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { BORDER_WIDTH, MIN_TOUCH, radius } from '../theme/spacing';
-import { toBn } from '../utils/bangla';
 import { formatShortDateBn } from '../utils/dates';
-import { takenWhen } from '../utils/doseTimes';
 import { BottomSheet } from './BottomSheet';
 import { Button } from './Button';
 import { Card } from './Card';
 import { Icon } from './Icon';
-import { ErrorState, IconTile, Loading } from './Misc';
+import { IconTile } from './Misc';
 import { PressableScale } from './Motion';
+import { PrescriptionDetails } from './PrescriptionDetails';
 import { Text } from './Text';
 
 /**
@@ -113,7 +111,7 @@ export function PrescriptionPicker({
         }
       >
         {viewing ? (
-          <Details prescription={viewing} title={title(viewing)} />
+          <PrescriptionDetails id={viewing.id} title={title(viewing)} />
         ) : (
           prescriptions.map((p) => (
             <PressableScale
@@ -144,44 +142,6 @@ export function PrescriptionPicker({
   );
 }
 
-/** What is in one prescription: who wrote it and every medicine with how it is taken. */
-function Details({ prescription, title }: { prescription: AttachablePrescription; title: string }) {
-  const t = useT();
-  const { data, isLoading, isError, error, refetch } = usePrescription(prescription.id);
-  const notes = data?.clinicalNotes;
-  return (
-    <View style={{ gap: 12 }}>
-      <View style={{ gap: 2 }}>
-        <Text variant="titleMedium">{title}</Text>
-        {notes?.doctorName ? (
-          <Text variant="bodyMedium">
-            {[notes.doctorName, notes.specialty].filter(Boolean).join(' · ')}
-          </Text>
-        ) : null}
-        {notes?.diagnosis ? (
-          <Text variant="caption">
-            {t('rx.summaryDiagnosis')}: {notes.diagnosis}
-          </Text>
-        ) : null}
-      </View>
-      {isLoading ? <Loading label={t('common.loading')} /> : null}
-      {isError ? <ErrorState error={error} onRetry={() => void refetch()} /> : null}
-      {data?.items.map((m, i) => (
-        <View key={i} style={styles.medicine}>
-          <Text variant="bodyLarge" color="onSurface">
-            {[m.brandName, m.strength].filter(Boolean).join(' ')}
-          </Text>
-          <Text variant="caption">
-            {[takenWhen(t, m), m.durationDays ? t('rx.days', { n: toBn(m.durationDays) }) : null]
-              .filter(Boolean)
-              .join(' · ')}
-          </Text>
-        </View>
-      ))}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   row: {
     minHeight: MIN_TOUCH + 8,
@@ -193,12 +153,5 @@ const styles = StyleSheet.create({
     borderWidth: BORDER_WIDTH,
     borderColor: colors.outlineVariant,
     backgroundColor: colors.surfaceContainerLowest,
-  },
-  medicine: {
-    gap: 2,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: radius.md,
-    backgroundColor: colors.surfaceContainerLow,
   },
 });

@@ -300,6 +300,7 @@ export function createFeatureService(deps: FeatureDeps) {
         confirmedBy: null,
         confirmedAt: null,
         stoppedAt: null,
+        scanned: true,
         clinicalNotes: result.clinicalNotes ?? null,
         summary: null,
         createdAt: now,
@@ -838,14 +839,18 @@ export function createFeatureService(deps: FeatureDeps) {
       });
     }
     const catalog = loadDgdaCatalog();
-    const byPrescription = new Map<string, { date: string; names: string[]; cls?: string }>();
-    for (const { item, confirmedAt } of await store.items.confirmedForProfile(
+    const byPrescription = new Map<
+      string,
+      { date: string; names: string[]; scanned: boolean; cls?: string }
+    >();
+    for (const { item, confirmedAt, scanned } of await store.items.confirmedForProfile(
       profileId,
       new Date(deps.now().getTime() - 365 * DAY),
     )) {
       const entry = byPrescription.get(item.prescriptionId) ?? {
         date: toDhakaDate(confirmedAt.getTime()),
         names: [],
+        scanned,
       };
       entry.names.push(medicineLabel(item));
       const brand = item.brandName.toLowerCase();
@@ -861,6 +866,7 @@ export function createFeatureService(deps: FeatureDeps) {
         date: e.date,
         kind: 'PRESCRIPTION',
         title: e.names.join(', '),
+        ...(e.scanned ? { scanned: true } : {}),
         ...(e.cls ? { therapeuticClass: e.cls } : {}),
       });
     }

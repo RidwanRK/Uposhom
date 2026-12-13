@@ -5,6 +5,11 @@ export const timelineEntry = z.object({
   date: z.string(), // yyyy-mm-dd
   kind: z.enum(['SYMPTOM', 'PRESCRIPTION']),
   title: z.string(),
+  /**
+   * PRESCRIPTION entries only: true when its medicines were read from a scanned prescription. Absent
+   * for medicines typed in by hand, which the app shows as plain medicines.
+   */
+  scanned: z.boolean().optional(),
   therapeuticClass: z.string().optional(),
 });
 export type TimelineEntry = z.infer<typeof timelineEntry>;
