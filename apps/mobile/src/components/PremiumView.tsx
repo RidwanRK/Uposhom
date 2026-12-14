@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { api } from '../api/endpoints';
 import { BottomSheet } from '../components/BottomSheet';
@@ -40,6 +41,10 @@ export function PremiumView() {
   const [message, setMessage] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [askCode, setAskCode] = useState(false);
+  // The server keeps saying CANCELLED until the next subscription, so the notice is tied to the
+  // cancellation made here: it goes on refresh, and on leaving (the pharmacy tab stays mounted).
+  const [justCancelled, setJustCancelled] = useState(false);
+  useFocusEffect(useCallback(() => () => setJustCancelled(false), []));
 
   const status = data?.status ?? 'INACTIVE';
 
@@ -56,6 +61,7 @@ export function PremiumView() {
   const codeAccepted = async () => {
     setAskCode(false);
     setMessage(null);
+    setJustCancelled(false);
     try {
       await refetch();
     } catch (e) {
@@ -65,9 +71,11 @@ export function PremiumView() {
 
   const cancel = async () => {
     setConfirmCancel(false);
+    setMessage(null);
     setBusy(true);
     try {
       await api.billing.unsubscribe();
+      setJustCancelled(true);
       await refetch();
       invalidateSubscriptionDependents(qc);
       setAgreed(false);
@@ -101,6 +109,17 @@ export function PremiumView() {
   const amount = toBn(Number.isFinite(price) && price > 0 ? price : 30);
   const consent = t('premium.consent', { amount });
 
+  // Shown beside whichever button failed: subscribing or cancelling.
+  const errorText = message ? (
+    <Text
+      variant="bodyMedium"
+      style={{ color: colors.emergency }}
+      accessibilityLiveRegion="assertive"
+    >
+      {message}
+    </Text>
+  ) : null;
+
   return (
     <View style={{ gap: 16 }}>
       <View style={styles.hero}>
@@ -121,6 +140,7 @@ export function PremiumView() {
       {status === 'ACTIVE' ? (
         <>
           <Banner icon="check-decagram" tone="mint" text={t('premium.active')} />
+          {errorText}
           <Button
             label={t('premium.cancel')}
             variant="secondary"
@@ -136,7 +156,7 @@ export function PremiumView() {
         </>
       ) : (
         <>
-          {status === 'CANCELLED' ? (
+          {justCancelled && status === 'CANCELLED' ? (
             <Banner icon="information-outline" tone="mint" text={t('premium.cancelled')} />
           ) : null}
           <Card style={{ gap: 12 }}>
@@ -171,15 +191,7 @@ export function PremiumView() {
               </Text>
             </Pressable>
           </Card>
-          {message ? (
-            <Text
-              variant="bodyMedium"
-              style={{ color: colors.emergency }}
-              accessibilityLiveRegion="assertive"
-            >
-              {message}
-            </Text>
-          ) : null}
+          {errorText}
           <Button
             label={t('premium.confirm', { amount })}
             disabled={!agreed}
