@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState, BackHandler, View } from 'react-native';
 import { Button } from '../src/components/Button';
@@ -103,6 +104,7 @@ export default function Alarm() {
         </>
       }
     >
+      <StatusBar style="dark" />
       <Halo icon="alarm" tint="sun" size={150} />
       <Text variant="headlineMedium" style={{ textAlign: 'center' }} accessibilityRole="header">
         {t('notif.title')}
