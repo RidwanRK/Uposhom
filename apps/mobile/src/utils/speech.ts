@@ -5,9 +5,13 @@ const BANGLA = /[ঀ-৿]/;
  * The text-to-speech language for a piece of text: Bangla when it has any Bangla letters, English
  * otherwise. Server text (questions, answers) can be Bangla even while the app is in English, so the
  * language comes from the text itself, not the app setting.
+ *
+ * Bare language codes on purpose: expo-speech on Android passes this to
+ * `Locale.Builder().setLanguage()`, which rejects a region ("bn-BD") and silently falls back to the
+ * phone's own language. An English voice then reads Bangla text as silence.
  */
-export function speechLanguage(text: string): 'bn-BD' | 'en-US' {
-  return BANGLA.test(text) ? 'bn-BD' : 'en-US';
+export function speechLanguage(text: string): 'bn' | 'en' {
+  return BANGLA.test(text) ? 'bn' : 'en';
 }
 
 /**
