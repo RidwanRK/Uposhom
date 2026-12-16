@@ -3,15 +3,15 @@ import { speakableText, speechLanguage } from './speech';
 
 describe('speechLanguage', () => {
   it('reads Bangla text in Bangla', () => {
-    expect(speechLanguage('জ্বর কতদিন ধরে?')).toBe('bn-BD');
+    expect(speechLanguage('জ্বর কতদিন ধরে?')).toBe('bn');
   });
 
   it('reads mixed text with any Bangla in Bangla', () => {
-    expect(speechLanguage('Napa খাচ্ছেন?')).toBe('bn-BD');
+    expect(speechLanguage('Napa খাচ্ছেন?')).toBe('bn');
   });
 
   it('reads English text in English', () => {
-    expect(speechLanguage('How long have you had the fever?')).toBe('en-US');
+    expect(speechLanguage('How long have you had the fever?')).toBe('en');
   });
 });
 
