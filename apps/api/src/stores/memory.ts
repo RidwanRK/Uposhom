@@ -3,6 +3,7 @@ import { RETENTION } from '../ops/retention.js';
 import type {
   ChargeRecord,
   ConsentRecord,
+  OptOutStore,
   SubscriptionRecord,
   OtpSessionRecord,
   SessionRecord,
@@ -34,7 +35,10 @@ export function createMemoryStores(): Stores {
   const seen = new Map<string, number>();
   const hits = new Map<string, number[]>();
   const smsLog = new Map<string, SmsLogRecord>();
-  const suppressed = new Map<string, SuppressionReason>();
+  const suppressed = new Map<
+    string,
+    { reason: SuppressionReason; source: Parameters<OptOutStore['suppress']>[0]['source'] }
+  >();
 
   const newUser = (input: {
     email?: string | null;
@@ -461,16 +465,24 @@ export function createMemoryStores(): Stores {
 
     optOuts: {
       async suppress(input) {
-        // STOP outranks the others: it is a withdrawn consent, not a delivery problem.
-        if (suppressed.get(input.subscriberId) !== 'STOP') {
-          suppressed.set(input.subscriberId, input.reason);
+        // STOP outranks the others: it is a withdrawn consent, not a delivery problem. A person's
+        // own STOP also takes over one that came from a notification.
+        const current = suppressed.get(input.subscriberId);
+        const own = input.reason === 'STOP' && input.source !== 'NOTIFICATION';
+        if (current?.reason !== 'STOP' || (current.source === 'NOTIFICATION' && own)) {
+          suppressed.set(input.subscriberId, { reason: input.reason, source: input.source });
         }
       },
       async suppressionFor(subscriberId) {
-        return suppressed.get(subscriberId) ?? null;
+        return suppressed.get(subscriberId)?.reason ?? null;
       },
       async clearStop(subscriberId) {
-        if (suppressed.get(subscriberId) === 'STOP') suppressed.delete(subscriberId);
+        if (suppressed.get(subscriberId)?.reason === 'STOP') suppressed.delete(subscriberId);
+      },
+      async clearNotificationStop(subscriberId) {
+        const current = suppressed.get(subscriberId);
+        if (current?.reason !== 'STOP' || current.source !== 'NOTIFICATION') return false;
+        return suppressed.delete(subscriberId);
       },
     },
 

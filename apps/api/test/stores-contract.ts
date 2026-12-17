@@ -817,6 +817,39 @@ export function storesContract(label: string, make: () => Promise<StoresUnderTes
         await s.optOuts.clearStop(uniq('tel:880')); // unknown number: nothing happens
       }));
 
+    it('opt-outs: clearNotificationStop lifts only a STOP that came from a notification', () =>
+      withStores(async (s) => {
+        const stop = (id: string, source: 'SMS' | 'APP' | 'NOTIFICATION', n: number) =>
+          s.optOuts.suppress({ subscriberId: id, reason: 'STOP', source }, at(n));
+
+        const operator = uniq('tel:880');
+        await stop(operator, 'NOTIFICATION', 0);
+        expect(await s.optOuts.clearNotificationStop(operator)).toBe(true);
+        expect(await s.optOuts.suppressionFor(operator)).toBeNull();
+        expect(await s.optOuts.clearNotificationStop(operator)).toBe(false);
+
+        // The person's own STOP stays, whichever of the two arrived first.
+        const ownFirst = uniq('tel:880');
+        await stop(ownFirst, 'SMS', 0);
+        await stop(ownFirst, 'NOTIFICATION', 1);
+        expect(await s.optOuts.clearNotificationStop(ownFirst)).toBe(false);
+        expect(await s.optOuts.suppressionFor(ownFirst)).toBe('STOP');
+
+        const ownLast = uniq('tel:880');
+        await stop(ownLast, 'NOTIFICATION', 0);
+        await stop(ownLast, 'APP', 1);
+        expect(await s.optOuts.clearNotificationStop(ownLast)).toBe(false);
+        expect(await s.optOuts.suppressionFor(ownLast)).toBe('STOP');
+
+        const blocked = uniq('tel:880');
+        await s.optOuts.suppress(
+          { subscriberId: blocked, reason: 'BLOCKED', source: 'SYSTEM' },
+          at(0),
+        );
+        expect(await s.optOuts.clearNotificationStop(blocked)).toBe(false);
+        expect(await s.optOuts.suppressionFor(blocked)).toBe('BLOCKED');
+      }));
+
     it('rate limit: allows up to the limit, then refuses with a retry time; the window slides; races are safe', () =>
       withStores(async (s) => {
         const key = uniq('rl');

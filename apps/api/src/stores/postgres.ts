@@ -698,13 +698,16 @@ export function createPostgresStores(pool: Pool, phone: PhoneCrypto): Stores {
 
     optOuts: {
       async suppress(input, now) {
-        // STOP outranks the other reasons: a withdrawn consent is never downgraded.
+        // STOP outranks the other reasons: a withdrawn consent is never downgraded. A person's own
+        // STOP also takes over one that came from a notification.
         await pool.query(
           `INSERT INTO sms_opt_outs (subscriber_id, reason, source, created_at)
            VALUES ($1, $2, $3, $4)
            ON CONFLICT (subscriber_id) DO UPDATE
              SET reason = EXCLUDED.reason, source = EXCLUDED.source
-             WHERE sms_opt_outs.reason <> 'STOP'`,
+             WHERE sms_opt_outs.reason <> 'STOP'
+                OR (sms_opt_outs.source = 'NOTIFICATION'
+                    AND EXCLUDED.reason = 'STOP' AND EXCLUDED.source <> 'NOTIFICATION')`,
           [input.subscriberId, input.reason, input.source, now],
         );
       },
@@ -719,6 +722,14 @@ export function createPostgresStores(pool: Pool, phone: PhoneCrypto): Stores {
         await pool.query("DELETE FROM sms_opt_outs WHERE subscriber_id = $1 AND reason = 'STOP'", [
           subscriberId,
         ]);
+      },
+      async clearNotificationStop(subscriberId) {
+        const { rowCount } = await pool.query(
+          `DELETE FROM sms_opt_outs
+           WHERE subscriber_id = $1 AND reason = 'STOP' AND source = 'NOTIFICATION'`,
+          [subscriberId],
+        );
+        return (rowCount ?? 0) > 0;
       },
     },
 
