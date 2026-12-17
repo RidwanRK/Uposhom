@@ -11,6 +11,8 @@ import { Icon } from '../../src/components/Icon';
 import { Disclaimer, ErrorState, Loading } from '../../src/components/Misc';
 import { Screen } from '../../src/components/Screen';
 import { Text } from '../../src/components/Text';
+import { TourTarget } from '../../src/components/TourTarget';
+import { useGuide } from '../../src/hooks/useGuide';
 import { qk } from '../../src/hooks/queries';
 import { useT } from '../../src/i18n';
 import { colors } from '../../src/theme/colors';
@@ -26,6 +28,7 @@ export default function ReportDetail() {
     queryKey: qk.report(String(id)),
     queryFn: () => api.reports.get(String(id)),
   });
+  useGuide('report', !!data?.values.length);
 
   return (
     <>
@@ -38,8 +41,8 @@ export default function ReportDetail() {
             <Text variant="bodyLarge">
               {data.center} · {formatShortDateBn(`${data.date}T12:00:00+06:00`)}
             </Text>
-            {data.values.map((v) => (
-              <Metric key={v.test} v={v} />
+            {data.values.map((v, i) => (
+              <Metric key={v.test} v={v} guided={i === 0} />
             ))}
             <Disclaimer text={t('report.disclaimer')} />
           </>
@@ -49,7 +52,7 @@ export default function ReportDetail() {
   );
 }
 
-function Metric({ v }: { v: ReportValue }) {
+function Metric({ v, guided }: { v: ReportValue; guided: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(v.flag !== 'NORMAL');
   const flag =
@@ -82,17 +85,19 @@ function Metric({ v }: { v: ReportValue }) {
         ({t('report.range')}: {toBn(v.printedRange)})
       </Text>
       <Badge tone={flag.tone} icon={flag.icon} label={flag.label} />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen((o) => !o)}
-        style={{ minHeight: MIN_TOUCH, flexDirection: 'row', alignItems: 'center', gap: 8 }}
-      >
-        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={26} color="primary" />
-        <Text variant="titleLarge">
-          {t('report.explain')}
-        </Text>
-      </Pressable>
+      <TourTarget id="report.explain" when={guided}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: open }}
+          onPress={() => setOpen((o) => !o)}
+          style={{ minHeight: MIN_TOUCH, flexDirection: 'row', alignItems: 'center', gap: 8 }}
+        >
+          <Icon name={open ? 'chevron-up' : 'chevron-down'} size={26} color="primary" />
+          <Text variant="titleLarge">
+            {t('report.explain')}
+          </Text>
+        </Pressable>
+      </TourTarget>
       {open ? (
         <View style={{ backgroundColor: colors.tintMint, padding: 14, borderRadius: 14 }}>
           <Text variant="bodyLarge" color="onSurface">

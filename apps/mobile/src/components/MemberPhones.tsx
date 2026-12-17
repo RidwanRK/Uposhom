@@ -16,6 +16,7 @@ import { Chip } from './Chip';
 import { IconTile, SectionTitle } from './Misc';
 import { Text } from './Text';
 import { useNotify } from './Toast';
+import { TourTarget } from './TourTarget';
 
 const key = (profileId: string) => ['memberDevices', profileId] as const;
 
@@ -127,12 +128,14 @@ export function MemberPhones({ profile, others }: { profile: Profile; others: Pr
       ))}
       {pending ? <Text variant="caption">{t('member.pendingNote')}</Text> : null}
 
-      <Button
-        label={connected.length ? t('member.connectAnother') : t('member.getCode')}
-        icon="cellphone-link"
-        variant="secondary"
-        onPress={() => show({ kind: 'create' })}
-      />
+      <TourTarget id="profile.phone">
+        <Button
+          label={connected.length ? t('member.connectAnother') : t('member.getCode')}
+          icon="cellphone-link"
+          variant="secondary"
+          onPress={() => show({ kind: 'create' })}
+        />
+      </TourTarget>
 
       <BottomSheet
         visible={open}

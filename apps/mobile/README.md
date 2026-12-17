@@ -60,3 +60,13 @@ Dhaka areas (Dhanmondi, Mirpur, Gulshan, Uttara, Mohammadpur, Farmgate).
 Nothing here has run on a real phone: Notifee exact alarms with the app closed and after a reboot, the
 camera, audio recording, text-to-speech and the PDF share sheet all need a device test (Master Plan
 section 17 D). The support contact in `src/i18n/bn.ts` is a placeholder until the real one is decided.
+
+## Button guide
+
+The first time someone who has just signed up (or connected a member's phone) opens the app, it lights up one real button at a time and says what it is for; tapping that
+button goes on. People who already had an account are never shown it unasked. Other screens show their own short guide the first time they are opened. "How to use
+the app" in the menu (Settings for a pharmacy) runs it again.
+
+To add a button: wrap it in `<TourTarget id="...">`, add a step in `src/data/guides.ts`, and write its
+text in `src/i18n/guide.bn.ts` and `guide.en.ts`. A new screen also calls `useGuide('...')`.
+`guides.test.ts` fails when a step points at a button that is not there.

@@ -21,7 +21,7 @@ import { formAndStrengthBn, medicineNames } from '../utils/drug';
 import { BottomSheet } from './BottomSheet';
 import { Button } from './Button';
 import { BUCKET_TINT, formIcon } from './DoseCard';
-import { PENDING, groupByBucket, isTaken } from './DoseDay';
+import { PENDING, answerable, groupByBucket, isTaken } from './DoseDay';
 import { Icon } from './Icon';
 import { IconTile } from './Misc';
 import { PressableScale } from './Motion';
@@ -116,9 +116,6 @@ interface Slot {
 function medsLabel(t: ReturnType<typeof useT>, n: number): string {
   return tCount(t, 'home.arcMeds', n);
 }
-
-/** Still to answer, and open for an answer now (from 30 minutes before it is due). */
-const answerable = (d: Dose, now: number) => PENDING.has(d.status) && now >= doseOpensAt(d.dueAt);
 
 /**
  * Home's header, as wide as the screen: the day as the sun's path across a live sky. The sky, the

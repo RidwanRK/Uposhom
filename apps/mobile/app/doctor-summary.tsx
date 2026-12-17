@@ -12,6 +12,8 @@ import { Banner, Disclaimer, EmptyState, Loading } from '../src/components/Misc'
 import { Screen } from '../src/components/Screen';
 import { Segmented } from '../src/components/Segmented';
 import { Text } from '../src/components/Text';
+import { TourTarget } from '../src/components/TourTarget';
+import { useGuide } from '../src/hooks/useGuide';
 import { useActiveProfile } from '../src/hooks/queries';
 import { usePaymentGate } from '../src/hooks/usePaymentGate';
 import { useT } from '../src/i18n';
@@ -104,6 +106,7 @@ export default function DoctorSummaryScreen() {
         })
       : '';
   const emptyPeriod = !!summary?.entries && summary.entries.length === 0;
+  useGuide('summary', !!summary && !emptyPeriod);
 
   const view = async () => {
     setPdfBusy('view');
@@ -142,7 +145,7 @@ export default function DoctorSummaryScreen() {
           summary && !emptyPeriod ? (
             // Side by side: both are equal choices for the same summary.
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <View style={{ flex: 1 }}>
+              <TourTarget id="summary.share" style={{ flex: 1 }}>
                 <Button
                   label={t('doctorSummary.share')}
                   icon="share-variant"
@@ -150,28 +153,30 @@ export default function DoctorSummaryScreen() {
                   loading={pdfBusy === 'share'}
                   onPress={share}
                 />
-              </View>
-              <View style={{ flex: 1 }}>
+              </TourTarget>
+              <TourTarget id="summary.view" style={{ flex: 1 }}>
                 <Button
                   label={t('doctorSummary.view')}
                   icon="file-pdf-box"
                   loading={pdfBusy === 'view'}
                   onPress={view}
                 />
-              </View>
+              </TourTarget>
             </View>
           ) : undefined
         }
       >
-        <Segmented
-          value={scope}
-          onChange={setScope}
-          options={[
-            ...(summaryId ? [{ value: 'one' as const, label: t('doctorSummary.scopeOne') }] : []),
-            { value: '7' as const, label: t('doctorSummary.scopeWeek') },
-            { value: '30' as const, label: t('doctorSummary.scopeMonth') },
-          ]}
-        />
+        <TourTarget id="summary.range">
+          <Segmented
+            value={scope}
+            onChange={setScope}
+            options={[
+              ...(summaryId ? [{ value: 'one' as const, label: t('doctorSummary.scopeOne') }] : []),
+              { value: '7' as const, label: t('doctorSummary.scopeWeek') },
+              { value: '30' as const, label: t('doctorSummary.scopeMonth') },
+            ]}
+          />
+        </TourTarget>
         {loading ? <Loading label={t('doctorSummary.generating')} /> : null}
         {message ? <Banner icon="alert-circle-outline" text={message} /> : null}
         {!loading && !summary && !message ? (

@@ -1,5 +1,8 @@
+import { guideBn } from './guide.bn';
+
 /** Bangla strings (default and only language). Wording follows design.md. */
 export const bn = {
+  guide: guideBn,
   common: {
     ok: 'ঠিক আছে',
     openSettings: 'সেটিংস খুলুন',

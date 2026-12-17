@@ -24,6 +24,8 @@ import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
 import { TimeStepper } from '../../src/components/TimeStepper';
 import { useNotify } from '../../src/components/Toast';
+import { TourTarget } from '../../src/components/TourTarget';
+import { useGuide } from '../../src/hooks/useGuide';
 import { qk, useCircle, usePhoneLinking } from '../../src/hooks/queries';
 import { bn, useT } from '../../src/i18n';
 import { useSettings } from '../../src/store/settings';
@@ -52,6 +54,7 @@ export default function ProfileDetails() {
   const profile = data?.profiles.find((p) => p.id === id);
   const isAdmin = profile?.myRole === 'ADMIN';
   const phoneLinking = usePhoneLinking();
+  useGuide('profile', !!profile);
   // The other members, for choosing who else a member's connected phone may see.
   const others = (data?.profiles ?? []).filter((p) => p.id !== id);
 
@@ -155,14 +158,16 @@ export default function ProfileDetails() {
         footer={
           isAdmin ? (
             // Pinned, so Save is in the same place however far down the person has scrolled.
-            <Button
-              label={t('common.save')}
-              icon="content-save-outline"
-              size="lg"
-              loading={busy}
-              disabled={!dirty || !name.trim()}
-              onPress={save}
-            />
+            <TourTarget id="profile.save">
+              <Button
+                label={t('common.save')}
+                icon="content-save-outline"
+                size="lg"
+                loading={busy}
+                disabled={!dirty || !name.trim()}
+                onPress={save}
+              />
+            </TourTarget>
           ) : undefined
         }
       >
@@ -186,68 +191,74 @@ export default function ProfileDetails() {
           <Banner icon="information-outline" tone="mint" text={t('profile.adminOnly')} />
         ) : null}
 
-        <Card style={{ gap: 14 }}>
-          <TextField
-            label={t('profile.name')}
-            value={name}
-            onChangeText={setName}
-            editable={isAdmin}
-          />
-          <TextField
-            label={t('profile.age')}
-            value={age}
-            onChangeText={(v) => setAge(toLatinDigits(v).replace(/\D/g, '').slice(0, 3))}
-            keyboardType="number-pad"
-            editable={isAdmin}
-          />
-          <TextField
-            label={t('profile.allergies')}
-            hint={t('profile.allergiesHint')}
-            value={allergies}
-            onChangeText={setAllergies}
-            multiline
-            editable={isAdmin}
-          />
-        </Card>
+        <TourTarget id="profile.details">
+          <Card style={{ gap: 14 }}>
+            <TextField
+              label={t('profile.name')}
+              value={name}
+              onChangeText={setName}
+              editable={isAdmin}
+            />
+            <TextField
+              label={t('profile.age')}
+              value={age}
+              onChangeText={(v) => setAge(toLatinDigits(v).replace(/\D/g, '').slice(0, 3))}
+              keyboardType="number-pad"
+              editable={isAdmin}
+            />
+            <TextField
+              label={t('profile.allergies')}
+              hint={t('profile.allergiesHint')}
+              value={allergies}
+              onChangeText={setAllergies}
+              multiline
+              editable={isAdmin}
+            />
+          </Card>
+        </TourTarget>
 
-        <Card style={{ gap: 8 }}>
-          <SectionTitle>{t('profile.mealTimes')}</SectionTitle>
-          <TimeStepper
-            label={t('addDependent.morning')}
-            value={meals.morning}
-            onChange={(v) => isAdmin && setMeals({ ...meals, morning: v })}
-          />
-          <TimeStepper
-            label={t('addDependent.noon')}
-            value={meals.noon}
-            onChange={(v) => isAdmin && setMeals({ ...meals, noon: v })}
-          />
-          <TimeStepper
-            label={t('addDependent.evening')}
-            value={meals.evening}
-            onChange={(v) => isAdmin && setMeals({ ...meals, evening: v })}
-          />
-          <TimeStepper
-            label={t('addDependent.night')}
-            value={meals.night}
-            onChange={(v) => isAdmin && setMeals({ ...meals, night: v })}
-          />
-        </Card>
+        <TourTarget id="profile.meals">
+          <Card style={{ gap: 8 }}>
+            <SectionTitle>{t('profile.mealTimes')}</SectionTitle>
+            <TimeStepper
+              label={t('addDependent.morning')}
+              value={meals.morning}
+              onChange={(v) => isAdmin && setMeals({ ...meals, morning: v })}
+            />
+            <TimeStepper
+              label={t('addDependent.noon')}
+              value={meals.noon}
+              onChange={(v) => isAdmin && setMeals({ ...meals, noon: v })}
+            />
+            <TimeStepper
+              label={t('addDependent.evening')}
+              value={meals.evening}
+              onChange={(v) => isAdmin && setMeals({ ...meals, evening: v })}
+            />
+            <TimeStepper
+              label={t('addDependent.night')}
+              value={meals.night}
+              onChange={(v) => isAdmin && setMeals({ ...meals, night: v })}
+            />
+          </Card>
+        </TourTarget>
 
-        <Card style={{ gap: 8 }}>
-          <SectionTitle>{t('profile.quietHours')}</SectionTitle>
-          <Text variant="caption">{t('profile.quietHint')}</Text>
-          <TimeStepper
-            label={t('profile.quietStart')}
-            value={quiet.start}
-            onChange={(v) => isAdmin && setQuiet({ ...quiet, start: v })}
-          />
-          <TimeStepper
-            label={t('profile.quietEnd')}
-            value={quiet.end}
-            onChange={(v) => isAdmin && setQuiet({ ...quiet, end: v })}
-          />
-        </Card>
+        <TourTarget id="profile.quiet">
+          <Card style={{ gap: 8 }}>
+            <SectionTitle>{t('profile.quietHours')}</SectionTitle>
+            <Text variant="caption">{t('profile.quietHint')}</Text>
+            <TimeStepper
+              label={t('profile.quietStart')}
+              value={quiet.start}
+              onChange={(v) => isAdmin && setQuiet({ ...quiet, start: v })}
+            />
+            <TimeStepper
+              label={t('profile.quietEnd')}
+              value={quiet.end}
+              onChange={(v) => isAdmin && setQuiet({ ...quiet, end: v })}
+            />
+          </Card>
+        </TourTarget>
 
         <View style={{ gap: 10 }}>
           <SectionTitle>{t('profile.people')}</SectionTitle>
@@ -307,16 +318,20 @@ export default function ProfileDetails() {
             </Card>
           ))}
           {isAdmin && phoneLinking ? (
-            <Button
-              label={t('profile.invite')}
-              icon="account-plus-outline"
-              variant="secondary"
-              onPress={() => setInviteOpen(true)}
-            />
+            <TourTarget id="profile.people">
+              <Button
+                label={t('profile.invite')}
+                icon="account-plus-outline"
+                variant="secondary"
+                onPress={() => setInviteOpen(true)}
+              />
+            </TourTarget>
           ) : null}
         </View>
 
-        <AppointmentsSection profileId={profile.id} canEdit={profile.myRole !== 'VIEWER'} />
+        <TourTarget id="profile.visits">
+          <AppointmentsSection profileId={profile.id} canEdit={profile.myRole !== 'VIEWER'} />
+        </TourTarget>
 
         {/* The admin's own profile is their account: only other members get a connected phone. */}
         {isAdmin && profile.relationship !== 'SELF' ? (

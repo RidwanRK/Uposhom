@@ -14,6 +14,8 @@ import { Screen } from '../../src/components/Screen';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
 import { useNotify } from '../../src/components/Toast';
+import { TourTarget } from '../../src/components/TourTarget';
+import { useGuide } from '../../src/hooks/useGuide';
 import { qk } from '../../src/hooks/queries';
 import { useStockUpload } from '../../src/hooks/useStockUpload';
 import { useT } from '../../src/i18n';
@@ -53,6 +55,9 @@ export default function StockReview() {
   const listed = useMemo(() => new Set((me.data?.stock ?? []).map((r) => r.drugId)), [me.data]);
   const sections = useMemo(() => reviewSections(rows), [rows]);
   const items = useMemo(() => toStockItems(rows), [rows]);
+  // The button guide points at the first line that was matched to a medicine.
+  const guideKey = sections.flatMap((s) => s.data).find((r) => r.drug)?.key;
+  useGuide('shopReview', !!guideKey);
 
   const toStock = () => (router.canGoBack() ? router.back() : router.replace('/(pharmacy)/stock'));
 
@@ -102,22 +107,26 @@ export default function StockReview() {
         contentStyle={styles.screen}
         footer={
           <>
-            <Button
-              label={t('stockUpload.save', { n: toBn(items.length) })}
-              size="lg"
-              icon="check"
-              disabled={items.length === 0 || upload.busy !== null}
-              loading={save.isPending}
-              onPress={() => save.mutate()}
-            />
-            <Button
-              label={t('stockUpload.scanMore')}
-              icon="camera-plus-outline"
-              variant="secondary"
-              disabled={save.isPending}
-              loading={upload.busy === 'scan'}
-              onPress={() => setScanning(true)}
-            />
+            <TourTarget id="shopReview.save">
+              <Button
+                label={t('stockUpload.save', { n: toBn(items.length) })}
+                size="lg"
+                icon="check"
+                disabled={items.length === 0 || upload.busy !== null}
+                loading={save.isPending}
+                onPress={() => save.mutate()}
+              />
+            </TourTarget>
+            <TourTarget id="shopReview.more">
+              <Button
+                label={t('stockUpload.scanMore')}
+                icon="camera-plus-outline"
+                variant="secondary"
+                disabled={save.isPending}
+                loading={upload.busy === 'scan'}
+                onPress={() => setScanning(true)}
+              />
+            </TourTarget>
           </>
         }
       >
@@ -147,6 +156,7 @@ export default function StockReview() {
             <Row
               row={item}
               listed={!!item.drug && listed.has(item.drug.id)}
+              guided={item.key === guideKey}
               onToggle={toggle}
               onPick={openPicker}
             />
@@ -181,11 +191,14 @@ const makerOf = (d: DrugBrand) => [d.generic, d.manufacturer].filter(Boolean).jo
 const Row = memo(function Row({
   row,
   listed,
+  guided,
   onToggle,
   onPick,
 }: {
   row: ReviewRow;
   listed: boolean;
+  /** The line whose buttons the guide points at. */
+  guided: boolean;
   onToggle: (key: string) => void;
   onPick: (row: ReviewRow) => void;
 }) {
@@ -200,19 +213,21 @@ const Row = memo(function Row({
   return (
     <View style={[styles.row, included && styles.included]}>
       {drug ? (
-        <Pressable
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: included }}
-          accessibilityLabel={`${name} ${drug.strength}`}
-          onPress={() => onToggle(row.key)}
-          style={styles.control}
-        >
-          <Icon
-            name={included ? 'checkbox-marked' : 'checkbox-blank-outline'}
-            size={26}
-            color={included ? colors.primary : colors.onSurfaceVariant}
-          />
-        </Pressable>
+        <TourTarget id="shopReview.tick" when={guided} style={styles.full}>
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: included }}
+            accessibilityLabel={`${name} ${drug.strength}`}
+            onPress={() => onToggle(row.key)}
+            style={[styles.control, { flexGrow: 1 }]}
+          >
+            <Icon
+              name={included ? 'checkbox-marked' : 'checkbox-blank-outline'}
+              size={26}
+              color={included ? colors.primary : colors.onSurfaceVariant}
+            />
+          </Pressable>
+        </TourTarget>
       ) : (
         <View style={styles.control}>
           <Icon name="help-circle-outline" size={26} color={colors.snooze} />
@@ -233,16 +248,18 @@ const Row = memo(function Row({
           </Text>
         ) : null}
       </View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${match.input}: ${action}`}
-        onPress={() => onPick(row)}
-        style={styles.pick}
-      >
-        <Text variant="labelLarge" style={{ color: colors.primary }}>
-          {action}
-        </Text>
-      </Pressable>
+      <TourTarget id="shopReview.change" when={guided} style={styles.full}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${match.input}: ${action}`}
+          onPress={() => onPick(row)}
+          style={[styles.pick, { flexGrow: 1 }]}
+        >
+          <Text variant="labelLarge" style={{ color: colors.primary }}>
+            {action}
+          </Text>
+        </Pressable>
+      </TourTarget>
     </View>
   );
 });
@@ -329,6 +346,8 @@ const styles = StyleSheet.create({
     borderColor: colors.outlineVariant,
   },
   included: { borderColor: colors.primary },
+  /** As tall as the row, so the buttons in it are too. */
+  full: { alignSelf: 'stretch' },
   control: {
     minWidth: MIN_TOUCH,
     minHeight: MIN_TOUCH,

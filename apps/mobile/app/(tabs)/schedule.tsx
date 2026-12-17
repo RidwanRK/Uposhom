@@ -2,11 +2,13 @@ import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import type { Dose } from '@uposhom/shared';
 import { AddMedicineSheet } from '../../src/components/AddMedicineSheet';
-import { DoseList, isTaken } from '../../src/components/DoseDay';
+import { DoseList, answerable, isTaken } from '../../src/components/DoseDay';
 import { Banner, EmptyState, ErrorState, Loading } from '../../src/components/Misc';
 import { Meter, PressableScale } from '../../src/components/Motion';
 import { PillButton } from '../../src/components/PillButton';
 import { Text } from '../../src/components/Text';
+import { TourScrollView, TourTarget } from '../../src/components/TourTarget';
+import { useGuide } from '../../src/hooks/useGuide';
 import {
   canActOn,
   useActiveProfile,
@@ -123,8 +125,10 @@ export default function Schedule() {
           ? t('schedule.tomorrow')
           : null;
 
+  useGuide('dose', isToday && canAct && doses.some((d) => answerable(d, now)));
+
   return (
-    <ScrollView
+    <TourScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={styles.content}
       refreshControl={
@@ -149,65 +153,70 @@ export default function Schedule() {
           ) : null}
         </View>
         {canAct && !member ? (
-          <PillButton
-            label={t('schedule.add')}
-            icon="plus"
-            accessibilityLabel={t('addMedicine.title')}
-            onPress={() => setAdding(true)}
-          />
+          <TourTarget id="schedule.add">
+            <PillButton
+              label={t('schedule.add')}
+              icon="plus"
+              accessibilityLabel={t('addMedicine.title')}
+              onPress={() => setAdding(true)}
+            />
+          </TourTarget>
         ) : null}
       </View>
 
       {/* The day strip bleeds to the screen edges; it opens on today. */}
-      <ScrollView
-        ref={strip}
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.strip}
-        contentContainerStyle={styles.stripContent}
-        accessibilityLabel={t('schedule.stripLabel')}
-        onLayout={(e) => {
-          const view = e.nativeEvent.layout.width;
-          const x = PAST_DAYS * (CHIP_WIDTH + CHIP_GAP) - (view - CHIP_WIDTH) / 2 + 20;
-          strip.current?.scrollTo({ x: Math.max(0, x), animated: false });
-        }}
-      >
-        {days.map((key) => {
-          const at = dateKeyInstant(key);
-          const on = key === day;
-          const state = dayState(byDay.get(key) ?? []);
-          const count = byDay.get(key)?.length ?? 0;
-          return (
-            <PressableScale
-              key={key}
-              accessibilityRole="button"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={tCount(t, 'schedule.dayA11y', count, { date: formatDateBn(at) })}
-              onPress={() => setSelected(key)}
-              style={[styles.chip, on && styles.chipOn, key === today && !on && styles.chipToday]}
-            >
-              <Text
-                variant="labelSmall"
-                style={{ color: on ? colors.onPrimary : colors.onSurfaceVariant }}
+      <TourTarget id="schedule.days" style={styles.strip}>
+        <ScrollView
+          ref={strip}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.stripContent}
+          accessibilityLabel={t('schedule.stripLabel')}
+          onLayout={(e) => {
+            const view = e.nativeEvent.layout.width;
+            const x = PAST_DAYS * (CHIP_WIDTH + CHIP_GAP) - (view - CHIP_WIDTH) / 2 + 20;
+            strip.current?.scrollTo({ x: Math.max(0, x), animated: false });
+          }}
+        >
+          {days.map((key) => {
+            const at = dateKeyInstant(key);
+            const on = key === day;
+            const state = dayState(byDay.get(key) ?? []);
+            const count = byDay.get(key)?.length ?? 0;
+            return (
+              <PressableScale
+                key={key}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={tCount(t, 'schedule.dayA11y', count, {
+                  date: formatDateBn(at),
+                })}
+                onPress={() => setSelected(key)}
+                style={[styles.chip, on && styles.chipOn, key === today && !on && styles.chipToday]}
               >
-                {weekdayShort(at)}
-              </Text>
-              <Text
-                variant="titleMedium"
-                style={{ color: on ? colors.onPrimary : colors.onSurface }}
-              >
-                {toBn(dhakaParts(at).day)}
-              </Text>
-              <View
-                style={[
-                  styles.dot,
-                  { backgroundColor: on && state !== 'none' ? colors.onPrimary : DOT[state] },
-                ]}
-              />
-            </PressableScale>
-          );
-        })}
-      </ScrollView>
+                <Text
+                  variant="labelSmall"
+                  style={{ color: on ? colors.onPrimary : colors.onSurfaceVariant }}
+                >
+                  {weekdayShort(at)}
+                </Text>
+                <Text
+                  variant="titleMedium"
+                  style={{ color: on ? colors.onPrimary : colors.onSurface }}
+                >
+                  {toBn(dhakaParts(at).day)}
+                </Text>
+                <View
+                  style={[
+                    styles.dot,
+                    { backgroundColor: on && state !== 'none' ? colors.onPrimary : DOT[state] },
+                  ]}
+                />
+              </PressableScale>
+            );
+          })}
+        </ScrollView>
+      </TourTarget>
 
       {/* The day in one line and a thin bar: the list below is what matters. */}
       <View style={{ gap: 6 }}>
@@ -246,7 +255,7 @@ export default function Schedule() {
       )}
 
       <AddMedicineSheet visible={adding} onClose={() => setAdding(false)} />
-    </ScrollView>
+    </TourScrollView>
   );
 }
 

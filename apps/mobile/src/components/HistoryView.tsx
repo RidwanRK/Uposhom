@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import type { PatternCard } from '@uposhom/shared';
 import { api } from '../api/endpoints';
 import { qk, useEntitlements } from '../hooks/queries';
+import { useGuide } from '../hooks/useGuide';
 import { useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { toBn } from '../utils/bangla';
@@ -28,6 +29,7 @@ export function HistoryView({ profileId }: { profileId: string | undefined }) {
     enabled: !!profileId,
     queryFn: () => api.insights.get(profileId!),
   });
+  useGuide('history', !!data);
 
   if (isLoading) return <Loading label={t('common.loading')} />;
   if (isError || !data) return <ErrorState error={error} onRetry={() => void refetch()} />;

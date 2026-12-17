@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { TourOverlay, TourStage } from '../src/components/TourOverlay';
 import { GluestackUIProvider } from '../src/components/ui/gluestack-ui-provider';
 import { TimeShiftPanel } from '../src/dev/TimeShiftPanel';
 import { PaymentGateProvider } from '../src/hooks/usePaymentGate';
@@ -157,14 +158,17 @@ export default function RootLayout() {
           <QueryClientProvider client={queryClient}>
             <PaymentGateProvider>
               <StatusBar style="dark" />
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: colors.background },
-                  animation: 'fade_from_bottom',
-                }}
-              />
+              <TourStage>
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    contentStyle: { backgroundColor: colors.background },
+                    animation: 'fade_from_bottom',
+                  }}
+                />
+              </TourStage>
               <TimeShiftPanel />
+              <TourOverlay />
             </PaymentGateProvider>
           </QueryClientProvider>
         </GluestackUIProvider>

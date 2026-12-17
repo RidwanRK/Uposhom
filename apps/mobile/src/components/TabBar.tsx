@@ -15,8 +15,10 @@ import { motion } from '../theme/motion';
 import { MIN_TOUCH, elevation, radius } from '../theme/spacing';
 import { formatTabBadge } from '../utils/orders';
 import { shouldHideTabBar } from '../utils/routeGuards';
+import type { TourTargetId } from '../data/guides';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
+import { TourTarget } from './TourTarget';
 
 /** The filled glyph for the active tab, when the icon set has one (home-variant-outline -> home-variant). */
 function filled(name: IconName): IconName {
@@ -75,11 +77,11 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
           );
           const fg = focused ? colors.primary : colors.onSurfaceVariant;
           return (
-            <Pressable
+            <TourTarget
               key={route.key}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: focused }}
-              accessibilityLabel={badge ? `${label} (${badge})` : label}
+              id={`tab.${route.name}` as TourTargetId}
+              onGuidePress={() => navigateToTab(route.key)}
+              style={{ flex: 1 }}
               onLayout={(e) => {
                 const { x: lx, width } = e.nativeEvent.layout;
                 setLayouts((prev) =>
@@ -88,35 +90,41 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
                     : { ...prev, [route.key]: { x: lx, width } },
                 );
               }}
-              onPress={() => {
-                void Haptics.selectionAsync().catch(() => undefined);
-                const e = emitter.emit({
-                  type: 'tabPress',
-                  target: route.key,
-                  canPreventDefault: true,
-                });
-                if (!focused && !e.defaultPrevented) navigateToTab(route.key);
-              }}
-              style={styles.item}
             >
-              <View style={styles.iconBox}>
-                <Icon name={focused ? filled(icon) : icon} size={22} color={fg} />
-                {badge ? (
-                  <View style={styles.badge}>
-                    <Text variant="labelSmall" style={styles.badgeText}>
-                      {badge}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-              <Text
-                variant="labelSmall"
-                numberOfLines={1}
-                style={{ color: fg, fontWeight: focused ? '600' : '500' }}
+              <Pressable
+                accessibilityRole="tab"
+                accessibilityState={{ selected: focused }}
+                accessibilityLabel={badge ? `${label} (${badge})` : label}
+                onPress={() => {
+                  void Haptics.selectionAsync().catch(() => undefined);
+                  const e = emitter.emit({
+                    type: 'tabPress',
+                    target: route.key,
+                    canPreventDefault: true,
+                  });
+                  if (!focused && !e.defaultPrevented) navigateToTab(route.key);
+                }}
+                style={styles.item}
               >
-                {label}
-              </Text>
-            </Pressable>
+                <View style={styles.iconBox}>
+                  <Icon name={focused ? filled(icon) : icon} size={22} color={fg} />
+                  {badge ? (
+                    <View style={styles.badge}>
+                      <Text variant="labelSmall" style={styles.badgeText}>
+                        {badge}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text
+                  variant="labelSmall"
+                  numberOfLines={1}
+                  style={{ color: fg, fontWeight: focused ? '600' : '500' }}
+                >
+                  {label}
+                </Text>
+              </Pressable>
+            </TourTarget>
           );
         })}
       </View>

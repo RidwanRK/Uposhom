@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import type { MyPharmacyResponse, StockStatus } from '@uposhom/shared';
 import { api } from '../../src/api/endpoints';
 import { Button } from '../../src/components/Button';
@@ -21,6 +21,8 @@ import { Segmented } from '../../src/components/Segmented';
 import { AnimatedSwitch } from '../../src/components/Switch56';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
+import { TourScrollView, TourTarget } from '../../src/components/TourTarget';
+import { useGuide } from '../../src/hooks/useGuide';
 import { qk } from '../../src/hooks/queries';
 import { useStockUpload } from '../../src/hooks/useStockUpload';
 import { useT } from '../../src/i18n';
@@ -122,6 +124,7 @@ export default function Stock() {
   }, [catalogue.data, data, q]);
 
   const searching = q.trim().length >= 2;
+  useGuide('shopStock', rows.length > 0 && !searching);
   const nothingFound =
     data && rows.length === 0 && additions.length === 0 && (!searching || !catalogue.isFetching);
 
@@ -129,64 +132,72 @@ export default function Stock() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Header title={t('pharmacy.stockTitle')} noBack />
       <View style={styles.tools}>
-        <TextField
-          compact
-          icon="magnify"
-          value={q}
-          onChangeText={setQ}
-          placeholder={t('pharmacy.stockSearch')}
-          accessibilityLabel={t('pharmacy.stockSearch')}
-          trailing={
-            q.length > 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('pharmacy.clearSearch')}
-                onPress={() => setQ('')}
-                hitSlop={10}
-              >
-                <Icon name="close-circle" size={22} color={colors.onSurfaceVariant} />
-              </Pressable>
-            ) : undefined
-          }
-        />
-        {data && data.stock.length > 0 ? (
-          <Segmented
+        <TourTarget id="shop.stockSearch">
+          <TextField
             compact
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: 'ALL', label: `${t('pharmacy.stockAll')} (${toBn(counts.all)})` },
-              {
-                value: 'IN_STOCK',
-                label: `${t('pharmacy.inStock')} (${toBn(counts.inStock)})`,
-              },
-              {
-                value: 'OUT_OF_STOCK',
-                label: `${t('pharmacy.outOfStock')} (${toBn(counts.out)})`,
-              },
-            ]}
+            icon="magnify"
+            value={q}
+            onChangeText={setQ}
+            placeholder={t('pharmacy.stockSearch')}
+            accessibilityLabel={t('pharmacy.stockSearch')}
+            trailing={
+              q.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t('pharmacy.clearSearch')}
+                  onPress={() => setQ('')}
+                  hitSlop={10}
+                >
+                  <Icon name="close-circle" size={22} color={colors.onSurfaceVariant} />
+                </Pressable>
+              ) : undefined
+            }
           />
+        </TourTarget>
+        {data && data.stock.length > 0 ? (
+          <TourTarget id="shopStock.filter">
+            <Segmented
+              compact
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: 'ALL', label: `${t('pharmacy.stockAll')} (${toBn(counts.all)})` },
+                {
+                  value: 'IN_STOCK',
+                  label: `${t('pharmacy.inStock')} (${toBn(counts.inStock)})`,
+                },
+                {
+                  value: 'OUT_OF_STOCK',
+                  label: `${t('pharmacy.outOfStock')} (${toBn(counts.out)})`,
+                },
+              ]}
+            />
+          </TourTarget>
         ) : null}
       </View>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <TourScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {!searching ? (
           <View style={styles.uploads}>
-            <Button
-              label={t('stockUpload.file')}
-              icon="file-excel-outline"
-              variant="secondary"
-              loading={upload.busy === 'file'}
-              disabled={upload.busy !== null}
-              onPress={() => void upload.pickFile()}
-            />
-            <Button
-              label={t('stockUpload.scan')}
-              icon="camera-outline"
-              variant="secondary"
-              loading={upload.busy === 'scan'}
-              disabled={upload.busy !== null}
-              onPress={() => setScanning(true)}
-            />
+            <TourTarget id="shop.stockFile">
+              <Button
+                label={t('stockUpload.file')}
+                icon="file-excel-outline"
+                variant="secondary"
+                loading={upload.busy === 'file'}
+                disabled={upload.busy !== null}
+                onPress={() => void upload.pickFile()}
+              />
+            </TourTarget>
+            <TourTarget id="shop.stockScan">
+              <Button
+                label={t('stockUpload.scan')}
+                icon="camera-outline"
+                variant="secondary"
+                loading={upload.busy === 'scan'}
+                disabled={upload.busy !== null}
+                onPress={() => setScanning(true)}
+              />
+            </TourTarget>
           </View>
         ) : null}
         {upload.busy ? <Text variant="caption">{t('stockUpload.checking')}</Text> : null}
@@ -240,17 +251,19 @@ export default function Stock() {
                   }
                 >
                   {/* Only the switch changes the stock, so a tap while scrolling never does. */}
-                  <Pressable
-                    accessibilityRole="switch"
-                    accessibilityState={{ checked: inStock }}
-                    accessibilityLabel={`${names.primary} ${status}`}
-                    onPress={() =>
-                      toggle.mutate({ drug: r, status: inStock ? 'OUT_OF_STOCK' : 'IN_STOCK' })
-                    }
-                    style={styles.action}
-                  >
-                    <AnimatedSwitch value={inStock} size="sm" />
-                  </Pressable>
+                  <TourTarget id="shopStock.toggle" when={i === 0} style={{ alignSelf: 'stretch' }}>
+                    <Pressable
+                      accessibilityRole="switch"
+                      accessibilityState={{ checked: inStock }}
+                      accessibilityLabel={`${names.primary} ${status}`}
+                      onPress={() =>
+                        toggle.mutate({ drug: r, status: inStock ? 'OUT_OF_STOCK' : 'IN_STOCK' })
+                      }
+                      style={[styles.action, { flexGrow: 1 }]}
+                    >
+                      <AnimatedSwitch value={inStock} size="sm" />
+                    </Pressable>
+                  </TourTarget>
                 </MedicineRow>
               );
             })}
@@ -312,7 +325,7 @@ export default function Stock() {
             })}
           </Card>
         ) : null}
-      </ScrollView>
+      </TourScrollView>
       <ScanSourceSheet
         visible={scanning}
         onClose={() => setScanning(false)}

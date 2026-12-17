@@ -1,3 +1,4 @@
+import { guideEn } from './guide.en';
 import type { bn } from './bn';
 
 /** Same shape as the Bangla dictionary, with plain strings: a missing or extra key is a compile error. */
@@ -9,6 +10,7 @@ type Dictionary<T> = T extends string
 
 /** English strings. Keep the meaning (and every price and consent detail) identical to bn.ts. */
 export const en: Dictionary<typeof bn> = {
+  guide: guideEn,
   common: {
     ok: 'OK',
     openSettings: 'Open settings',
