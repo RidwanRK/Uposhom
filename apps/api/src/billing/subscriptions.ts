@@ -322,7 +322,7 @@ export function createSubscriptionService(deps: ServiceDeps, unregister: Unregis
   /**
    * The subscriber notification: the authoritative source of subscription state, including changes
    * we did not start (a subscriber texting STOP, an operator removal, a failed recurring charge).
-   * It updates the mirror and nothing else: it never grants Premium by itself.
+   * It updates the mirror and the STOP that goes with it: it never grants Premium by itself.
    */
   async function handleNotification(data: {
     subscriberId: string;
@@ -358,6 +358,16 @@ export function createSubscriptionService(deps: ServiceDeps, unregister: Unregis
     if (status === 'UNREGISTERED') {
       // Someone left through a channel we do not control: honour it like any other STOP.
       await stores.optOuts.suppress({ subscriberId, reason: 'STOP', source: 'NOTIFICATION' }, now);
+    } else if (user && ACTIVE_STATES.has(status) && (await isPremium(user))) {
+      // Active again, with the consent and OTP the Premium gate needs: lift the STOP an earlier
+      // UNREGISTERED left, or Premium would be back while every SMS is still skipped. A STOP the
+      // person gave us by SMS or in the app stays until they subscribe again with a fresh code.
+      if (await stores.optOuts.clearNotificationStop(subscriberId)) {
+        log.info(
+          { subscriber: maskAddress(subscriberId) },
+          'sms resumed: subscription active again',
+        );
+      }
     }
     log.info(
       { subscriber: maskAddress(subscriberId), status },
