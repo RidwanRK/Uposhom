@@ -121,11 +121,12 @@ export function createApplinkClient(config: ApplinkClientConfig) {
     }
 
     if (data.statusCode === 'S1000' || acceptedCodes.includes(data.statusCode)) return data;
-    const error = new ApplinkError(
-      String(data.statusCode),
-      String(data.statusDetail ?? ''),
-      service,
-    );
+    // On a rejected SMS the top level only says "Invalid request."; the reason is in the recipient's
+    // own entry, so keep both.
+    const recipient = (data as { destinationResponses?: { statusDetail?: string }[] })
+      .destinationResponses?.[0]?.statusDetail;
+    const details = new Set([data.statusDetail, recipient].filter(Boolean).map(String));
+    const error = new ApplinkError(String(data.statusCode), [...details].join(' | '), service);
     try {
       config.onError?.(error);
     } catch {

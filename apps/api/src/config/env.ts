@@ -162,6 +162,12 @@ const envSchema = z
     SMS_MAX_PER_SECOND: optionalCount,
     // Only a provisioned alias works as the SMS sender (else E1331). Unset uses the default.
     APPLINK_SMS_SOURCE_ADDRESS: optionalString,
+    // Ask Applink for delivery reports on reminder SMS. `off` by default: until Applink enables
+    // status reports in the account's SMS SLA, asking for one gets the whole SMS rejected (E1312).
+    SMS_DELIVERY_REPORTS: z.preprocess(
+      (v) => (typeof v === 'string' ? v.trim().toLowerCase() || undefined : v),
+      z.enum(['on', 'off']).default('off'),
+    ),
 
     // Unguessable path segment for the five callback URLs. Mandatory in production.
     APPLINK_CALLBACK_PATH_KEY: z.string().default(''),
