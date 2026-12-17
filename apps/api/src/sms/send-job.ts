@@ -19,7 +19,10 @@ export interface SmsSendPayload {
   purpose: string;
   /** Stable key for this logical message: a re-enqueue or a queue redelivery never sends twice. */
   idempotencyKey: string;
-  /** Ask Applink for a delivery report. Only worth it for messages whose report we act on. */
+  /**
+   * Ask Applink for a delivery report. Only worth it for messages whose report we act on, and only
+   * sent when SMS_DELIVERY_REPORTS=on: an account without reports has the whole SMS rejected.
+   */
   deliveryReport?: boolean;
   /** A human flagged the dose as critical: a failed delivery brings the caregiver alert forward. */
   critical?: boolean;
@@ -27,6 +30,10 @@ export interface SmsSendPayload {
 
 /** Applink answered E1342 (blacklisted) or similar: never message this number again. */
 const BLOCKING_CODES = new Set(['E1342']);
+
+/** Applink's own words for the log, with any address or long number taken out. */
+const safeDetail = (detail: string | undefined): string =>
+  (detail ?? '').replace(/tel:\S+|\+?\d{7,}/gi, '***').slice(0, 300);
 
 /**
  * Every outbound SMS goes through here. The rules (Master Plan section 8):
@@ -129,7 +136,9 @@ export function createSmsService(deps: ServiceDeps) {
     try {
       await throttle();
       response = await applink.sendSms(p.subscriberId, p.message, {
-        ...(p.deliveryReport ? { deliveryStatusRequest: '1' as const } : {}),
+        ...(p.deliveryReport && deps.smsDeliveryReports
+          ? { deliveryStatusRequest: '1' as const }
+          : {}),
         ...(deps.smsSourceAddress ? { sourceAddress: deps.smsSourceAddress } : {}),
       });
     } catch (err) {
@@ -142,6 +151,7 @@ export function createSmsService(deps: ServiceDeps) {
             subscriber,
             purpose: p.purpose,
             statusCode: err.statusCode,
+            statusDetail: safeDetail(err.statusDetail),
             configuration: err.isConfiguration,
           },
           'sms rejected by Applink',
@@ -171,7 +181,12 @@ export function createSmsService(deps: ServiceDeps) {
       if (new ApplinkError(code, '', 'sms-send').retryable) return retryOrFail(code);
       await failWith(code);
       log.warn(
-        { subscriber, purpose: p.purpose, statusCode: code },
+        {
+          subscriber,
+          purpose: p.purpose,
+          statusCode: code,
+          statusDetail: safeDetail(dest?.statusDetail),
+        },
         'sms rejected for the recipient',
       );
       return;

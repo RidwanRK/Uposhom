@@ -38,6 +38,7 @@ export type AppConfig = Pick<Config, 'NODE_ENV'> &
       | 'SMS_KEYWORD'
       | 'SMS_MAX_PER_SECOND'
       | 'APPLINK_SMS_SOURCE_ADDRESS'
+      | 'SMS_DELIVERY_REPORTS'
       | 'ALERT_WEBHOOK_URL'
       | 'SUPPORT_EMAIL'
       | 'SUPPORT_PHONE'
@@ -186,6 +187,7 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}): FastifyInstance
     now: deps.now ?? (() => new Date()),
     smsKeyword: config.SMS_KEYWORD ?? 'UPOSHOM',
     smsSourceAddress: config.APPLINK_SMS_SOURCE_ADDRESS,
+    smsDeliveryReports: config.SMS_DELIVERY_REPORTS === 'on',
     smsMinIntervalMs: config.SMS_MAX_PER_SECOND
       ? Math.ceil(1000 / config.SMS_MAX_PER_SECOND)
       : undefined,

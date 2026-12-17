@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApplinkTransportError } from '@uposhom/applink-client';
+import { ApplinkError, ApplinkTransportError } from '@uposhom/applink-client';
 import { smsSegments } from '../src/sms/format.js';
 import { applinkError, fakeApplink, harness, ok, settle, SUB } from './platform.js';
 
@@ -15,7 +15,7 @@ type SendArgs = [string, string, object];
 
 describe('outbound SMS through the queue', () => {
   it('sends, records the Applink requestId and stores no message body', async () => {
-    const h = await harness();
+    const h = await harness({ config: { SMS_DELIVERY_REPORTS: 'on' } });
     await h.app.services.sms.enqueue(payload({ deliveryReport: true }));
     await settle(h);
 
@@ -36,6 +36,33 @@ describe('outbound SMS through the queue', () => {
     await settle(h);
     const options = (h.applink.sendSms.mock.calls[0] as unknown as SendArgs)[2];
     expect(options).toEqual({});
+    await h.app.close();
+  });
+
+  it('asks for no delivery report by default, even when the message wants one', async () => {
+    // Applink rejects the whole SMS (E1312) when the account has no status reports in its SLA.
+    const h = await harness();
+    await h.app.services.sms.enqueue(payload({ deliveryReport: true }));
+    await settle(h);
+    expect((h.applink.sendSms.mock.calls[0] as unknown as SendArgs)[2]).toEqual({});
+    await h.app.close();
+  });
+
+  it('logs the reason Applink gives for a rejection, without the number', async () => {
+    const lines: string[] = [];
+    const h = await harness({
+      applink: fakeApplink({
+        sendSms: async () => {
+          throw new ApplinkError('E1312', `No status reports in your sla for ${SUB}`, 'sms-send');
+        },
+      }),
+      logStream: { write: (l) => void lines.push(l) },
+    });
+    await h.app.services.sms.enqueue(payload());
+    await settle(h);
+    const line = lines.find((l) => l.includes('sms rejected by Applink'));
+    expect(line).toContain('No status reports in your sla for ***');
+    expect(line).not.toContain(SUB);
     await h.app.close();
   });
 

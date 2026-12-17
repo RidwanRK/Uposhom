@@ -145,6 +145,28 @@ describe('guards', () => {
 });
 
 describe('live Applink answers', () => {
+  it('a rejected SMS keeps the reason Applink gives in the recipient entry', async () => {
+    // Shape of the production answer, 2026-12-17: the account has no delivery reports in its SLA.
+    const reason = 'Status reports are not enabled in your sms sla.';
+    const c = createApplinkClient({
+      applicationId: 'a',
+      password: 'b',
+      endpoints: { smsSend: 'https://api.applink.com.bd/sms/send' },
+      fetch: (async () =>
+        new Response(
+          JSON.stringify({
+            statusCode: 'E1312',
+            statusDetail: 'Invalid request.',
+            destinationResponses: [{ statusCode: 'E1312', statusDetail: reason }],
+          }),
+        )) as typeof fetch,
+    });
+    await expect(c.sendSms('tel:8801973579363', 'x')).rejects.toMatchObject({
+      statusCode: 'E1312',
+      statusDetail: `Invalid request. | ${reason}`,
+    });
+  });
+
   const answering = (body: unknown) =>
     createApplinkClient({
       applicationId: 'a',

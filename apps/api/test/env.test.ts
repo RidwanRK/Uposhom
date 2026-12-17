@@ -44,6 +44,12 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ QUEUE_DRIVER: 'redis' })).toThrow(ConfigError);
   });
 
+  it('asks Applink for delivery reports only when switched on', () => {
+    expect(loadConfig({}).SMS_DELIVERY_REPORTS).toBe('off');
+    expect(loadConfig({ SMS_DELIVERY_REPORTS: '' }).SMS_DELIVERY_REPORTS).toBe('off');
+    expect(loadConfig({ SMS_DELIVERY_REPORTS: 'on' }).SMS_DELIVERY_REPORTS).toBe('on');
+  });
+
   it('requires DATABASE_URL and a valid PHONE_ENC_KEY for the postgres store', () => {
     expect(loadConfig({}).STORE_DRIVER).toBe('memory');
     expect(() => loadConfig({ STORE_DRIVER: 'postgres' })).toThrow(/DATABASE_URL/);
