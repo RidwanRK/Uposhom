@@ -9,6 +9,8 @@ import { Icon } from '../../src/components/Icon';
 import { Disclaimer, ErrorState, IconTile, Loading } from '../../src/components/Misc';
 import { Screen } from '../../src/components/Screen';
 import { Text } from '../../src/components/Text';
+import { TourTarget } from '../../src/components/TourTarget';
+import { useGuide } from '../../src/hooks/useGuide';
 import { useNow, usePrescription } from '../../src/hooks/queries';
 import { useLang, useT } from '../../src/i18n';
 import { colors } from '../../src/theme/colors';
@@ -31,6 +33,10 @@ export default function PrescriptionDetail() {
   const isFinished = Boolean(
     data && data.items.every((i) => !i.asNeeded && !!i.courseEndsOn && i.courseEndsOn < today),
   );
+
+  // The button guide points at the first medicine that has details to open.
+  const guided = (summary?.medicineGuides ?? []).findIndex(hasDetails);
+  useGuide('rxDetail', guided >= 0);
 
   const hasNotes = Boolean(
     notes &&
@@ -136,7 +142,11 @@ export default function PrescriptionDetail() {
               <Text variant="titleMedium">{t('rx.summaryMedicines')}</Text>
               {summary && summary.medicineGuides.length > 0
                 ? summary.medicineGuides.map((g, idx) => (
-                    <MedicineGuideCard key={`${g.brandName}:${idx}`} guide={g} />
+                    <MedicineGuideCard
+                      key={`${g.brandName}:${idx}`}
+                      guide={g}
+                      guided={idx === guided}
+                    />
                   ))
                 : data.items.map((m, idx) => (
                     <FallbackMedicineCard key={`${m.brandName}:${idx}`} med={m} />
@@ -182,14 +192,29 @@ function NoteBlock({
   );
 }
 
-function MedicineGuideCard({ guide }: { guide: PrescriptionMedicineGuide }) {
+/** There is more to say about this medicine than how to take it. */
+const hasDetails = (g: PrescriptionMedicineGuide) =>
+  Boolean(
+    g.purposeBn ||
+      g.purposeEn ||
+      g.precautionsBn ||
+      g.precautionsEn ||
+      g.dietaryAdviceBn ||
+      g.dietaryAdviceEn,
+  );
+
+function MedicineGuideCard({
+  guide,
+  guided,
+}: {
+  guide: PrescriptionMedicineGuide;
+  /** The card whose button the guide points at. */
+  guided: boolean;
+}) {
   const t = useT();
   const lang = useLang();
   const purpose = lang === 'en' ? (guide.purposeEn ?? guide.purposeBn) : (guide.purposeBn ?? guide.purposeEn);
   const schedule = lang === 'en' ? guide.scheduleEn : guide.scheduleBn;
-  const hasDetails = Boolean(
-    purpose || guide.precautionsBn || guide.precautionsEn || guide.dietaryAdviceBn || guide.dietaryAdviceEn,
-  );
   const [open, setOpen] = useState(guide.isCritical);
 
   const diet = lang === 'en' ? (guide.dietaryAdviceEn ?? guide.dietaryAdviceBn) : (guide.dietaryAdviceBn ?? guide.dietaryAdviceEn);
@@ -211,24 +236,26 @@ function MedicineGuideCard({ guide }: { guide: PrescriptionMedicineGuide }) {
         {schedule}
       </Text>
 
-      {hasDetails ? (
+      {hasDetails(guide) ? (
         <>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: open }}
-            onPress={() => setOpen((v) => !v)}
-            style={{
-              minHeight: MIN_TOUCH,
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 6,
-            }}
-          >
-            <Icon name={open ? 'chevron-up' : 'chevron-down'} size={20} color="primary" />
-            <Text variant="bodyMedium" style={{ color: colors.primary }}>
-              {open ? t('rx.summaryHideDetails') : t('rx.summaryShowDetails')}
-            </Text>
-          </Pressable>
+          <TourTarget id="rxDetail.more" when={guided}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ expanded: open }}
+              onPress={() => setOpen((v) => !v)}
+              style={{
+                minHeight: MIN_TOUCH,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
+              }}
+            >
+              <Icon name={open ? 'chevron-up' : 'chevron-down'} size={20} color="primary" />
+              <Text variant="bodyMedium" style={{ color: colors.primary }}>
+                {open ? t('rx.summaryHideDetails') : t('rx.summaryShowDetails')}
+              </Text>
+            </Pressable>
+          </TourTarget>
 
           {open ? (
             <View

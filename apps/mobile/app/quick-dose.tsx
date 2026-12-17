@@ -12,6 +12,8 @@ import { SuggestionList } from '../src/components/SuggestionList';
 import { Text } from '../src/components/Text';
 import { TextField } from '../src/components/TextField';
 import { useNotify } from '../src/components/Toast';
+import { TourTarget } from '../src/components/TourTarget';
+import { useGuide } from '../src/hooks/useGuide';
 import { canActOn, useActiveProfile, useCircle, useQuickDose } from '../src/hooks/queries';
 import { useT } from '../src/i18n';
 import { formatTimeBn } from '../src/utils/dates';
@@ -44,6 +46,7 @@ export default function QuickDose() {
   });
   const suggestions = q.length >= 2 && q !== picked ? (suggest.data?.results ?? []) : [];
   const allowed = !!profile && canActOn(profile);
+  useGuide('quick', allowed);
 
   const submit = () => {
     if (!q) return setMissing(true);
@@ -76,14 +79,16 @@ export default function QuickDose() {
       <Screen
         edges={['bottom']}
         footer={
-          <Button
-            label={t('quick.save')}
-            icon="check"
-            size="lg"
-            loading={save.isPending}
-            disabled={!allowed}
-            onPress={submit}
-          />
+          <TourTarget id="quick.save">
+            <Button
+              label={t('quick.save')}
+              icon="check"
+              size="lg"
+              loading={save.isPending}
+              disabled={!allowed}
+              onPress={submit}
+            />
+          </TourTarget>
         }
       >
         <Text variant="bodyMedium">{t('quick.hint')}</Text>
@@ -117,7 +122,7 @@ export default function QuickDose() {
           />
         ) : null}
 
-        <View style={{ gap: 8 }}>
+        <TourTarget id="quick.name" style={{ gap: 8 }}>
           <TextField
             label={t('confirm.brand')}
             value={name}
@@ -144,7 +149,7 @@ export default function QuickDose() {
               }}
             />
           ) : null}
-        </View>
+        </TourTarget>
         <TextField
           label={t('quick.strength')}
           value={strength}

@@ -11,6 +11,8 @@ import { Banner } from '../src/components/Misc';
 import { Screen } from '../src/components/Screen';
 import { Text } from '../src/components/Text';
 import { TextField } from '../src/components/TextField';
+import { TourTarget } from '../src/components/TourTarget';
+import { useGuide } from '../src/hooks/useGuide';
 import { useActiveProfile } from '../src/hooks/queries';
 import { useReadAloud } from '../src/hooks/useReadAloud';
 import { micStartMessage, speechErrorMessage, useSpeechInput } from '../src/hooks/useSpeechInput';
@@ -99,6 +101,7 @@ export default function Voice() {
   };
 
   const showInput = phase === 'idle' || phase === 'ask';
+  useGuide('voice', !!profile);
 
   return (
     <>
@@ -107,13 +110,15 @@ export default function Voice() {
         edges={['bottom']}
         footer={
           showInput ? (
-            <Button
-              label={t('voice.ask')}
-              size="lg"
-              icon="send"
-              disabled={!text.trim() || recording || transcribing}
-              onPress={() => void ask(text)}
-            />
+            <TourTarget id="voice.ask">
+              <Button
+                label={t('voice.ask')}
+                size="lg"
+                icon="send"
+                disabled={!text.trim() || recording || transcribing}
+                onPress={() => void ask(text)}
+              />
+            </TourTarget>
           ) : phase === 'answer' ? (
             <Button label={t('voice.askAgain')} size="lg" icon="microphone" onPress={reset} />
           ) : undefined
@@ -125,12 +130,14 @@ export default function Voice() {
           </Text>
         </Card>
 
-        <MicOrb
-          active={recording}
-          busy={transcribing || phase === 'asking'}
-          onPress={toggleMic}
-          label={recording ? t('symptoms.tapToStop') : t('symptoms.tapToSpeak')}
-        />
+        <TourTarget id="voice.mic" style={{ alignSelf: 'center' }}>
+          <MicOrb
+            active={recording}
+            busy={transcribing || phase === 'asking'}
+            onPress={toggleMic}
+            label={recording ? t('symptoms.tapToStop') : t('symptoms.tapToSpeak')}
+          />
+        </TourTarget>
         <Text variant="bodyLarge" style={{ textAlign: 'center' }} accessibilityLiveRegion="polite">
           {recording
             ? t('symptoms.listening')
@@ -153,17 +160,19 @@ export default function Voice() {
 
         {showInput ? (
           <View style={{ gap: 12 }}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <TourTarget id="voice.ready" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               <Chip label={t('voice.chipNext')} onPress={() => void ask(t('voice.chipNext'))} />
               <Chip label={t('voice.chipLeft')} onPress={() => void ask(t('voice.chipLeft'))} />
-            </View>
-            <TextField
-              label={t('symptoms.transcriptLabel')}
-              value={shownText}
-              editable={!recording && !transcribing}
-              onChangeText={setText}
-              placeholder={t('symptoms.textPlaceholder')}
-            />
+            </TourTarget>
+            <TourTarget id="voice.write">
+              <TextField
+                label={t('symptoms.transcriptLabel')}
+                value={shownText}
+                editable={!recording && !transcribing}
+                onChangeText={setText}
+                placeholder={t('symptoms.textPlaceholder')}
+              />
+            </TourTarget>
           </View>
         ) : null}
 

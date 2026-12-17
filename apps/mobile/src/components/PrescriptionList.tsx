@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import type { PrescriptionMedicine, PrescriptionSummary, Profile } from '@uposhom/shared';
 import { canActOn, useNow, usePrescriptions, useSetPrescriptionActive } from '../hooks/queries';
+import { useGuide } from '../hooks/useGuide';
 import { useLang, useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { toBn } from '../utils/bangla';
@@ -17,6 +18,7 @@ import { EmptyState, ErrorState, IconTile, Loading } from './Misc';
 import { Switch56 } from './Switch56';
 import { Text } from './Text';
 import { useNotify } from './Toast';
+import { TourTarget } from './TourTarget';
 
 /** Every course has run out (an as-needed medicine never does). */
 const finished = (p: PrescriptionSummary, today: string) =>
@@ -47,6 +49,7 @@ export function PrescriptionList({
   const [asking, setAsking] = useState<PrescriptionSummary | null>(null);
   const [open, setOpen] = useState(false);
   const canSwitch = !readOnly && canActOn(profile);
+  useGuide('rx', !!data?.prescriptions.length);
 
   const set = (p: PrescriptionSummary, active: boolean) =>
     change.mutate(
@@ -80,7 +83,7 @@ export function PrescriptionList({
   return (
     <View style={{ gap: 12 }}>
       {canSwitch ? <Text variant="bodyMedium">{t('rx.listHint')}</Text> : null}
-      {list.map((p) => {
+      {list.map((p, nth) => {
         // While the request runs the switch already shows where it is going.
         const active =
           change.isPending && change.variables.id === p.id ? change.variables.active : p.active;
@@ -137,23 +140,27 @@ export function PrescriptionList({
                 <Text variant="caption">{details(m)}</Text>
               </View>
             ))}
-            <Button
-              label={t('rx.viewSummary')}
-              variant="tonal"
-              icon="text-box-check-outline"
-              onPress={() => router.push(`/prescription/${p.id}`)}
-            />
-            {canSwitch ? (
-              <Switch56
-                label={t('rx.switch')}
-                value={active}
-                disabled={change.isPending}
-                onValueChange={(next) => {
-                  if (next) return set(p, true);
-                  setAsking(p);
-                  setOpen(true);
-                }}
+            <TourTarget id="rx.open" when={nth === 0}>
+              <Button
+                label={t('rx.viewSummary')}
+                variant="tonal"
+                icon="text-box-check-outline"
+                onPress={() => router.push(`/prescription/${p.id}`)}
               />
+            </TourTarget>
+            {canSwitch ? (
+              <TourTarget id="rx.active" when={nth === 0}>
+                <Switch56
+                  label={t('rx.switch')}
+                  value={active}
+                  disabled={change.isPending}
+                  onValueChange={(next) => {
+                    if (next) return set(p, true);
+                    setAsking(p);
+                    setOpen(true);
+                  }}
+                />
+              </TourTarget>
             ) : null}
           </Card>
         );

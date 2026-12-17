@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, StyleSheet, View } from 'react-native';
 import type { Profile } from '@uposhom/shared';
 import { Button } from '../src/components/Button';
 import { Card } from '../src/components/Card';
@@ -10,6 +10,8 @@ import { Avatar, Banner, ErrorState, Loading } from '../src/components/Misc';
 import { Meter, PressableScale, PulseDot } from '../src/components/Motion';
 import { PremiumBadge } from '../src/components/PremiumBadge';
 import { Text } from '../src/components/Text';
+import { TourScrollView, TourTarget } from '../src/components/TourTarget';
+import { useGuide } from '../src/hooks/useGuide';
 import { useCircle, usePremium } from '../src/hooks/queries';
 import { bn, useT } from '../src/i18n';
 import { TINT_CYCLE, colors, tints, type TintName } from '../src/theme/colors';
@@ -26,6 +28,7 @@ export default function Family() {
   const t = useT();
   const { data, isLoading, isError, error, refetch, isRefetching } = useCircle();
   const premium = usePremium();
+  useGuide('circle', !!data);
   const atLimit =
     !!data &&
     data.profiles.length >= (data.circle.maxProfiles ?? (data.circle.tier === 'PREMIUM' ? 7 : 2));
@@ -33,7 +36,7 @@ export default function Family() {
   return (
     <>
       <Header title={t('family.title')} />
-      <ScrollView
+      <TourScrollView
         style={{ flex: 1, backgroundColor: colors.background }}
         contentContainerStyle={styles.content}
         refreshControl={
@@ -50,34 +53,39 @@ export default function Family() {
         {isError && !data ? <ErrorState error={error} onRetry={() => void refetch()} /> : null}
 
         {data?.profiles.map((p, i) => (
-          <ProfileCard
-            key={p.id}
-            profile={p}
-            tint={TINT_CYCLE[i % TINT_CYCLE.length] as TintName}
-            premium={premium && p.relationship === 'SELF'}
-          />
+          <TourTarget key={p.id} id="circle.card" when={i === 0}>
+            <ProfileCard
+              profile={p}
+              tint={TINT_CYCLE[i % TINT_CYCLE.length] as TintName}
+              premium={premium && p.relationship === 'SELF'}
+            />
+          </TourTarget>
         ))}
 
         {data ? (
           atLimit && data.circle.tier === 'FREE' ? (
             <>
               <Banner icon="lock-outline" text={t('family.limit')} tone="mint" />
-              <Button
-                label={t('common.premiumTake')}
-                icon="star-circle-outline"
-                onPress={() => router.push('/premium')}
-              />
+              <TourTarget id="circle.premium">
+                <Button
+                  label={t('common.premiumTake')}
+                  icon="star-circle-outline"
+                  onPress={() => router.push('/premium')}
+                />
+              </TourTarget>
             </>
           ) : (
-            <Button
-              label={t('family.add')}
-              icon="account-plus-outline"
-              variant="secondary"
-              onPress={() => router.push('/add-dependent')}
-            />
+            <TourTarget id="circle.add">
+              <Button
+                label={t('family.add')}
+                icon="account-plus-outline"
+                variant="secondary"
+                onPress={() => router.push('/add-dependent')}
+              />
+            </TourTarget>
           )
         ) : null}
-      </ScrollView>
+      </TourScrollView>
     </>
   );
 }

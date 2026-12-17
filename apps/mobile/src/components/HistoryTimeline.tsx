@@ -12,6 +12,7 @@ import { Badge, Chip } from './Chip';
 import { Icon, type IconName } from './Icon';
 import { EmptyState } from './Misc';
 import { PressableScale } from './Motion';
+import { TourTarget } from './TourTarget';
 import { PrescriptionSheet } from './PrescriptionDetails';
 import { Text } from './Text';
 
@@ -131,7 +132,7 @@ export function HistoryTimeline({ entries }: { entries: TimelineEntry[] }) {
 
   return (
     <View style={{ gap: 14 }}>
-      <View style={styles.filters} accessibilityRole="tablist">
+      <TourTarget id="history.filter" style={styles.filters} accessibilityRole="tablist">
         {filters.map((f) => (
           <Chip
             key={f.value}
@@ -145,7 +146,7 @@ export function HistoryTimeline({ entries }: { entries: TimelineEntry[] }) {
             }}
           />
         ))}
-      </View>
+      </TourTarget>
 
       {months.length === 0 ? (
         <EmptyState icon="filter-variant-remove" title={t('insights.emptyFiltered')} />

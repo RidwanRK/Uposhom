@@ -10,6 +10,7 @@ import { Screen } from '../../src/components/Screen';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
 import { useNotify } from '../../src/components/Toast';
+import { TourTarget } from '../../src/components/TourTarget';
 import { qk } from '../../src/hooks/queries';
 import { useT } from '../../src/i18n';
 import { errorMessage } from '../../src/utils/errors';
@@ -70,14 +71,16 @@ export default function StoreProfile() {
         edges={[]}
         footer={
           data ? (
-            <Button
-              label={t('common.save')}
-              size="lg"
-              icon="content-save-outline"
-              loading={busy}
-              disabled={!draft.name.trim() || phoneBad}
-              onPress={save}
-            />
+            <TourTarget id="shop.save">
+              <Button
+                label={t('common.save')}
+                size="lg"
+                icon="content-save-outline"
+                loading={busy}
+                disabled={!draft.name.trim() || phoneBad}
+                onPress={save}
+              />
+            </TourTarget>
           ) : undefined
         }
       >
@@ -86,37 +89,41 @@ export default function StoreProfile() {
         {message ? <Banner icon="information-outline" text={message} /> : null}
         {data ? (
           <>
-            <TextField
-              label={t('pharmacy.storeName')}
-              value={draft.name}
-              onChangeText={(name) => patch({ name })}
-            />
-            <TextField
-              label={t('pharmacy.address')}
-              value={draft.address}
-              onChangeText={(address) => patch({ address })}
-              multiline
-            />
-            <TextField
-              label={t('pharmacy.phone')}
-              value={draft.phone}
-              onChangeText={(phone) => patch({ phone })}
-              keyboardType="phone-pad"
-              error={phoneBad ? t('pharmacy.phoneInvalid') : null}
-            />
-            <TextField
-              label={t('pharmacy.hours')}
-              value={draft.hours}
-              onChangeText={(hours) => patch({ hours })}
-            />
+            <TourTarget id="shop.details" style={{ gap: 20 }}>
+              <TextField
+                label={t('pharmacy.storeName')}
+                value={draft.name}
+                onChangeText={(name) => patch({ name })}
+              />
+              <TextField
+                label={t('pharmacy.address')}
+                value={draft.address}
+                onChangeText={(address) => patch({ address })}
+                multiline
+              />
+              <TextField
+                label={t('pharmacy.phone')}
+                value={draft.phone}
+                onChangeText={(phone) => patch({ phone })}
+                keyboardType="phone-pad"
+                error={phoneBad ? t('pharmacy.phoneInvalid') : null}
+              />
+              <TextField
+                label={t('pharmacy.hours')}
+                value={draft.hours}
+                onChangeText={(hours) => patch({ hours })}
+              />
+            </TourTarget>
             <Text variant="titleMedium">{t('pharmacy.pin')}</Text>
             {/* Placed by hand on the map: the owner may not be standing in the shop. */}
-            <Button
-              label={draft.pin ? t('pharmacy.pinChange') : t('pharmacy.pinSet')}
-              icon={draft.pin ? 'check-circle-outline' : 'map-marker-outline'}
-              variant="secondary"
-              onPress={() => setPicking(true)}
-            />
+            <TourTarget id="shop.pin">
+              <Button
+                label={draft.pin ? t('pharmacy.pinChange') : t('pharmacy.pinSet')}
+                icon={draft.pin ? 'check-circle-outline' : 'map-marker-outline'}
+                variant="secondary"
+                onPress={() => setPicking(true)}
+              />
+            </TourTarget>
             <MapPicker
               visible={picking}
               initial={draft.pin}
@@ -131,12 +138,14 @@ export default function StoreProfile() {
             {draft.pin ? null : <Text variant="caption">{t('pharmacy.pinMissing')}</Text>}
           </>
         ) : null}
-        <Button
-          label={t('settings.title')}
-          icon="cog-outline"
-          variant="ghost"
-          onPress={() => router.push('/settings')}
-        />
+        <TourTarget id="shop.settings">
+          <Button
+            label={t('settings.title')}
+            icon="cog-outline"
+            variant="ghost"
+            onPress={() => router.push('/settings')}
+          />
+        </TourTarget>
       </Screen>
     </>
   );

@@ -13,6 +13,8 @@ import { Screen } from '../src/components/Screen';
 import { Text } from '../src/components/Text';
 import { TextField } from '../src/components/TextField';
 import { TimeStepper } from '../src/components/TimeStepper';
+import { TourTarget } from '../src/components/TourTarget';
+import { useGuide } from '../src/hooks/useGuide';
 import { qk, usePhoneLinking } from '../src/hooks/queries';
 import { colors } from '../src/theme/colors';
 import { bn, useT } from '../src/i18n';
@@ -49,6 +51,7 @@ export default function AddDependent() {
   const [msisdn, setMsisdn] = useState<string | null>(null);
   const [codeSent, setCodeSent] = useState(false);
   const [otp, setOtp] = useState('');
+  useGuide('addMember', !created);
 
   const save = async () => {
     if (!name.trim()) return setError(t('confirm.needFix'));
@@ -194,13 +197,15 @@ export default function AddDependent() {
                 {error}
               </Text>
             ) : null}
-            <Button
-              label={t('addDependent.save')}
-              size="lg"
-              icon="account-check-outline"
-              loading={busy}
-              onPress={save}
-            />
+            <TourTarget id="addMember.save">
+              <Button
+                label={t('addDependent.save')}
+                size="lg"
+                icon="account-check-outline"
+                loading={busy}
+                onPress={save}
+              />
+            </TourTarget>
           </>
         }
       >
@@ -211,7 +216,7 @@ export default function AddDependent() {
           onChangeText={(v) => setAge(toLatinDigits(v).replace(/\D/g, '').slice(0, 3))}
           keyboardType="number-pad"
         />
-        <View style={{ gap: 6 }}>
+        <TourTarget id="addMember.relation" style={{ gap: 6 }}>
           <Text variant="titleMedium">{t('addDependent.relationship')}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {RELS.map((r) => (
@@ -223,7 +228,7 @@ export default function AddDependent() {
               />
             ))}
           </View>
-        </View>
+        </TourTarget>
         {phoneLinking ? (
           <TextField
             label={t('addDependent.phone')}
@@ -233,29 +238,31 @@ export default function AddDependent() {
             keyboardType="phone-pad"
           />
         ) : null}
-        <Card style={{ gap: 8 }}>
-          <Text variant="titleLarge">{t('addDependent.mealTimes')}</Text>
-          <TimeStepper
-            label={t('addDependent.morning')}
-            value={meals.morning}
-            onChange={(v) => setMeals({ ...meals, morning: v })}
-          />
-          <TimeStepper
-            label={t('addDependent.noon')}
-            value={meals.noon}
-            onChange={(v) => setMeals({ ...meals, noon: v })}
-          />
-          <TimeStepper
-            label={t('addDependent.evening')}
-            value={meals.evening}
-            onChange={(v) => setMeals({ ...meals, evening: v })}
-          />
-          <TimeStepper
-            label={t('addDependent.night')}
-            value={meals.night}
-            onChange={(v) => setMeals({ ...meals, night: v })}
-          />
-        </Card>
+        <TourTarget id="addMember.meals">
+          <Card style={{ gap: 8 }}>
+            <Text variant="titleLarge">{t('addDependent.mealTimes')}</Text>
+            <TimeStepper
+              label={t('addDependent.morning')}
+              value={meals.morning}
+              onChange={(v) => setMeals({ ...meals, morning: v })}
+            />
+            <TimeStepper
+              label={t('addDependent.noon')}
+              value={meals.noon}
+              onChange={(v) => setMeals({ ...meals, noon: v })}
+            />
+            <TimeStepper
+              label={t('addDependent.evening')}
+              value={meals.evening}
+              onChange={(v) => setMeals({ ...meals, evening: v })}
+            />
+            <TimeStepper
+              label={t('addDependent.night')}
+              value={meals.night}
+              onChange={(v) => setMeals({ ...meals, night: v })}
+            />
+          </Card>
+        </TourTarget>
       </Screen>
     </>
   );

@@ -11,6 +11,8 @@ import { Icon, type IconName } from '../../src/components/Icon';
 import { Banner, ErrorState, IconTile, Loading, SectionTitle } from '../../src/components/Misc';
 import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
+import { TourScrollView, TourTarget } from '../../src/components/TourTarget';
+import { useMainGuide } from '../../src/hooks/useGuide';
 import { qk } from '../../src/hooks/queries';
 import { tCount, useT } from '../../src/i18n';
 import { colors, type TintName } from '../../src/theme/colors';
@@ -36,6 +38,8 @@ export default function Dashboard() {
   });
   const me = useQuery({ queryKey: qk.pharmacyMe, queryFn: () => api.pharmacies.me() });
 
+  useMainGuide(!!data);
+
   const refreshAll = useCallback(() => {
     void refetch();
     void me.refetch();
@@ -50,7 +54,7 @@ export default function Dashboard() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Header title={t('dashboard.title')} noBack />
-      <ScrollView
+      <TourScrollView
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, gap: 14, paddingBottom: 32 }}
         refreshControl={
           <RefreshControl
@@ -59,18 +63,20 @@ export default function Dashboard() {
           />
         }
       >
-        <Segmented
-          value={String(days) as '7' | '30'}
-          onChange={(v) => setDays(v === '30' ? 30 : 7)}
-          options={[
-            { value: '7', label: t('dashboard.week') },
-            { value: '30', label: t('dashboard.month') },
-          ]}
-        />
+        <TourTarget id="shop.range">
+          <Segmented
+            value={String(days) as '7' | '30'}
+            onChange={(v) => setDays(v === '30' ? 30 : 7)}
+            options={[
+              { value: '7', label: t('dashboard.week') },
+              { value: '30', label: t('dashboard.month') },
+            ]}
+          />
+        </TourTarget>
         {isLoading ? <Loading label={t('common.loading')} /> : null}
         {isError && !data ? <ErrorState error={error} onRetry={() => void refetch()} /> : null}
         {data ? <Body d={data} setup={me.data ?? null} /> : null}
-      </ScrollView>
+      </TourScrollView>
     </View>
   );
 }
@@ -102,21 +108,23 @@ function Body({
       ) : null}
 
       {/* The one number the dashboard leads with. */}
-      <Card style={{ gap: 4 }}>
-        <Text variant="bodyLarge">{t('dashboard.heroLabel')}</Text>
-        <Text
-          variant="headlineLarge"
-          style={{ fontSize: 48, lineHeight: 60 }}
-          accessibilityRole="header"
-        >
-          {taka(d.sales)}
-        </Text>
-        <Text variant="bodyMedium">
-          {t('dashboard.heroSub', { orders: toBn(d.completed), customers: toBn(d.customers) })}
-        </Text>
-      </Card>
+      <TourTarget id="shop.sales">
+        <Card style={{ gap: 4 }}>
+          <Text variant="bodyLarge">{t('dashboard.heroLabel')}</Text>
+          <Text
+            variant="headlineLarge"
+            style={{ fontSize: 48, lineHeight: 60 }}
+            accessibilityRole="header"
+          >
+            {taka(d.sales)}
+          </Text>
+          <Text variant="bodyMedium">
+            {t('dashboard.heroSub', { orders: toBn(d.completed), customers: toBn(d.customers) })}
+          </Text>
+        </Card>
+      </TourTarget>
 
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+      <TourTarget id="shop.numbers" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
         <Tile
           icon="eye-outline"
           tint="sky"
@@ -169,9 +177,11 @@ function Body({
           label={t('dashboard.missed')}
           value={toBn(d.missed)}
         />
-      </View>
+      </TourTarget>
 
-      <DailyChart daily={d.daily} />
+      <TourTarget id="shop.chart" style={{ gap: 14 }}>
+        <DailyChart daily={d.daily} />
+      </TourTarget>
 
       <SectionTitle>{t('dashboard.topTitle')}</SectionTitle>
       <Card style={{ gap: 14 }}>
@@ -232,13 +242,15 @@ function Body({
 
       {setup ? <Setup me={setup} /> : null}
 
-      <Banner
-        icon={d.partner ? 'check-decagram' : 'crown-outline'}
-        tone={d.partner ? 'mint' : undefined}
-        text={d.partner ? t('dashboard.partnerOn') : t('dashboard.partnerOff')}
-        actionLabel={t('dashboard.managePlan')}
-        onAction={() => router.push('/(pharmacy)/subscription')}
-      />
+      <TourTarget id="shop.plan">
+        <Banner
+          icon={d.partner ? 'check-decagram' : 'crown-outline'}
+          tone={d.partner ? 'mint' : undefined}
+          text={d.partner ? t('dashboard.partnerOn') : t('dashboard.partnerOff')}
+          actionLabel={t('dashboard.managePlan')}
+          onAction={() => router.push('/(pharmacy)/subscription')}
+        />
+      </TourTarget>
     </>
   );
 }
@@ -435,12 +447,14 @@ function Setup({ me }: { me: Awaited<ReturnType<typeof api.pharmacies.me>> }) {
             </Text>
           </View>
         ))}
-        <Button
-          label={target.isStockOnly ? t('pharmacy.stockTitle') : t('dashboard.fixSetup')}
-          variant="secondary"
-          icon={target.isStockOnly ? 'package-variant-closed' : 'store-edit-outline'}
-          onPress={() => router.push(target.route)}
-        />
+        <TourTarget id="shop.setup">
+          <Button
+            label={target.isStockOnly ? t('pharmacy.stockTitle') : t('dashboard.fixSetup')}
+            variant="secondary"
+            icon={target.isStockOnly ? 'package-variant-closed' : 'store-edit-outline'}
+            onPress={() => router.push(target.route)}
+          />
+        </TourTarget>
       </Card>
     </>
   );

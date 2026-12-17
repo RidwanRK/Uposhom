@@ -16,6 +16,8 @@ import { OtpBoxes } from '../../src/components/OtpBoxes';
 import { Screen } from '../../src/components/Screen';
 import { Text } from '../../src/components/Text';
 import { useNotify } from '../../src/components/Toast';
+import { TourTarget } from '../../src/components/TourTarget';
+import { useGuide } from '../../src/hooks/useGuide';
 import { qk, useNow } from '../../src/hooks/queries';
 import { tCount, useT } from '../../src/i18n';
 import { colors } from '../../src/theme/colors';
@@ -123,6 +125,10 @@ export default function PharmacyOrderDetail() {
     },
   });
 
+  useGuide('shopOrder', data?.status === 'REQUESTED');
+  useGuide('shopSend', data?.status === 'ACCEPTED');
+  useGuide('shopCode', data?.status === 'OUT_FOR_DELIVERY' || data?.status === 'READY_FOR_PICKUP');
+
   if (!data) {
     return (
       <>
@@ -160,48 +166,58 @@ export default function PharmacyOrderDetail() {
 
   const footer = requested ? (
     <>
-      <Button
-        label={
-          haveCount === 0
-            ? t('orders.noneAvailable')
-            : haveCount < o.items.length
-              ? tCount(t, 'orders.acceptSome', haveCount)
-              : t('orders.accept')
-        }
-        size="lg"
-        icon="check-circle-outline"
-        variant={haveCount === 0 ? 'danger' : 'primary'}
-        loading={step.isPending}
-        onPress={respond}
-      />
-      <Button label={t('orders.decline')} variant="ghost" onPress={() => setSheet('decline')} />
+      <TourTarget id="shopOrder.accept">
+        <Button
+          label={
+            haveCount === 0
+              ? t('orders.noneAvailable')
+              : haveCount < o.items.length
+                ? tCount(t, 'orders.acceptSome', haveCount)
+                : t('orders.accept')
+          }
+          size="lg"
+          icon="check-circle-outline"
+          variant={haveCount === 0 ? 'danger' : 'primary'}
+          loading={step.isPending}
+          onPress={respond}
+        />
+      </TourTarget>
+      <TourTarget id="shopOrder.decline">
+        <Button label={t('orders.decline')} variant="ghost" onPress={() => setSheet('decline')} />
+      </TourTarget>
     </>
   ) : o.status === 'AWAITING_CUSTOMER' ? (
     <Button label={t('orders.decline')} variant="ghost" onPress={() => setSheet('decline')} />
   ) : o.status === 'ACCEPTED' ? (
     <>
-      <Button
-        label={delivery ? t('orders.dispatchDelivery') : t('orders.dispatchPickup')}
-        size="lg"
-        icon={delivery ? 'moped-outline' : 'package-variant-closed-check'}
-        loading={step.isPending}
-        onPress={() => step.mutate(() => api.pharmacyOrders.dispatch(o.id))}
-      />
+      <TourTarget id="shopSend.send">
+        <Button
+          label={delivery ? t('orders.dispatchDelivery') : t('orders.dispatchPickup')}
+          size="lg"
+          icon={delivery ? 'moped-outline' : 'package-variant-closed-check'}
+          loading={step.isPending}
+          onPress={() => step.mutate(() => api.pharmacyOrders.dispatch(o.id))}
+        />
+      </TourTarget>
       <Button label={t('orders.decline')} variant="ghost" onPress={() => setSheet('decline')} />
     </>
   ) : o.status === 'OUT_FOR_DELIVERY' || o.status === 'READY_FOR_PICKUP' ? (
     <>
-      <Button
-        label={t('orders.enterCode')}
-        size="lg"
-        icon="numeric"
-        onPress={() => setSheet('code')}
-      />
-      <Button
-        label={delivery ? t('orders.failed') : t('orders.failedPickup')}
-        variant="ghost"
-        onPress={() => setSheet('fail')}
-      />
+      <TourTarget id="shopCode.code">
+        <Button
+          label={t('orders.enterCode')}
+          size="lg"
+          icon="numeric"
+          onPress={() => setSheet('code')}
+        />
+      </TourTarget>
+      <TourTarget id="shopCode.failed">
+        <Button
+          label={delivery ? t('orders.failed') : t('orders.failedPickup')}
+          variant="ghost"
+          onPress={() => setSheet('fail')}
+        />
+      </TourTarget>
     </>
   ) : undefined;
 
@@ -261,30 +277,34 @@ export default function PharmacyOrderDetail() {
               ) : null}
               <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
                 {o.contactPhone && !closed ? (
-                  <Button
-                    label={t('orders.call')}
-                    icon="phone"
-                    variant="secondary"
-                    fullWidth={false}
-                    onPress={() =>
-                      void Linking.openURL(
-                        `tel:${toLatinDigits(o.contactPhone!).replace(/\s+/g, '')}`,
-                      )
-                    }
-                  />
+                  <TourTarget id="shopSend.call">
+                    <Button
+                      label={t('orders.call')}
+                      icon="phone"
+                      variant="secondary"
+                      fullWidth={false}
+                      onPress={() =>
+                        void Linking.openURL(
+                          `tel:${toLatinDigits(o.contactPhone!).replace(/\s+/g, '')}`,
+                        )
+                      }
+                    />
+                  </TourTarget>
                 ) : null}
                 {delivery && o.lat !== null && o.lng !== null && !closed ? (
-                  <Button
-                    label={t('orders.openMap')}
-                    icon="map-marker-outline"
-                    variant="secondary"
-                    fullWidth={false}
-                    onPress={() =>
-                      void Linking.openURL(
-                        `https://www.google.com/maps/search/?api=1&query=${o.lat},${o.lng}`,
-                      )
-                    }
-                  />
+                  <TourTarget id="shopSend.map">
+                    <Button
+                      label={t('orders.openMap')}
+                      icon="map-marker-outline"
+                      variant="secondary"
+                      fullWidth={false}
+                      onPress={() =>
+                        void Linking.openURL(
+                          `https://www.google.com/maps/search/?api=1&query=${o.lat},${o.lng}`,
+                        )
+                      }
+                    />
+                  </TourTarget>
                 ) : null}
               </View>
             </>
@@ -324,7 +344,7 @@ export default function PharmacyOrderDetail() {
 
         <SectionTitle>{t('orders.items')}</SectionTitle>
         {requested ? <Text variant="bodyMedium">{t('orders.markHint')}</Text> : null}
-        {o.items.map((i) => {
+        {o.items.map((i, nth) => {
           const names = medicineNames(i.nameEn, i.nameBn);
           const yes = requested ? (have[i.drugId] ?? true) : i.available !== false;
           return (
@@ -347,7 +367,11 @@ export default function PharmacyOrderDetail() {
                 <Text variant="titleMedium">{taka(i.lineTotal)}</Text>
               </View>
               {requested ? (
-                <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TourTarget
+                  id="shopOrder.have"
+                  when={nth === 0}
+                  style={{ flexDirection: 'row', gap: 8 }}
+                >
                   <Choice
                     label={t('orders.have')}
                     selected={yes}
@@ -360,7 +384,7 @@ export default function PharmacyOrderDetail() {
                     tone="lack"
                     onPress={() => setHave((h) => ({ ...h, [i.drugId]: false }))}
                   />
-                </View>
+                </TourTarget>
               ) : i.available === false ? (
                 <Badge label={t('orders.dontHave')} tone="red" />
               ) : null}

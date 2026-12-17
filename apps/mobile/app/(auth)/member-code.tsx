@@ -12,6 +12,7 @@ import { Text } from '../../src/components/Text';
 import { useT } from '../../src/i18n';
 import { useSession } from '../../src/store/session';
 import { useSettings } from '../../src/store/settings';
+import { useTour } from '../../src/store/tour';
 import { authErrorText } from '../../src/utils/authErrors';
 import { toLatinDigits } from '../../src/utils/bangla';
 import { isOtpComplete } from '../../src/utils/otp';
@@ -35,6 +36,7 @@ export default function MemberCode() {
     setError(null);
     try {
       const r = await api.auth.memberPair(toLatinDigits(code));
+      useTour.getState().join(r.user.id);
       await setSession({ token: r.token, refreshToken: r.refreshToken, user: r.user });
       // Most members whose medicines someone else manages read more easily with large text.
       setLargeText(true);

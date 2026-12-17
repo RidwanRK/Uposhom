@@ -25,6 +25,7 @@ import { PressableScale } from './Motion';
 import { ProfileSwitcher } from './ProfileSwitcher';
 import { deviceHour, skyAt } from './SkyScene';
 import { Text } from './Text';
+import { TourTarget } from './TourTarget';
 
 /**
  * The shared TopBar of the family tabs (design.md): an emerald panel with
@@ -53,32 +54,42 @@ export function TopBar({ sky = false }: { sky?: boolean }) {
         <ContourLines />
         <SafeAreaView edges={['top']}>
           <View style={styles.row}>
-            <ProfileSwitcher />
+            <TourTarget id="top.profile" style={styles.profile}>
+              <ProfileSwitcher />
+            </TourTarget>
             <View style={{ flex: 1 }} />
-            <LanguageToggle />
+            <TourTarget id="top.language">
+              <LanguageToggle />
+            </TourTarget>
             {member ? (
               // A member's own phone: no family alerts, scanning or AI, just this phone's menu.
-              <IconButton
-                tone="glass"
-                icon="cog-outline"
-                label={t('member.menu')}
-                onPress={() => setMenuOpen(true)}
-              />
+              <TourTarget id="top.memberMenu">
+                <IconButton
+                  tone="glass"
+                  icon="cog-outline"
+                  label={t('member.menu')}
+                  onPress={() => setMenuOpen(true)}
+                />
+              </TourTarget>
             ) : (
               <>
-                <IconButton
-                  tone="glass"
-                  icon="bell-outline"
-                  label={t('topBar.bell')}
-                  badge={unread}
-                  onPress={() => router.push('/alerts')}
-                />
-                <IconButton
-                  tone="glass"
-                  icon="menu"
-                  label={t('topBar.menu')}
-                  onPress={() => setAccountOpen(true)}
-                />
+                <TourTarget id="top.bell">
+                  <IconButton
+                    tone="glass"
+                    icon="bell-outline"
+                    label={t('topBar.bell')}
+                    badge={unread}
+                    onPress={() => router.push('/alerts')}
+                  />
+                </TourTarget>
+                <TourTarget id="top.menu" onGuidePress={() => setAccountOpen(true)}>
+                  <IconButton
+                    tone="glass"
+                    icon="menu"
+                    label={t('topBar.menu')}
+                    onPress={() => setAccountOpen(true)}
+                  />
+                </TourTarget>
               </>
             )}
           </View>
@@ -157,6 +168,8 @@ function LanguageToggle() {
 }
 
 const styles = StyleSheet.create({
+  /** A row that shrinks, like the bar itself, so a long name is cut short and not the buttons. */
+  profile: { flexDirection: 'row', flexShrink: 1 },
   langTouch: {
     width: LANG_TRACK_WIDTH + 4,
     height: MIN_TOUCH,
