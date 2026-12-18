@@ -25,6 +25,8 @@ import { legalRoutes } from './routes/legal.js';
 import { optOutRoutes } from './routes/optout.js';
 import { placesRoutes } from './routes/places.js';
 import { createGooglePlaces, type PlacesClient } from './places/google.js';
+import { speechRoutes } from './routes/speech.js';
+import { createGoogleSpeech, type SpeechClient } from './speech/google.js';
 import { createMemoryStores } from './stores/memory.js';
 import type { Stores } from './stores/types.js';
 
@@ -68,6 +70,8 @@ export type AppConfig = Pick<Config, 'NODE_ENV'> &
       | 'APPLINK_CAAS_DEBIT_URL'
       | 'APPLINK_CAAS_OTP_VERIFY_URL'
       | 'GOOGLE_PLACES_API_KEY'
+      | 'GOOGLE_TTS_API_KEY'
+      | 'GOOGLE_TTS_VOICE_BN'
     >
   >;
 
@@ -91,6 +95,8 @@ export interface AppDeps {
   alerts?: Alerter;
   /** The map picker's place search. Defaults to Google from GOOGLE_PLACES_API_KEY, else none. */
   places?: PlacesClient | undefined;
+  /** Text read aloud for phones without the voice. Defaults to Google from GOOGLE_TTS_API_KEY, else none. */
+  speech?: SpeechClient | undefined;
   now?: () => Date;
   /** Where server logs go. Tests use it to inspect what is logged; defaults to stdout. */
   logStream?: { write(chunk: string): void };
@@ -310,6 +316,25 @@ export function buildApp(config: AppConfig, deps: AppDeps = {}): FastifyInstance
       log: { warn: (obj, msg) => app.log.warn(obj, msg) },
     }),
     { prefix: '/api/v1/places' },
+  );
+  // Read-aloud fallback for phones without a Bangla voice. Our server calls Google: no key in the app.
+  const speech =
+    'speech' in deps
+      ? deps.speech
+      : config.GOOGLE_TTS_API_KEY
+        ? createGoogleSpeech({
+            apiKey: config.GOOGLE_TTS_API_KEY,
+            voices: { bn: config.GOOGLE_TTS_VOICE_BN },
+          })
+        : undefined;
+  void app.register(
+    speechRoutes({
+      speech,
+      rateLimit: stores.rateLimit,
+      now: deps.now ?? (() => new Date()),
+      log: { warn: (obj, msg) => app.log.warn(obj, msg) },
+    }),
+    { prefix: '/api/v1/speech' },
   );
 
   return app;

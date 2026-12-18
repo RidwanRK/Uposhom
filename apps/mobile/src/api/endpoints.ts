@@ -44,6 +44,7 @@ import {
   subscriptionStatusResponse,
   todayDosesResponse,
   tracesResponse,
+  speechResponse,
   transcribeResponse,
   uploadAndParseResponse,
   voiceQueryResponse,
@@ -356,6 +357,17 @@ export const api = {
         path: '/voice/query',
         body: { profileId, text },
         schema: voiceQueryResponse,
+      }),
+  },
+
+  speech: {
+    /** Text read aloud by the server (MP3, base64), for phones with no voice for the language. */
+    synthesize: (text: string, lang: 'bn' | 'en') =>
+      request({
+        method: 'POST',
+        path: '/speech/synthesize',
+        body: { text, lang },
+        schema: speechResponse,
       }),
   },
 

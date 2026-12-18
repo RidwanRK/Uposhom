@@ -1850,6 +1850,8 @@ route('POST', '/voice/transcribe', true, async () => {
   const samples = ['পরের ওষুধ কখন?', 'আজ কোন ওষুধ বাকি?'];
   return ok({ transcript: samples[transcribeSeq++ % samples.length] });
 });
+// No Google key in mock mode, like a server without GOOGLE_TTS_API_KEY: the app says so instead.
+route('POST', '/speech/synthesize', true, async () => fail(503, 'SERVICE_TROUBLE'));
 route('POST', '/voice/query', true, async (req, _p, w) => {
   const { profileId, text } = bodyOf<{ profileId: string; text: string }>(req);
   await sleep(700);

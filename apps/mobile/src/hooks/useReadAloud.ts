@@ -2,6 +2,7 @@ import * as Speech from 'expo-speech';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 import { getReadAloud } from '../utils/readAloudNative';
+import { playServerSpeech, type ServerSpeech } from '../utils/serverSpeech';
 import { speakableText, speechLanguage } from '../utils/speech';
 
 interface SpeakOptions {
@@ -28,9 +29,10 @@ let seq = 0;
  * when the screen closes.
  *
  * Bangla goes through modules/read-aloud, which uses Google's text-to-speech when the phone's default
- * engine has no Bangla (Samsung's, for one: expo-speech then read Bangla as silence). English stays on
- * expo-speech. When the phone cannot read Bangla at all, `missingVoice` says why, so the screen can
- * offer `installVoice`.
+ * engine has no Bangla (Samsung's, for one: expo-speech then read Bangla as silence). When the phone
+ * has no Bangla voice at all, the audio is made on our server (src/utils/serverSpeech.ts). Only when
+ * that fails too (no internet, no key on the server) does `missingVoice` say why, so the screen can
+ * offer `installVoice`. English stays on expo-speech.
  */
 export function useReadAloud() {
   const [speaking, setSpeaking] = useState(false);
@@ -39,6 +41,8 @@ export function useReadAloud() {
   const current = useRef(0);
   /** The native utterance being read, and what to do when it ends. */
   const pending = useRef<{ id: string; end: (failed?: MissingVoice) => void } | null>(null);
+  /** Server audio being played. */
+  const server = useRef<ServerSpeech | null>(null);
 
   useEffect(() => {
     const native = getReadAloud();
@@ -63,6 +67,8 @@ export function useReadAloud() {
 
   const stopAll = useCallback(() => {
     pending.current = null;
+    server.current?.stop();
+    server.current = null;
     void Speech.stop().catch(() => undefined);
     void getReadAloud()
       ?.stop()
@@ -85,6 +91,8 @@ export function useReadAloud() {
       // The native module stops whatever it was reading itself; stopping it here as well could land
       // after the new speak and cut it off.
       pending.current = null;
+      server.current?.stop();
+      server.current = null;
       void Speech.stop().catch(() => undefined);
       if (!native) {
         void getReadAloud()
@@ -103,14 +111,31 @@ export function useReadAloud() {
       };
       setSpeaking(true);
 
+      /** The phone has no voice for this: play audio made on the server, else say why it is silent. */
+      const viaServer = async (why: MissingVoice) => {
+        try {
+          const h = await playServerSpeech(s, lang, mine, () => {
+            server.current = null;
+            finish();
+          });
+          if (h && mine()) {
+            server.current = h;
+            setMissingVoice(null);
+          } else h?.stop();
+        } catch {
+          if (mine()) setMissingVoice(why);
+          finish();
+        }
+      };
+
       if (native) {
         const nid = `ra-${++seq}`;
         pending.current = {
           id: nid,
           end: (failed) => {
             pending.current = null;
-            if (failed) setMissingVoice(failed);
-            else if (mine()) setMissingVoice(null);
+            if (failed) return void viaServer(failed);
+            if (mine()) setMissingVoice(null);
             finish();
           },
         };
@@ -120,30 +145,36 @@ export function useReadAloud() {
         return;
       }
 
-      // Builds without the native module: expo-speech, on the default engine. Say so when it has no
-      // Bangla voice, rather than reading in silence with nothing on screen to explain it.
+      const viaExpo = () => {
+        try {
+          Speech.speak(s, {
+            language: lang,
+            rate: RATE,
+            onDone: finish,
+            onError: finish,
+            onStopped: () => {
+              if (mine()) setSpeaking(false);
+            },
+          });
+        } catch {
+          finish();
+        }
+      };
+
+      // Builds without the native module: expo-speech, on the default engine. When that has no Bangla
+      // voice it would read in silence, so use the server instead.
       if (lang === 'bn') {
         void Speech.getAvailableVoicesAsync()
-          .then((voices) => {
-            if (mine() && !voices.some((v) => v.language.toLowerCase().startsWith('bn'))) {
-              setMissingVoice('unsupported');
-            }
-          })
-          .catch(() => undefined);
+          .then((voices) => voices.some((v) => v.language.toLowerCase().startsWith('bn')))
+          .catch(() => true)
+          .then((hasBangla) => {
+            if (!mine()) return;
+            if (hasBangla) viaExpo();
+            else void viaServer('unsupported');
+          });
+        return;
       }
-      try {
-        Speech.speak(s, {
-          language: lang,
-          rate: RATE,
-          onDone: finish,
-          onError: finish,
-          onStopped: () => {
-            if (mine()) setSpeaking(false);
-          },
-        });
-      } catch {
-        finish();
-      }
+      viaExpo();
     },
     [],
   );

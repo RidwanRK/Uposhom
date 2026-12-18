@@ -5,6 +5,7 @@ import type { BillingConfig } from '../src/billing/config.js';
 import { createTokenService } from '../src/auth/tokens.js';
 import type { Alerter } from '../src/ops/alerts.js';
 import type { PlacesClient } from '../src/places/google.js';
+import type { SpeechClient } from '../src/speech/google.js';
 import type { AccountType, UserRecord } from '../src/stores/types.js';
 import { defaultDomainPorts, type DomainPorts } from '../src/ports.js';
 import { createMemoryQueue, type MemoryQueue } from '../src/queue/memory.js';
@@ -87,6 +88,8 @@ export async function harness(
     billing?: BillingConfig;
     /** The map picker's place search. Defaults to none (no Google key in tests). */
     places?: PlacesClient;
+    /** The server read-aloud. Defaults to none (no Google key in tests). */
+    speech?: SpeechClient;
   } = {},
 ): Promise<Harness> {
   const queue: Harness['queue'] = opts.queue ?? createMemoryQueue({ retryDelayScale: 0 });
@@ -114,6 +117,7 @@ export async function harness(
       ...(opts.logStream ? { logStream: opts.logStream } : {}),
       ...(opts.billing ? { billing: opts.billing } : {}),
       ...(opts.places ? { places: opts.places } : {}),
+      ...(opts.speech ? { speech: opts.speech } : {}),
     },
   );
   await app.ready();

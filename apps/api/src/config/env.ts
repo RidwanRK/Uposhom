@@ -187,6 +187,13 @@ const envSchema = z
     // the search answers SERVICE_TROUBLE and people move the map by hand.
     GOOGLE_PLACES_API_KEY: optionalString,
 
+    // Google Cloud Text-to-Speech key (POST /api/v1/speech/synthesize): reads Bangla aloud for phones
+    // that have no Bangla voice. A server key: restrict it to the Cloud Text-to-Speech API and the
+    // server's IP. Unset: those phones show "no Bangla voice" instead. GOOGLE_TTS_VOICE_BN picks a
+    // voice (for example bn-IN-Wavenet-A); unset, Google's default bn-IN voice.
+    GOOGLE_TTS_API_KEY: optionalString,
+    GOOGLE_TTS_VOICE_BN: optionalString,
+
     // OpenRouter & AI model configuration (Workstream C)
     OPENROUTER_API_KEY: optionalString,
     OPENROUTER_BASE_URL: optionalUrl,
