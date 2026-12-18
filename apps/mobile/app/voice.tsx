@@ -149,6 +149,18 @@ export default function Voice() {
         </Text>
 
         {error ? <Banner icon="alert-circle-outline" text={error} /> : null}
+        {reader.missingVoice ? (
+          <Banner
+            icon="volume-off"
+            text={
+              reader.missingVoice === 'missingData'
+                ? t('symptoms.voiceMissingData')
+                : t('symptoms.voiceUnsupported')
+            }
+            actionLabel={t('symptoms.voiceInstall')}
+            onAction={reader.installVoice}
+          />
+        ) : null}
         {micBlocked ? (
           <Button
             label={t('common.openSettings')}

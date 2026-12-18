@@ -209,6 +209,17 @@ describe('Report OCR, Live Router Fallback, and Audio Retry Behavior', () => {
     expect(result.transcript).toBe('আমার সকালের নাপা খাওয়ার কথা মনে করিয়ে দিও');
   });
 
+  it('transcribes English with an English prompt when the app is in English', async () => {
+    process.env.GROQ_API_KEY = 'gsk_test_groq_key';
+    createGroqTranscriptionMock.mockResolvedValueOnce({ text: 'When is my next medicine?' });
+
+    const result = await transcribeBanglaAudio(Buffer.from([1, 2, 3]), { language: 'en' });
+    const sent = createGroqTranscriptionMock.mock.calls[0]?.[0];
+    expect(sent?.language).toBe('en');
+    expect(sent?.prompt).toMatch(/next medicine/);
+    expect(result.transcript).toBe('When is my next medicine?');
+  });
+
   it('falls back from Groq whisper-large-v3 to whisper-large-v3-turbo on error', async () => {
     process.env.GROQ_API_KEY = 'gsk_test_groq_key';
     createGroqTranscriptionMock

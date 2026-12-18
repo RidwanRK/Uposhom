@@ -33,6 +33,21 @@ export const BANGLA_MEDICAL_VOCABULARY_PROMPT =
   'আমার তিন দিন ধরে জ্বর, কাশি আর মাথাব্যথা। পেটে ব্যথা, বমি, শ্বাসকষ্ট হচ্ছে। ' +
   'নাপা, সেকলো, প্যারাসিটামল খাচ্ছি। প্রেশার, ডায়াবেটিস আছে।';
 
+/** The same biasing for English speech (the app in English): symptom words and the common brands. */
+export const ENGLISH_MEDICAL_VOCABULARY_PROMPT =
+  'I have had a fever, cough and headache for three days. Stomach pain, vomiting, breathlessness. ' +
+  'When is my next medicine? I take Napa, Seclo, paracetamol. I have blood pressure and diabetes.';
+
+const isEnglish = (language?: string) => !!language && language.toLowerCase().startsWith('en');
+
+/** The prompt that suits the language being spoken. */
+function vocabularyPrompt(options: TranscribeOptions): string {
+  if (options.prompt) return options.prompt;
+  return isEnglish(options.language)
+    ? ENGLISH_MEDICAL_VOCABULARY_PROMPT
+    : BANGLA_MEDICAL_VOCABULARY_PROMPT;
+}
+
 /**
  * What Whisper writes for silence or noise in Bangla (sign-offs it learned from video subtitles).
  * A transcript that is only one of these is treated as nothing heard.
@@ -121,7 +136,7 @@ async function transcribeWithGroq(
         file,
         model,
         language: options.language || 'bn',
-        prompt: options.prompt || BANGLA_MEDICAL_VOCABULARY_PROMPT,
+        prompt: vocabularyPrompt(options),
         temperature: 0.0,
         response_format: 'verbose_json',
       })) as { text?: string; segments?: VerboseSegment[] };
@@ -181,10 +196,13 @@ export async function transcribeBanglaAudio(
           content: [
             {
               type: 'text',
-              text:
-                'Transcribe the attached audio clip into accurate Bangla text. ' +
-                `Context medical vocabulary: ${options.prompt || BANGLA_MEDICAL_VOCABULARY_PROMPT}. ` +
-                'Return ONLY the raw transcribed Bangla text. Do not add explanations or formatting.',
+              text: isEnglish(options.language)
+                ? 'Transcribe the attached audio clip into accurate English text, in Latin letters. ' +
+                  `Context medical vocabulary: ${vocabularyPrompt(options)}. ` +
+                  'Return ONLY the raw transcribed English text. Do not add explanations or formatting.'
+                : 'Transcribe the attached audio clip into accurate Bangla text. ' +
+                  `Context medical vocabulary: ${vocabularyPrompt(options)}. ` +
+                  'Return ONLY the raw transcribed Bangla text. Do not add explanations or formatting.',
             },
             {
               type: 'input_audio',
@@ -237,7 +255,7 @@ export async function transcribeBanglaAudio(
       file: toAudioFile(audioData),
       model: requestedModel.includes(':free') ? 'whisper-1' : requestedModel,
       language: options.language || 'bn',
-      prompt: options.prompt || BANGLA_MEDICAL_VOCABULARY_PROMPT,
+      prompt: vocabularyPrompt(options),
       temperature: 0.0,
     });
 

@@ -139,7 +139,7 @@ export function featureRoutes(features: FeatureService) {
     // Voice
     app.post('/voice/transcribe', async (req) => {
       const { file } = await readUpload(req, 'audio');
-      return transcribeResponse.parse(await features.transcribe(file));
+      return transcribeResponse.parse(await features.transcribe(file, langOf(req)));
     });
     app.post('/voice/query', async (req) =>
       voiceQueryResponse.parse(
