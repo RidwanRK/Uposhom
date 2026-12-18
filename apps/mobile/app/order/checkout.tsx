@@ -26,6 +26,8 @@ import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
 import { TextField } from '../../src/components/TextField';
 import { useNotify } from '../../src/components/Toast';
+import { TourTarget } from '../../src/components/TourTarget';
+import { useGuide } from '../../src/hooks/useGuide';
 import { qk } from '../../src/hooks/queries';
 import { useT } from '../../src/i18n';
 import { useCart } from '../../src/store/cart';
@@ -205,6 +207,8 @@ export default function Checkout() {
     validation.isValid &&
     (!delivery || !!coords);
 
+  useGuide('checkout', items.length > 0);
+
   if (items.length === 0) {
     return (
       <>
@@ -227,24 +231,26 @@ export default function Checkout() {
       <Screen
         edges={['bottom']}
         footer={
-          <Button
-            label={
-              chosen?.total != null
-                ? t('order.place', { amount: taka(chosen.total) })
-                : t('order.findStores')
-            }
-            size="lg"
-            icon="send-outline"
-            disabled={!ready}
-            loading={place.isPending || quoteStale}
-            onPress={() => place.mutate()}
-          />
+          <TourTarget id="checkout.place">
+            <Button
+              label={
+                chosen?.total != null
+                  ? t('order.place', { amount: taka(chosen.total) })
+                  : t('order.findStores')
+              }
+              size="lg"
+              icon="send-outline"
+              disabled={!ready}
+              loading={place.isPending || quoteStale}
+              onPress={() => place.mutate()}
+            />
+          </TourTarget>
         }
       >
         {message ? <Banner icon="alert-circle-outline" text={message} /> : null}
 
         <SectionTitle>{`${toBn(1)}. ${t('order.stepMedicines')}`}</SectionTitle>
-        {items.map((i) => {
+        {items.map((i, nth) => {
           const names = medicineNames(i.nameEn, i.nameBn);
           return (
             <Card key={i.drugId} style={{ gap: 10 }}>
@@ -264,7 +270,11 @@ export default function Checkout() {
                   </Text>
                 </View>
               </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <TourTarget
+                id="checkout.quantity"
+                when={nth === 0}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+              >
                 <Step
                   icon="minus"
                   label={t('order.less')}
@@ -285,41 +295,47 @@ export default function Checkout() {
                   fullWidth={false}
                   onPress={() => remove(i.drugId)}
                 />
-              </View>
+              </TourTarget>
             </Card>
           );
         })}
 
         <SectionTitle>{`${toBn(2)}. ${t('order.stepHow')}`}</SectionTitle>
-        <Segmented
-          value={fulfilment}
-          onChange={(v) => {
-            setFulfilment(v);
-            setStoreId(null);
-          }}
-          options={[
-            { value: 'DELIVERY', label: t('order.delivery') },
-            { value: 'PICKUP', label: t('order.pickup') },
-          ]}
-        />
+        <TourTarget id="checkout.how">
+          <Segmented
+            value={fulfilment}
+            onChange={(v) => {
+              setFulfilment(v);
+              setStoreId(null);
+            }}
+            options={[
+              { value: 'DELIVERY', label: t('order.delivery') },
+              { value: 'PICKUP', label: t('order.pickup') },
+            ]}
+          />
+        </TourTarget>
         <Card style={{ gap: 12 }}>
           {delivery && !coords ? (
             <Text variant="bodyMedium">{t('order.locationNeeded')}</Text>
           ) : null}
-          <Button
-            label={t('order.useCurrent')}
-            icon="crosshairs-gps"
-            variant="tonal"
-            loading={locating}
-            onPress={() => void locateMe(true)}
-          />
+          <TourTarget id="checkout.here">
+            <Button
+              label={t('order.useCurrent')}
+              icon="crosshairs-gps"
+              variant="tonal"
+              loading={locating}
+              onPress={() => void locateMe(true)}
+            />
+          </TourTarget>
           {locateFailed ? <Banner text={t('order.locationFailed')} /> : null}
-          <Button
-            label={coords ? t('order.changeOnMap') : t('order.pickOnMap')}
-            icon={coords ? 'check-circle-outline' : 'map-marker-radius-outline'}
-            variant="secondary"
-            onPress={() => setPicking(true)}
-          />
+          <TourTarget id="checkout.map">
+            <Button
+              label={coords ? t('order.changeOnMap') : t('order.pickOnMap')}
+              icon={coords ? 'check-circle-outline' : 'map-marker-radius-outline'}
+              variant="secondary"
+              onPress={() => setPicking(true)}
+            />
+          </TourTarget>
           <MapPicker
             visible={picking}
             initial={coords}
@@ -379,11 +395,13 @@ export default function Checkout() {
         </Card>
 
         {attachable.length > 0 ? (
-          <PrescriptionPicker
-            prescriptions={attachable}
-            selectedId={prescriptionId}
-            onSelect={setPrescriptionId}
-          />
+          <TourTarget id="checkout.prescription">
+            <PrescriptionPicker
+              prescriptions={attachable}
+              selectedId={prescriptionId}
+              onSelect={setPrescriptionId}
+            />
+          </TourTarget>
         ) : null}
 
         <SectionTitle>{`${toBn(3)}. ${t('order.stepStore')}`}</SectionTitle>
@@ -398,13 +416,14 @@ export default function Checkout() {
             title={t(delivery ? 'order.noStores' : 'order.noStoresPickup')}
           />
         ) : null}
-        {stores.map((s) => (
-          <StoreChoice
-            key={s.pharmacyId}
-            store={s}
-            selected={chosen?.pharmacyId === s.pharmacyId}
-            onPress={() => setStoreId(s.pharmacyId)}
-          />
+        {stores.map((s, nth) => (
+          <TourTarget key={s.pharmacyId} id="checkout.store" when={nth === 0}>
+            <StoreChoice
+              store={s}
+              selected={chosen?.pharmacyId === s.pharmacyId}
+              onPress={() => setStoreId(s.pharmacyId)}
+            />
+          </TourTarget>
         ))}
 
         {chosen && chosen.total !== null ? (

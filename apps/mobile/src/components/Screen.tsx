@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
   StyleSheet,
   View,
   type StyleProp,
@@ -11,6 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../theme/colors';
 import { ActionBar } from './ActionBar';
+import { TourScrollView } from './TourTarget';
 
 interface Props {
   children: ReactNode;
@@ -38,14 +38,14 @@ export function Screen({
   const bottomInset = edges.includes('bottom');
   const safeEdges = footer ? edges.filter((e) => e !== 'bottom') : edges;
   const body = scroll ? (
-    <ScrollView
+    <TourScrollView
       style={styles.flex}
       contentContainerStyle={[styles.content, footer ? styles.withFooter : null, contentStyle]}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     >
       {children}
-    </ScrollView>
+    </TourScrollView>
   ) : (
     <View style={[styles.content, styles.flex, contentStyle]}>{children}</View>
   );

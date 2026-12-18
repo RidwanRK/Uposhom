@@ -284,6 +284,10 @@ export type SuppressionReason =
   | 'BLOCKED'; // Applink E1342: blacklisted, no further messages
 
 export interface OptOutStore {
+  /**
+   * STOP outranks the other reasons, and a person's own STOP (SMS or APP) outranks one that came
+   * from a notification, so clearNotificationStop can never lift it.
+   */
   suppress(
     input: {
       subscriberId: string;
@@ -299,6 +303,12 @@ export interface OptOutStore {
    * (Applink blacklisted the number) or DEAD_NUMBER (it does not receive messages).
    */
   clearStop(subscriberId: string): Promise<void>;
+  /**
+   * Lifts a STOP that only came from an Applink UNREGISTERED notification, once Applink reports the
+   * subscription active again. A STOP the person gave us (SMS or APP) stays: only a fresh consent
+   * lifts that one. Returns whether anything was lifted.
+   */
+  clearNotificationStop(subscriberId: string): Promise<boolean>;
 }
 
 export type SubscriptionPlan = 'FAMILY_CIRCLE' | 'PHARMACY';

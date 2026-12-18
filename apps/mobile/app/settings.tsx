@@ -15,6 +15,8 @@ import { Segmented } from '../src/components/Segmented';
 import { StepUpSheet } from '../src/components/StepUpSheet';
 import { Switch56 } from '../src/components/Switch56';
 import { Text } from '../src/components/Text';
+import { TourTarget } from '../src/components/TourTarget';
+import { replayGuide, useGuide } from '../src/hooks/useGuide';
 import { Divider } from '../src/components/ui/divider';
 import { Pressable } from '../src/components/ui/pressable';
 import { cache } from '../src/db/cache';
@@ -126,6 +128,8 @@ export default function Settings() {
     }
   };
 
+  useGuide('settings');
+
   const notifOk = !!health && !health.supported ? null : health?.notifications;
 
   return (
@@ -147,7 +151,7 @@ export default function Settings() {
                 }
                 ok={notifOk}
               />
-              <View style={{ gap: 8 }}>
+              <TourTarget id="settings.style" style={{ gap: 8 }}>
                 <Text variant="titleMedium">{t('settings.reminderType')}</Text>
                 <Segmented
                   options={[
@@ -163,26 +167,32 @@ export default function Settings() {
                   }}
                 />
                 <Text variant="caption">{t('settings.reminderTypeHint')}</Text>
-              </View>
-              <Button
-                label={t('settings.fixBattery')}
-                variant="secondary"
-                icon="battery-heart-outline"
-                onPress={() => router.push('/battery-setup')}
-              />
-              <Switch56
-                value={settings.data?.smsReminders ?? true}
-                onValueChange={(v) => update.mutate({ smsReminders: v })}
-                label={t('settings.sms')}
-                disabled={!settings.data}
-              />
-              <Switch56
-                value={settings.data?.discreetSms ?? false}
-                onValueChange={(v) => update.mutate({ discreetSms: v })}
-                label={t('settings.discreet')}
-                hint={t('settings.discreetHint')}
-                disabled={!settings.data}
-              />
+              </TourTarget>
+              <TourTarget id="settings.battery">
+                <Button
+                  label={t('settings.fixBattery')}
+                  variant="secondary"
+                  icon="battery-heart-outline"
+                  onPress={() => router.push('/battery-setup')}
+                />
+              </TourTarget>
+              <TourTarget id="settings.sms">
+                <Switch56
+                  value={settings.data?.smsReminders ?? true}
+                  onValueChange={(v) => update.mutate({ smsReminders: v })}
+                  label={t('settings.sms')}
+                  disabled={!settings.data}
+                />
+              </TourTarget>
+              <TourTarget id="settings.discreet">
+                <Switch56
+                  value={settings.data?.discreetSms ?? false}
+                  onValueChange={(v) => update.mutate({ discreetSms: v })}
+                  label={t('settings.discreet')}
+                  hint={t('settings.discreetHint')}
+                  disabled={!settings.data}
+                />
+              </TourTarget>
             </Card>
           </>
         )}
@@ -198,68 +208,85 @@ export default function Settings() {
             </Text>
           </View>
           {/* Each option is written in its own language so it can be found from either one. */}
-          <Segmented
-            options={[
-              { value: 'bn', label: 'বাংলা' },
-              { value: 'en', label: 'English' },
-            ]}
-            value={language}
-            onChange={(lang) => {
-              if (lang === language) return;
-              setLanguage(lang);
-              // Refetch so reminders are rebuilt in the new language and screens pick up new text.
-              void qc.invalidateQueries();
-            }}
-          />
-          <Text variant="caption">{t('settings.languageHint')}</Text>
-          <Switch56
-            value={largeText}
-            onValueChange={setLargeText}
-            label={t('settings.largeText')}
-          />
-          {isPharmacy ? null : (
-            <Switch56
-              value={readAloud}
-              onValueChange={setReadAloud}
-              label={t('settings.readAloud')}
-              hint={t('settings.readAloudHint')}
+          <TourTarget id="settings.language">
+            <Segmented
+              options={[
+                { value: 'bn', label: 'বাংলা' },
+                { value: 'en', label: 'English' },
+              ]}
+              value={language}
+              onChange={(lang) => {
+                if (lang === language) return;
+                setLanguage(lang);
+                // Refetch so reminders are rebuilt in the new language and screens pick up new text.
+                void qc.invalidateQueries();
+              }}
             />
+          </TourTarget>
+          <Text variant="caption">{t('settings.languageHint')}</Text>
+          <TourTarget id="settings.largeText">
+            <Switch56
+              value={largeText}
+              onValueChange={setLargeText}
+              label={t('settings.largeText')}
+            />
+          </TourTarget>
+          {isPharmacy ? null : (
+            <TourTarget id="settings.readAloud">
+              <Switch56
+                value={readAloud}
+                onValueChange={setReadAloud}
+                label={t('settings.readAloud')}
+                hint={t('settings.readAloudHint')}
+              />
+            </TourTarget>
           )}
         </Card>
 
         <SectionTitle>{t('settings.subscription')}</SectionTitle>
-        <Card style={{ gap: 10 }}>
-          <Row
-            icon="crown-outline"
-            tint="peach"
-            label={t('settings.plan')}
-            value={premium ? t('settings.planPremium') : t('settings.planFree')}
-            ok={premium ? true : null}
-          />
-          <Button
-            label={premium ? t('premium.cancel') : t('common.premiumTake')}
-            variant={premium ? 'secondary' : 'primary'}
-            onPress={() =>
-              router.push(user?.role === 'PHARMACY_OWNER' ? '/(pharmacy)/subscription' : '/premium')
-            }
-          />
-          {entitlements.data && !isPharmacy ? (
-            <View style={{ gap: 2 }}>
-              <Text variant="titleMedium">{t('settings.usage')}</Text>
-              <Text variant="bodyMedium">
-                {t('settings.scans')}: {toBn(entitlements.data.scans.used)} /{' '}
-                {toBn(entitlements.data.scans.limit)}
-              </Text>
-              <Text variant="bodyMedium">
-                {t('settings.smsUsed')}: {toBn(entitlements.data.sms.used)} /{' '}
-                {toBn(entitlements.data.sms.limit)}
-              </Text>
-            </View>
-          ) : null}
-        </Card>
+        <TourTarget id="settings.plan">
+          <Card style={{ gap: 10 }}>
+            <Row
+              icon="crown-outline"
+              tint="peach"
+              label={t('settings.plan')}
+              value={premium ? t('settings.planPremium') : t('settings.planFree')}
+              ok={premium ? true : null}
+            />
+            <Button
+              label={premium ? t('premium.cancel') : t('common.premiumTake')}
+              variant={premium ? 'secondary' : 'primary'}
+              onPress={() =>
+                router.push(
+                  user?.role === 'PHARMACY_OWNER' ? '/(pharmacy)/subscription' : '/premium',
+                )
+              }
+            />
+            {entitlements.data && !isPharmacy ? (
+              <View style={{ gap: 2 }}>
+                <Text variant="titleMedium">{t('settings.usage')}</Text>
+                <Text variant="bodyMedium">
+                  {t('settings.scans')}: {toBn(entitlements.data.scans.used)} /{' '}
+                  {toBn(entitlements.data.scans.limit)}
+                </Text>
+                <Text variant="bodyMedium">
+                  {t('settings.smsUsed')}: {toBn(entitlements.data.sms.used)} /{' '}
+                  {toBn(entitlements.data.sms.limit)}
+                </Text>
+              </View>
+            ) : null}
+          </Card>
+        </TourTarget>
 
         <SectionTitle>{t('settings.help')}</SectionTitle>
         <Card style={{ paddingVertical: 6 }}>
+          <LinkRow
+            icon="gesture-tap-button"
+            tint="sun"
+            label={t('guide.replay')}
+            onPress={replayGuide}
+          />
+          <Divider style={ROW_INDENT} />
           {isPharmacy ? null : (
             <>
               <LinkRow
@@ -304,30 +331,36 @@ export default function Settings() {
           ) : null}
         </Card>
 
-        <Button
-          label={t('settings.signOut')}
-          variant="secondary"
-          icon="logout"
-          onPress={() => setConfirm('signOut')}
-        />
+        <TourTarget id="settings.signOut">
+          <Button
+            label={t('settings.signOut')}
+            variant="secondary"
+            icon="logout"
+            onPress={() => setConfirm('signOut')}
+          />
+        </TourTarget>
 
         {/* Hard-to-undo actions last, apart from everything else, each behind a confirmation. */}
         <SectionTitle>{t('settings.privacy')}</SectionTitle>
         <Card style={{ paddingVertical: 6 }}>
-          <LinkRow
-            icon="message-off-outline"
-            tint="sun"
-            label={t('settings.stopSms')}
-            onPress={() => setConfirm('stopSms')}
-          />
+          <TourTarget id="settings.stopSms">
+            <LinkRow
+              icon="message-off-outline"
+              tint="sun"
+              label={t('settings.stopSms')}
+              onPress={() => setConfirm('stopSms')}
+            />
+          </TourTarget>
           <Divider style={ROW_INDENT} />
-          <LinkRow
-            icon="delete-forever-outline"
-            tint="rose"
-            label={t('settings.deleteAll')}
-            danger
-            onPress={() => setConfirm('delete')}
-          />
+          <TourTarget id="settings.delete">
+            <LinkRow
+              icon="delete-forever-outline"
+              tint="rose"
+              label={t('settings.deleteAll')}
+              danger
+              onPress={() => setConfirm('delete')}
+            />
+          </TourTarget>
         </Card>
       </Screen>
 

@@ -13,6 +13,8 @@ import { Banner, Disclaimer, IconTile } from '../src/components/Misc';
 import { Screen } from '../src/components/Screen';
 import { Text } from '../src/components/Text';
 import { TextField } from '../src/components/TextField';
+import { TourTarget } from '../src/components/TourTarget';
+import { useGuide } from '../src/hooks/useGuide';
 import { useActiveProfile } from '../src/hooks/queries';
 import { useReadAloud } from '../src/hooks/useReadAloud';
 import { micStartMessage, speechErrorMessage, useSpeechInput } from '../src/hooks/useSpeechInput';
@@ -72,6 +74,7 @@ export default function Symptoms() {
     },
     onError: (err) => setError(speechErrorMessage(err, t)),
   });
+  useGuide('symptoms', phase === 'describe' && !!profile);
   const recording = speech.listening;
   const transcribing = speech.transcribing;
   // While listening, the words heard so far show in the box after what is already there.
@@ -195,14 +198,16 @@ export default function Symptoms() {
             </>
           ) : phase !== 'summary' ? (
             <>
-              <Button
-                label={t('symptoms.send')}
-                size="lg"
-                icon="send"
-                loading={busy}
-                disabled={!text.trim() || recording || transcribing}
-                onPress={() => void submit()}
-              />
+              <TourTarget id="symptoms.send">
+                <Button
+                  label={t('symptoms.send')}
+                  size="lg"
+                  icon="send"
+                  loading={busy}
+                  disabled={!text.trim() || recording || transcribing}
+                  onPress={() => void submit()}
+                />
+              </TourTarget>
               {phase === 'question' ? (
                 <Button
                   label={t('symptoms.skip')}
@@ -220,20 +225,24 @@ export default function Symptoms() {
               <Text variant="headlineSmall" style={{ textAlign: 'center' }}>
                 {t('symptoms.prompt')}
               </Text>
-              <ReadAgain
-                speaking={reader.speaking}
-                disabled={recording || transcribing}
-                onRead={() => reader.speak(t('symptoms.prompt'))}
-                onStop={reader.stop}
-                align="center"
-              />
+              <TourTarget id="symptoms.listen" style={{ alignSelf: 'center' }}>
+                <ReadAgain
+                  speaking={reader.speaking}
+                  disabled={recording || transcribing}
+                  onRead={() => reader.speak(t('symptoms.prompt'))}
+                  onStop={reader.stop}
+                  align="center"
+                />
+              </TourTarget>
             </Card>
-            <MicOrb
-              active={recording}
-              busy={transcribing}
-              onPress={toggleMic}
-              label={recording ? t('symptoms.tapToStop') : t('symptoms.tapToSpeak')}
-            />
+            <TourTarget id="symptoms.mic" style={{ alignSelf: 'center' }}>
+              <MicOrb
+                active={recording}
+                busy={transcribing}
+                onPress={toggleMic}
+                label={recording ? t('symptoms.tapToStop') : t('symptoms.tapToSpeak')}
+              />
+            </TourTarget>
             <Text
               variant="bodyLarge"
               style={{ textAlign: 'center' }}
@@ -272,6 +281,18 @@ export default function Symptoms() {
         ) : null}
 
         {error ? <Banner icon="alert-circle-outline" text={error} /> : null}
+        {reader.missingVoice ? (
+          <Banner
+            icon="volume-off"
+            text={
+              reader.missingVoice === 'missingData'
+                ? t('symptoms.voiceMissingData')
+                : t('symptoms.voiceUnsupported')
+            }
+            actionLabel={t('symptoms.voiceInstall')}
+            onAction={reader.installVoice}
+          />
+        ) : null}
         {micBlocked ? (
           <Button
             label={t('common.openSettings')}
@@ -291,21 +312,23 @@ export default function Symptoms() {
                 label={recording ? t('symptoms.tapToStop') : t('symptoms.tapToSpeak')}
               />
             ) : null}
-            <TextField
-              label={
-                phase === 'describe'
-                  ? t('symptoms.transcriptLabel')
-                  : t('symptoms.answerPlaceholder')
-              }
-              value={shownText}
-              editable={!recording && !transcribing}
-              onChangeText={(v) => {
-                setText(v);
-                setError(null);
-              }}
-              placeholder={t('symptoms.textPlaceholder')}
-              multiline
-            />
+            <TourTarget id="symptoms.write">
+              <TextField
+                label={
+                  phase === 'describe'
+                    ? t('symptoms.transcriptLabel')
+                    : t('symptoms.answerPlaceholder')
+                }
+                value={shownText}
+                editable={!recording && !transcribing}
+                onChangeText={(v) => {
+                  setText(v);
+                  setError(null);
+                }}
+                placeholder={t('symptoms.textPlaceholder')}
+                multiline
+              />
+            </TourTarget>
           </View>
         ) : null}
 

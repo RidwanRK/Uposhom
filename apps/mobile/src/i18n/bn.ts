@@ -1,5 +1,8 @@
+import { guideBn } from './guide.bn';
+
 /** Bangla strings (default and only language). Wording follows design.md. */
 export const bn = {
+  guide: guideBn,
   common: {
     ok: 'ঠিক আছে',
     openSettings: 'সেটিংস খুলুন',
@@ -677,6 +680,11 @@ export const bn = {
     newEntry: 'নতুন লক্ষণ জানান',
     readAgain: 'আবার শুনুন',
     stopReading: 'পড়া থামান',
+    voiceMissingData:
+      'বাংলা ভয়েস এই ফোনে নামানো নেই, তাই পড়ে শোনানো যাচ্ছে না। Google টেক্সট-টু-স্পিচে বাংলা ভয়েস নামিয়ে নিন।',
+    voiceUnsupported:
+      'এই ফোন বাংলা পড়ে শোনাতে পারছে না। Play Store থেকে Google টেক্সট-টু-স্পিচ নিন, তারপর বাংলা ভয়েস নামান।',
+    voiceInstall: 'ভয়েস নামান',
   },
   care: {
     title: 'কোন ডাক্তার দেখাবেন',

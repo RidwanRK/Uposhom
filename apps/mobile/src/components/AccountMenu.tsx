@@ -1,6 +1,6 @@
 import { router, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -10,9 +10,12 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { PROFILE_LIMITS } from '@uposhom/shared';
+import { stepsOf, type TourTargetId } from '../data/guides';
 import { useCircle, usePremium } from '../hooks/queries';
+import { replayGuide } from '../hooks/useGuide';
 import { useT } from '../i18n';
 import { useSession } from '../store/session';
+import { useTour } from '../store/tour';
 import { toBn } from '../utils/bangla';
 import { colors } from '../theme/colors';
 import { motion } from '../theme/motion';
@@ -23,6 +26,8 @@ import { Avatar } from './Misc';
 import { PressableScale } from './Motion';
 import { PremiumBadge, PremiumCrown } from './PremiumBadge';
 import { Text } from './Text';
+import { TourOverlay } from './TourOverlay';
+import { TourScrollView, TourTarget } from './TourTarget';
 import { Divider } from './ui/divider';
 
 /** Shows a stored 8801XXXXXXXXX the way people write it: 01XXX-XXXXXX. */
@@ -72,6 +77,14 @@ export function AccountMenu({ visible, onClose }: { visible: boolean; onClose: (
     }
   }, [visible, reduce, progress]);
 
+  // The button guide walks through this panel too: it opens it, and shuts it when it moves on.
+  const guided = useTour((s) => !!s.active && !!stepsOf(s.active.guide)[s.active.index]?.inMenu);
+  const wasGuided = useRef(false);
+  useEffect(() => {
+    if (wasGuided.current && !guided && visible) onClose();
+    wasGuided.current = guided;
+  }, [guided, visible, onClose]);
+
   const backdrop = useAnimatedStyle(() => ({ opacity: progress.value }));
   const panel = useAnimatedStyle(() => ({
     transform: [{ translateX: (1 - progress.value) * panelWidth }],
@@ -89,7 +102,8 @@ export function AccountMenu({ visible, onClose }: { visible: boolean; onClose: (
       visible={mounted}
       transparent
       animationType="none"
-      onRequestClose={onClose}
+      // Back during the guide closes the guide, and the panel with it.
+      onRequestClose={guided ? useTour.getState().finish : onClose}
       statusBarTranslucent
       navigationBarTranslucent
     >
@@ -166,23 +180,26 @@ export function AccountMenu({ visible, onClose }: { visible: boolean; onClose: (
 
         <Divider />
 
-        <ScrollView
+        <TourScrollView
           contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 16 }]}
           showsVerticalScrollIndicator={false}
         >
           {self ? (
             <MenuRow
+              tour="menu.profile"
               icon="account-circle-outline"
               label={t('menu.profile')}
               onPress={() => go(`/profile/${self.id}`)}
             />
           ) : null}
           <MenuRow
+            tour="menu.family"
             icon="account-group-outline"
             label={t('menu.family')}
             onPress={() => go('/family')}
           />
           <MenuRow
+            tour="menu.orders"
             icon="clipboard-text-outline"
             label={t('menu.orders')}
             onPress={() => go('/orders')}
@@ -191,38 +208,64 @@ export function AccountMenu({ visible, onClose }: { visible: boolean; onClose: (
           <Divider style={styles.sectionGap} />
 
           <MenuRow
+            tour="menu.premium"
             icon={premium ? 'crown' : 'crown-outline'}
             label={t('menu.premium')}
             iconColor={colors.onTintSun}
             onPress={() => go('/premium')}
           />
-          <MenuRow icon="cog-outline" label={t('menu.settings')} onPress={() => go('/settings')} />
-          <MenuRow icon="lifebuoy" label={t('menu.help')} onPress={() => go('/legal/support')} />
-        </ScrollView>
+          <MenuRow
+            tour="menu.settings"
+            icon="cog-outline"
+            label={t('menu.settings')}
+            onPress={() => go('/settings')}
+          />
+          <MenuRow
+            tour="menu.guide"
+            icon="gesture-tap-button"
+            label={t('guide.replay')}
+            onPress={() => {
+              onClose();
+              replayGuide();
+            }}
+          />
+          <MenuRow
+            tour="menu.help"
+            icon="lifebuoy"
+            label={t('menu.help')}
+            onPress={() => go('/legal/support')}
+          />
+        </TourScrollView>
       </Animated.View>
+      <TourOverlay inMenu />
     </Modal>
   );
 }
 
 /** One line per place, like an Android navigation drawer: icon, label, nothing else to read. */
 function MenuRow({
+  tour,
   icon,
   label,
   iconColor = colors.onSurfaceVariant,
   onPress,
 }: {
+  /** Its name in the button guide. */
+  tour: TourTargetId;
   icon: IconName;
   label: string;
   iconColor?: string;
   onPress: () => void;
 }) {
   return (
-    <PressableScale accessibilityRole="button" onPress={onPress} style={styles.row}>
-      <Icon name={icon} size={24} color={iconColor} />
-      <Text variant="titleMedium" style={{ flex: 1 }} numberOfLines={1}>
-        {label}
-      </Text>
-    </PressableScale>
+    <TourTarget id={tour}>
+      <PressableScale accessibilityRole="button" onPress={onPress} style={styles.row}>
+        <Icon name={icon} size={24} color={iconColor} />
+        <Text variant="titleMedium" style={{ flex: 1 }} numberOfLines={1}>
+          {label}
+        </Text>
+      </PressableScale>
+    </TourTarget>
   );
 }
 

@@ -27,6 +27,7 @@ import { SuggestionList } from './SuggestionList';
 import { Switch56 } from './Switch56';
 import { Text } from './Text';
 import { TextField } from './TextField';
+import { TourTarget } from './TourTarget';
 
 const FORMS = ['Tablet', 'Capsule', 'Syrup', 'Injection'] as const;
 
@@ -57,6 +58,8 @@ interface Props {
 export function ConfirmItemCard({ item, index, errors, mealTimes, onChange, onRemove }: Props) {
   const t = useT();
   const needsBrandConfirm = !item.brandConfirmed && !item.manual;
+  // The button guide explains the fields once, on the first medicine.
+  const guided = index === 0;
   const isAutoCorrected =
     item.brandMatchStatus === 'auto_corrected' &&
     Boolean(item.rawBrandName) &&
@@ -194,7 +197,7 @@ export function ConfirmItemCard({ item, index, errors, mealTimes, onChange, onRe
         </View>
       ) : null}
 
-      <View style={{ gap: 8 }}>
+      <TourTarget id="confirm.name" when={guided} style={{ gap: 8 }}>
         <TextField
           label={t('confirm.brand')}
           value={item.brandName}
@@ -283,7 +286,7 @@ export function ConfirmItemCard({ item, index, errors, mealTimes, onChange, onRe
         {showLiveSuggestions ? (
           <SuggestionList drugs={suggest.data?.results ?? []} onPick={pickDrug} />
         ) : null}
-      </View>
+      </TourTarget>
 
       <TextField
         label={t('confirm.strength')}
@@ -307,7 +310,7 @@ export function ConfirmItemCard({ item, index, errors, mealTimes, onChange, onRe
         </View>
       </View>
 
-      <View style={{ gap: 6 }}>
+      <TourTarget id="confirm.pattern" when={guided} style={{ gap: 6 }}>
         <Text variant="titleMedium">{t('confirm.pattern')}</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {PATTERN_CHIPS.map((p) => (
@@ -339,9 +342,9 @@ export function ConfirmItemCard({ item, index, errors, mealTimes, onChange, onRe
             {t('confirm.patternInvalid')}
           </Text>
         ) : null}
-      </View>
+      </TourTarget>
 
-      <View style={{ gap: 6 }}>
+      <TourTarget id="confirm.meal" when={guided} style={{ gap: 6 }}>
         <Text variant="titleMedium">{t('confirm.meal')}</Text>
         <View
           accessibilityRole="radiogroup"
@@ -367,9 +370,9 @@ export function ConfirmItemCard({ item, index, errors, mealTimes, onChange, onRe
             onChange={(times) => onChange({ times })}
           />
         ) : null}
-      </View>
+      </TourTarget>
 
-      <View style={{ gap: 6 }}>
+      <TourTarget id="confirm.duration" when={guided} style={{ gap: 6 }}>
         <Text variant="titleMedium">{t('confirm.duration')}</Text>
         <Stepper
           value={item.durationDays}
@@ -391,7 +394,7 @@ export function ConfirmItemCard({ item, index, errors, mealTimes, onChange, onRe
             {t('confirm.needFix')}
           </Text>
         ) : null}
-      </View>
+      </TourTarget>
 
       <TextField
         label={t('confirm.pillCount')}
@@ -404,12 +407,14 @@ export function ConfirmItemCard({ item, index, errors, mealTimes, onChange, onRe
         keyboardType="number-pad"
       />
 
-      <Switch56
-        value={item.isCritical}
-        onValueChange={(v) => onChange({ isCritical: v })}
-        label={t('confirm.critical')}
-        hint={t('confirm.criticalHint')}
-      />
+      <TourTarget id="confirm.critical" when={guided}>
+        <Switch56
+          value={item.isCritical}
+          onValueChange={(v) => onChange({ isCritical: v })}
+          label={t('confirm.critical')}
+          hint={t('confirm.criticalHint')}
+        />
+      </TourTarget>
 
       <Button
         label={t('confirm.removeItem')}

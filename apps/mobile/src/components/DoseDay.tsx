@@ -20,10 +20,14 @@ import { IconTile } from './Misc';
 import { PressableScale } from './Motion';
 import { PillButton } from './PillButton';
 import { Text } from './Text';
+import { TourTarget } from './TourTarget';
 
 export const BUCKETS: Bucket[] = ['morning', 'noon', 'evening', 'night'];
 export const PENDING = new Set<Dose['status']>(['SCHEDULED', 'SNOOZED']);
 export const isTaken = (d: Dose) => d.status === 'TAKEN' || d.status === 'TAKEN_LATE';
+/** Still to answer, and open for an answer now (from 30 minutes before it is due). */
+export const answerable = (d: Dose, now: number) =>
+  PENDING.has(d.status) && now >= doseOpensAt(d.dueAt);
 
 /** One day's doses by time of day, in time order, leaving out the empty parts of the day. */
 export function groupByBucket(doses: Dose[]): { bucket: Bucket; items: Dose[] }[] {
@@ -54,10 +58,15 @@ export function DoseList({
   const t = useT();
   const { take, undo, canUndo } = useTakeDose(act);
   const [openId, setOpenId] = useState<string | null>(null);
+  const groups = groupByBucket(doses);
+  // The button guide shows one row: the first that has its "I took it" button.
+  const guideId = canAct
+    ? groups.flatMap((g) => g.items).find((d) => answerable(d, now))?.id
+    : undefined;
 
   return (
     <View style={{ gap: 14 }}>
-      {groupByBucket(doses).map((g) => {
+      {groups.map((g) => {
         const left = g.items.filter((d) => PENDING.has(d.status)).length;
         return (
           <View key={g.bucket} style={{ gap: 6 }}>
@@ -84,6 +93,7 @@ export function DoseList({
                   now={now}
                   first={i === 0}
                   canAct={canAct}
+                  guided={d.id === guideId}
                   onOpen={() => setOpenId(d.id)}
                   onTake={() => take(d)}
                   onUndo={canUndo(d.id) ? () => undo(d.id) : undefined}
@@ -111,6 +121,7 @@ function DoseRow({
   now,
   first,
   canAct,
+  guided,
   onOpen,
   onTake,
   onUndo,
@@ -119,6 +130,8 @@ function DoseRow({
   now: number;
   first: boolean;
   canAct: boolean;
+  /** The row the button guide points at. */
+  guided: boolean;
   onOpen: () => void;
   onTake: () => void;
   /** Only in the seconds after "I took it", while it can still be taken back. */
@@ -141,32 +154,36 @@ function DoseRow({
 
   return (
     <View style={[styles.row, !first && styles.divider]}>
-      <PressableScale
-        accessibilityRole="button"
-        accessibilityLabel={[name, when, state, taken ? t('dose.taken') : null, ...details]
-          .filter(Boolean)
-          .join(', ')}
-        accessibilityHint={canAct && pending ? t('schedule.rowHint') : undefined}
-        onPress={onOpen}
-        style={styles.info}
-      >
-        <IconTile icon={formIcon(d.form)} tint={taken ? 'mint' : 'sky'} size={36} />
-        <View style={{ flex: 1 }}>
-          <Text
-            variant="titleMedium"
-            numberOfLines={2}
-            style={taken || d.status === 'SKIPPED' ? { color: colors.onSurfaceVariant } : undefined}
-          >
-            {name}
-          </Text>
-          <Text variant="caption" numberOfLines={2}>
-            <Text variant="caption" style={late ? { color: colors.snooze } : undefined}>
-              {[when, state].filter(Boolean).join(' · ')}
+      <TourTarget id="dose.row" when={guided} style={{ flex: 1 }}>
+        <PressableScale
+          accessibilityRole="button"
+          accessibilityLabel={[name, when, state, taken ? t('dose.taken') : null, ...details]
+            .filter(Boolean)
+            .join(', ')}
+          accessibilityHint={canAct && pending ? t('schedule.rowHint') : undefined}
+          onPress={onOpen}
+          style={styles.info}
+        >
+          <IconTile icon={formIcon(d.form)} tint={taken ? 'mint' : 'sky'} size={36} />
+          <View style={{ flex: 1 }}>
+            <Text
+              variant="titleMedium"
+              numberOfLines={2}
+              style={
+                taken || d.status === 'SKIPPED' ? { color: colors.onSurfaceVariant } : undefined
+              }
+            >
+              {name}
             </Text>
-            {details.length ? ` · ${details.join(' · ')}` : ''}
-          </Text>
-        </View>
-      </PressableScale>
+            <Text variant="caption" numberOfLines={2}>
+              <Text variant="caption" style={late ? { color: colors.snooze } : undefined}>
+                {[when, state].filter(Boolean).join(' · ')}
+              </Text>
+              {details.length ? ` · ${details.join(' · ')}` : ''}
+            </Text>
+          </View>
+        </PressableScale>
+      </TourTarget>
 
       {taken ? (
         <View style={styles.end} accessibilityLiveRegion="polite">
@@ -187,13 +204,15 @@ function DoseRow({
         <Badge tone="gray" label={t('dose.skipped')} />
       ) : d.status === 'MISSED' ? (
         <Badge tone="amber" label={t('dose.missed')} />
-      ) : !canAct ? null : now >= doseOpensAt(d.dueAt) ? (
-        <PillButton
-          label={t('dose.markTaken')}
-          icon="check"
-          accessibilityLabel={t('home.tapToTake', { name })}
-          onPress={onTake}
-        />
+      ) : !canAct ? null : answerable(d, now) ? (
+        <TourTarget id="dose.take" when={guided}>
+          <PillButton
+            label={t('dose.markTaken')}
+            icon="check"
+            accessibilityLabel={t('home.tapToTake', { name })}
+            onPress={onTake}
+          />
+        </TourTarget>
       ) : (
         <Icon name="clock-outline" size={20} color="outline" />
       )}

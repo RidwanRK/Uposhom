@@ -27,6 +27,8 @@ import { Icon, type IconName } from '../src/components/Icon';
 import { Halo } from '../src/components/Misc';
 import { Screen } from '../src/components/Screen';
 import { Text } from '../src/components/Text';
+import { TourTarget } from '../src/components/TourTarget';
+import { useGuide } from '../src/hooks/useGuide';
 import { useActiveProfile } from '../src/hooks/queries';
 import { usePaymentGate } from '../src/hooks/usePaymentGate';
 import { useT } from '../src/i18n';
@@ -51,6 +53,7 @@ export default function Scan() {
     return () => sub.remove();
   }, [getPermission]);
   const [torch, setTorch] = useState(false);
+  useGuide('scan', !!permission?.granted);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const camera = useRef<CameraView>(null);
@@ -190,34 +193,42 @@ export default function Scan() {
         </Text>
         {/* Gallery, shutter and flash in one row at the bottom, all in reach of the thumb. */}
         <View style={styles.controls}>
-          <RoundBtn icon="image-outline" label={t('scan.gallery')} onPress={pickFromGallery} />
+          <TourTarget id="scan.gallery">
+            <RoundBtn icon="image-outline" label={t('scan.gallery')} onPress={pickFromGallery} />
+          </TourTarget>
+          <TourTarget id="scan.capture">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('scan.capture')}
+              onPress={capture}
+              disabled={busy}
+              style={styles.shutterOuter}
+            >
+              <View style={styles.shutterInner} />
+            </Pressable>
+          </TourTarget>
+          <TourTarget id="scan.flash">
+            <RoundBtn
+              icon={torch ? 'flash' : 'flash-off'}
+              label={t('scan.flash')}
+              onPress={() => setTorch((v) => !v)}
+              active={torch}
+            />
+          </TourTarget>
+        </View>
+        <TourTarget id="scan.type">
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={t('scan.capture')}
-            onPress={capture}
             disabled={busy}
-            style={styles.shutterOuter}
+            onPress={() => typeMedicinesIn('replace')}
+            style={styles.typeInstead}
           >
-            <View style={styles.shutterInner} />
+            <Icon name="pencil-outline" size={18} color="#FFFFFF" />
+            <Text variant="labelLarge" style={{ color: '#fff' }}>
+              {t('scan.typeInstead')}
+            </Text>
           </Pressable>
-          <RoundBtn
-            icon={torch ? 'flash' : 'flash-off'}
-            label={t('scan.flash')}
-            onPress={() => setTorch((v) => !v)}
-            active={torch}
-          />
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          disabled={busy}
-          onPress={() => typeMedicinesIn('replace')}
-          style={styles.typeInstead}
-        >
-          <Icon name="pencil-outline" size={18} color="#FFFFFF" />
-          <Text variant="labelLarge" style={{ color: '#fff' }}>
-            {t('scan.typeInstead')}
-          </Text>
-        </Pressable>
+        </TourTarget>
       </SafeAreaView>
 
       <Animated.View

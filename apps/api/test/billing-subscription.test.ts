@@ -506,6 +506,61 @@ describe('Premium gate', () => {
     await h.app.close();
   });
 
+  it('SMS resume when Applink reports the subscription active again after UNREGISTERED', async () => {
+    const h = await harness({ applink: otpApplink() });
+    const user = await h.addUser();
+    expect((await subscribe(h, user)).json().status).toBe('ACTIVE');
+    const remind = async (key: string) => {
+      await h.app.services.sms.enqueue({
+        subscriberId: SUB,
+        message: 'x',
+        purpose: 'REMINDER',
+        idempotencyKey: key,
+      });
+      await settle(h);
+    };
+
+    await h.callback('subscription/notify', notify('UNREGISTERED', SUB, '20261122100500'));
+    await settle(h);
+    await remind('while-off');
+    expect(h.applink.sendSms).not.toHaveBeenCalled();
+
+    await h.callback('subscription/notify', notify('REGISTERED', SUB, '20261122101000'));
+    await settle(h);
+    expect((await h.api(user, 'GET', '/billing/entitlements')).json().tier).toBe('PREMIUM');
+    expect(await h.stores.optOuts.suppressionFor(SUB)).toBeNull();
+    await remind('back-on');
+    expect(h.applink.sendSms).toHaveBeenCalledTimes(1);
+    await h.app.close();
+  });
+
+  it.each(['SMS', 'APP'] as const)(
+    'a STOP the person gave by %s is not lifted by a REGISTERED notification',
+    async (source) => {
+      const h = await harness({ applink: otpApplink() });
+      const user = await h.addUser();
+      expect((await subscribe(h, user)).json().status).toBe('ACTIVE');
+      await h.stores.optOuts.suppress({ subscriberId: SUB, reason: 'STOP', source }, h.clock.now);
+      await h.callback('subscription/notify', notify('UNREGISTERED', SUB, '20261122100500'));
+      await settle(h);
+      await h.callback('subscription/notify', notify('REGISTERED', SUB, '20261122101000'));
+      await settle(h);
+      expect(await h.stores.optOuts.suppressionFor(SUB)).toBe('STOP');
+      await h.app.close();
+    },
+  );
+
+  it('a REGISTERED notification lifts nothing for an account that never subscribed', async () => {
+    const h = await harness({ applink: otpApplink() });
+    await h.addUser();
+    await h.callback('subscription/notify', notify('UNREGISTERED', SUB, '20261122100500'));
+    await settle(h);
+    await h.callback('subscription/notify', notify('REGISTERED', SUB, '20261122101000'));
+    await settle(h);
+    expect(await h.stores.optOuts.suppressionFor(SUB)).toBe('STOP');
+    await h.app.close();
+  });
+
   it('fails closed when Applink is not configured yet', async () => {
     const h = await harness({ applink: undefined });
     const user = await h.addUser();
@@ -627,7 +682,10 @@ describe('Premium number: asked at subscription, bound on verify', () => {
 
   it('returns the configured plan and amount on INACTIVE accounts before any subscription exists', async () => {
     const h = await harness({
-      billing: billingFromEnv({ PLAN_PHARMACY_AMOUNT: '199.00', PLAN_FAMILY_CIRCLE_AMOUNT: '45.00' }),
+      billing: billingFromEnv({
+        PLAN_PHARMACY_AMOUNT: '199.00',
+        PLAN_FAMILY_CIRCLE_AMOUNT: '45.00',
+      }),
     });
     const pharmacy = (await h.stores.users.createAccount({
       email: 'shop@example.com',

@@ -10,6 +10,7 @@ import { Halo } from '../../src/components/Misc';
 import { OtpBoxes } from '../../src/components/OtpBoxes';
 import { useT } from '../../src/i18n';
 import { useSession, type PendingAuth } from '../../src/store/session';
+import { useTour } from '../../src/store/tour';
 import { authErrorCode, authErrorText, isAccountExists } from '../../src/utils/authErrors';
 import { toBn, toLatinDigits, pad2 } from '../../src/utils/bangla';
 import { EMAIL_OTP_LENGTH, isOtpComplete } from '../../src/utils/otp';
@@ -83,6 +84,8 @@ export default function Otp() {
     setError(null);
     try {
       const r = await verifyPending(pending, toLatinDigits(otp));
+      // Only a new account is shown around: not a sign-in on a new phone or a password reset.
+      if (pending.mode === 'signup') useTour.getState().join(r.user.id);
       await setSession({
         token: r.token,
         refreshToken: r.refreshToken,

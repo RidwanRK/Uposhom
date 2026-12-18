@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/endpoints';
+import { replayGuide } from '../hooks/useGuide';
 import { useT } from '../i18n';
 import { cancelAllReminders } from '../notifications/reminders';
 import { useSession } from '../store/session';
@@ -69,6 +70,15 @@ export function MemberSheet({
         <>
           <Text variant="bodyLarge">{t('member.menuBody', { name })}</Text>
           <Switch56 value={largeText} onValueChange={setLargeText} label={t('settings.largeText')} />
+          <Button
+            label={t('guide.replay')}
+            icon="gesture-tap-button"
+            variant="secondary"
+            onPress={() => {
+              close();
+              replayGuide();
+            }}
+          />
           <Button
             label={t('member.disconnect')}
             icon="link-variant-off"

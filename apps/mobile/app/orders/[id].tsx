@@ -14,6 +14,8 @@ import { Icon } from '../../src/components/Icon';
 import { Banner, ErrorState, Loading, SectionTitle } from '../../src/components/Misc';
 import { Screen } from '../../src/components/Screen';
 import { Text } from '../../src/components/Text';
+import { TourTarget } from '../../src/components/TourTarget';
+import { useGuide } from '../../src/hooks/useGuide';
 import { qk, useNow } from '../../src/hooks/queries';
 import { useT } from '../../src/i18n';
 import { useCart } from '../../src/store/cart';
@@ -74,6 +76,14 @@ export default function OrderDetail() {
     },
   });
 
+  useGuide(
+    'orderSent',
+    !!data && OPEN.includes(data.status) && data.status !== 'AWAITING_CUSTOMER',
+  );
+  useGuide('orderPartial', data?.status === 'AWAITING_CUSTOMER');
+  useGuide('orderCode', !!data?.handoverCode && shouldShowHandoverCode(data.status));
+  useGuide('orderRetry', data?.status === 'DECLINED' || data?.status === 'EXPIRED');
+
   if (!data) {
     return (
       <>
@@ -115,28 +125,34 @@ export default function OrderDetail() {
   const footer =
     o.status === 'AWAITING_CUSTOMER' ? (
       <>
-        <Button
-          label={t('order.approve')}
-          size="lg"
-          icon="check-circle-outline"
-          loading={act.isPending}
-          onPress={() => act.mutate(() => api.orders.approve(o.id))}
-        />
+        <TourTarget id="order.approve">
+          <Button
+            label={t('order.approve')}
+            size="lg"
+            icon="check-circle-outline"
+            loading={act.isPending}
+            onPress={() => act.mutate(() => api.orders.approve(o.id))}
+          />
+        </TourTarget>
         <Button label={t('order.cancel')} variant="ghost" onPress={() => setConfirmCancel(true)} />
       </>
     ) : canCancel ? (
-      <Button
-        label={t('order.cancel')}
-        variant="secondary"
-        onPress={() => setConfirmCancel(true)}
-      />
+      <TourTarget id="order.cancel">
+        <Button
+          label={t('order.cancel')}
+          variant="secondary"
+          onPress={() => setConfirmCancel(true)}
+        />
+      </TourTarget>
     ) : retry ? (
-      <Button
-        label={t('order.tryAnother')}
-        size="lg"
-        icon="store-search-outline"
-        onPress={sendElsewhere}
-      />
+      <TourTarget id="order.retry">
+        <Button
+          label={t('order.tryAnother')}
+          size="lg"
+          icon="store-search-outline"
+          onPress={sendElsewhere}
+        />
+      </TourTarget>
     ) : undefined;
 
   return (
@@ -161,7 +177,11 @@ export default function OrderDetail() {
           ) : null}
         </View>
 
-        {open ? <Steps order={o} /> : null}
+        {open ? (
+          <TourTarget id="order.progress">
+            <Steps order={o} />
+          </TourTarget>
+        ) : null}
 
         {o.status === 'REQUESTED' ? (
           <Banner icon="timer-sand" text={t('order.waitingStore', { store: o.pharmacy.name })} />
@@ -185,34 +205,36 @@ export default function OrderDetail() {
         ) : null}
 
         {o.handoverCode && shouldShowHandoverCode(o.status) ? (
-          <Card style={{ gap: 8, alignItems: 'center' }} borderColor={colors.primary}>
-            <Text variant="titleMedium">{t('order.codeTitle')}</Text>
-            <View
-              style={{ flexDirection: 'row', gap: 10 }}
-              accessibilityLabel={o.handoverCode.split('').join(' ')}
-            >
-              {o.handoverCode.split('').map((d, i) => (
-                <View
-                  key={i}
-                  style={{
-                    width: 56,
-                    height: 64,
-                    borderRadius: radius.md,
-                    backgroundColor: colors.primaryContainer,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Text variant="headlineMedium" style={{ color: colors.onPrimaryContainer }}>
-                    {toBn(d)}
-                  </Text>
-                </View>
-              ))}
-            </View>
-            <Text variant="bodyMedium" style={{ textAlign: 'center' }}>
-              {t('order.codeBody')}
-            </Text>
-          </Card>
+          <TourTarget id="order.code">
+            <Card style={{ gap: 8, alignItems: 'center' }} borderColor={colors.primary}>
+              <Text variant="titleMedium">{t('order.codeTitle')}</Text>
+              <View
+                style={{ flexDirection: 'row', gap: 10 }}
+                accessibilityLabel={o.handoverCode.split('').join(' ')}
+              >
+                {o.handoverCode.split('').map((d, i) => (
+                  <View
+                    key={i}
+                    style={{
+                      width: 56,
+                      height: 64,
+                      borderRadius: radius.md,
+                      backgroundColor: colors.primaryContainer,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Text variant="headlineMedium" style={{ color: colors.onPrimaryContainer }}>
+                      {toBn(d)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+              <Text variant="bodyMedium" style={{ textAlign: 'center' }}>
+                {t('order.codeBody')}
+              </Text>
+            </Card>
+          </TourTarget>
         ) : null}
 
         <SectionTitle>{o.pharmacy.name}</SectionTitle>
@@ -226,14 +248,16 @@ export default function OrderDetail() {
             </View>
           ) : null}
           {o.pharmacy.phone && open ? (
-            <Button
-              label={`${t('order.callStore')} · ${toBn(o.pharmacy.phone)}`}
-              icon="phone"
-              variant="tonal"
-              onPress={() =>
-                void Linking.openURL(`tel:${toLatinDigits(o.pharmacy.phone).replace(/\s+/g, '')}`)
-              }
-            />
+            <TourTarget id="order.call">
+              <Button
+                label={`${t('order.callStore')} · ${toBn(o.pharmacy.phone)}`}
+                icon="phone"
+                variant="tonal"
+                onPress={() =>
+                  void Linking.openURL(`tel:${toLatinDigits(o.pharmacy.phone).replace(/\s+/g, '')}`)
+                }
+              />
+            </TourTarget>
           ) : null}
         </Card>
 

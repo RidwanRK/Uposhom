@@ -1,6 +1,6 @@
 import { useFocusEffect, router } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { RefreshControl, StyleSheet, View } from 'react-native';
 import type { Dose } from '@uposhom/shared';
 import { DayArc } from '../../src/components/DayArc';
 import { DoseSheet } from '../../src/components/DoseDay';
@@ -20,6 +20,8 @@ import {
 } from '../../src/components/Misc';
 import { Enter, ShimmerBar } from '../../src/components/Motion';
 import { TipCard } from '../../src/components/TipCard';
+import { TourScrollView, TourTarget } from '../../src/components/TourTarget';
+import { useMainGuide } from '../../src/hooks/useGuide';
 import {
   canActOn,
   useActiveProfile,
@@ -117,9 +119,11 @@ export default function Home() {
     !!circle &&
     circle.circle.tier === 'FREE' &&
     profiles.length >= (circle.circle.maxProfiles ?? 2);
+  // Once it is settled which cards this Home shows, so the guide knows which buttons there are.
+  useMainGuide(loaded && !(ownEmpty && history.isPending));
 
   return (
-    <ScrollView
+    <TourScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={styles.content}
       refreshControl={
@@ -132,16 +136,18 @@ export default function Home() {
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.sky}>
-        <DayArc
-          doses={doses}
-          now={now}
-          date={formatDateBn(now)}
-          title={name ? `${greeting}, ${name}` : greeting}
-          subtitle={otherProfile ? t('home.forProfile', { name: otherProfile.name }) : null}
-          canAct={canAct}
-          act={act}
-          onOpen={(d) => openDose(d)}
-        />
+        <TourTarget id="home.day">
+          <DayArc
+            doses={doses}
+            now={now}
+            date={formatDateBn(now)}
+            title={name ? `${greeting}, ${name}` : greeting}
+            subtitle={otherProfile ? t('home.forProfile', { name: otherProfile.name }) : null}
+            canAct={canAct}
+            act={act}
+            onOpen={(d) => openDose(d)}
+          />
+        </TourTarget>
         {/* Along the foot of the box, so a refresh never pushes the sky away from the top bar. */}
         {isRefetching ? (
           <View style={styles.syncing} pointerEvents="none">
@@ -159,11 +165,13 @@ export default function Home() {
       ) : null}
       {/* While Getting started shows, its own reminders step carries this. */}
       {batteryOk === false && !starting ? (
-        <Banner
-          text={t('home.batteryBanner')}
-          actionLabel={t('home.batteryFix')}
-          onAction={() => router.push('/battery-setup')}
-        />
+        <TourTarget id="home.reminders">
+          <Banner
+            text={t('home.batteryBanner')}
+            actionLabel={t('home.batteryFix')}
+            onAction={() => router.push('/battery-setup')}
+          />
+        </TourTarget>
       ) : null}
       {locked && lockedProfile ? (
         <Banner
@@ -207,31 +215,39 @@ export default function Home() {
           <SectionTitle>{t('home.quickTitle')}</SectionTitle>
           <View style={styles.tiles}>
             {addCardShown ? null : (
-              <ActionTile
-                icon="line-scan"
-                tint="sky"
-                label={t('home.tiles.scan')}
-                onPress={() => router.push('/scan')}
-              />
+              <TourTarget id="home.scan" style={styles.tile}>
+                <ActionTile
+                  icon="line-scan"
+                  tint="sky"
+                  label={t('home.tiles.scan')}
+                  onPress={() => router.push('/scan')}
+                />
+              </TourTarget>
             )}
-            <ActionTile
-              icon="heart-pulse"
-              tint="rose"
-              label={t('home.tiles.symptoms')}
-              onPress={() => router.push('/symptoms')}
-            />
-            <ActionTile
-              icon="microphone-outline"
-              tint="lilac"
-              label={t('home.tiles.ask')}
-              onPress={() => router.push('/voice')}
-            />
-            <ActionTile
-              icon="clipboard-text-outline"
-              tint="mint"
-              label={t('home.tiles.orders')}
-              onPress={() => router.push('/orders')}
-            />
+            <TourTarget id="home.symptoms" style={styles.tile}>
+              <ActionTile
+                icon="heart-pulse"
+                tint="rose"
+                label={t('home.tiles.symptoms')}
+                onPress={() => router.push('/symptoms')}
+              />
+            </TourTarget>
+            <TourTarget id="home.ask" style={styles.tile}>
+              <ActionTile
+                icon="microphone-outline"
+                tint="lilac"
+                label={t('home.tiles.ask')}
+                onPress={() => router.push('/voice')}
+              />
+            </TourTarget>
+            <TourTarget id="home.orders" style={styles.tile}>
+              <ActionTile
+                icon="clipboard-text-outline"
+                tint="mint"
+                label={t('home.tiles.orders')}
+                onPress={() => router.push('/orders')}
+              />
+            </TourTarget>
           </View>
         </Enter>
       )}
@@ -243,7 +259,9 @@ export default function Home() {
       ) : null}
 
       <Enter index={starting ? 4 : 3}>
-        <TipCard now={now} />
+        <TourTarget id="home.tip">
+          <TipCard now={now} />
+        </TourTarget>
       </Enter>
 
       <DoseSheet
@@ -255,7 +273,7 @@ export default function Home() {
         act={act}
         onClose={() => setSheet(null)}
       />
-    </ScrollView>
+    </TourScrollView>
   );
 }
 
@@ -265,4 +283,5 @@ const styles = StyleSheet.create({
   sky: { marginHorizontal: -20 },
   syncing: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   tiles: { flexDirection: 'row', gap: 6 },
+  tile: { flex: 1 },
 });

@@ -22,6 +22,8 @@ import { ActionBar } from '../src/components/ActionBar';
 import { Banner } from '../src/components/Misc';
 import { Text } from '../src/components/Text';
 import { ZoomableImage } from '../src/components/ZoomableImage';
+import { TourScrollView, TourTarget } from '../src/components/TourTarget';
+import { useGuide } from '../src/hooks/useGuide';
 import { qk, useActiveProfile } from '../src/hooks/queries';
 import { tCount, useLang, useT } from '../src/i18n';
 import { refreshReminders } from '../src/notifications/reminders';
@@ -71,6 +73,7 @@ export default function Confirm() {
 
   /** Typed in by hand: no photo to compare with, and no prescription behind it. */
   const manual = !draftId;
+  useGuide('confirm', items.length > 0 && !success);
   const topHeight = Math.round(height * 0.4);
 
   const validate = (): { ok: boolean; unconfirmedOnly: boolean } => {
@@ -196,9 +199,9 @@ export default function Confirm() {
 
       {imageUri ? (
         <View style={{ height: topHeight, padding: 10, gap: 8 }}>
-          <View style={{ flex: 1 }}>
+          <TourTarget id="confirm.photo" style={{ flex: 1 }}>
             <ZoomableImage uri={imageUri} />
-          </View>
+          </TourTarget>
           {transcript ? (
             <Pressable
               accessibilityRole="button"
@@ -229,7 +232,7 @@ export default function Confirm() {
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
-        <ScrollView
+        <TourScrollView
           style={{ flex: 1 }}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
@@ -249,7 +252,7 @@ export default function Confirm() {
           ) : null}
 
           {profiles.length > 1 ? (
-            <View style={{ gap: 6 }}>
+            <TourTarget id="confirm.whom" style={{ gap: 6 }}>
               <Text variant="titleMedium">{t('confirm.forWhom')}</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {profiles.map((p) => (
@@ -261,7 +264,7 @@ export default function Confirm() {
                   />
                 ))}
               </View>
-            </View>
+            </TourTarget>
           ) : null}
 
           {profile?.allergies ? (
@@ -288,9 +291,13 @@ export default function Confirm() {
             </Text>
           ) : null}
           {/* Another medicine, or one the scan missed, goes after the last one. */}
-          <Button label={t('confirm.addMore')} variant="secondary" icon="plus" onPress={add} />
-          <ClinicalNotesEditor notes={clinicalNotes} onChange={updateNotes} />
-        </ScrollView>
+          <TourTarget id="confirm.more">
+            <Button label={t('confirm.addMore')} variant="secondary" icon="plus" onPress={add} />
+          </TourTarget>
+          <TourTarget id="confirm.notes">
+            <ClinicalNotesEditor notes={clinicalNotes} onChange={updateNotes} />
+          </TourTarget>
+        </TourScrollView>
 
         <ActionBar>
           {message ? (
@@ -302,13 +309,15 @@ export default function Confirm() {
               {message}
             </Text>
           ) : null}
-          <Button
-            label={manual ? t('confirm.confirmManual') : t('confirm.confirm')}
-            size="lg"
-            icon="check-all"
-            loading={busy}
-            onPress={confirm}
-          />
+          <TourTarget id="confirm.save">
+            <Button
+              label={manual ? t('confirm.confirmManual') : t('confirm.confirm')}
+              size="lg"
+              icon="check-all"
+              loading={busy}
+              onPress={confirm}
+            />
+          </TourTarget>
         </ActionBar>
       </KeyboardAvoidingView>
 

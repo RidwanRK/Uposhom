@@ -1,3 +1,4 @@
+import { guideEn } from './guide.en';
 import type { bn } from './bn';
 
 /** Same shape as the Bangla dictionary, with plain strings: a missing or extra key is a compile error. */
@@ -9,6 +10,7 @@ type Dictionary<T> = T extends string
 
 /** English strings. Keep the meaning (and every price and consent detail) identical to bn.ts. */
 export const en: Dictionary<typeof bn> = {
+  guide: guideEn,
   common: {
     ok: 'OK',
     openSettings: 'Open settings',
@@ -680,6 +682,11 @@ export const en: Dictionary<typeof bn> = {
     newEntry: 'Report new symptoms',
     readAgain: 'Hear it again',
     stopReading: 'Stop reading',
+    voiceMissingData:
+      'The Bangla voice is not downloaded on this phone, so it cannot be read aloud. Download the Bangla voice in Google Text-to-speech.',
+    voiceUnsupported:
+      'This phone cannot read Bangla aloud. Get Google Text-to-speech from the Play Store, then download the Bangla voice.',
+    voiceInstall: 'Get voice',
   },
   care: {
     title: 'Which doctor to see',

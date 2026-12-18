@@ -11,12 +11,14 @@ import { Icon } from '../components/Icon';
 import { Banner, ErrorState, Loading } from '../components/Misc';
 import { SubscribeOtpSheet } from '../components/SubscribeOtpSheet';
 import { Text } from '../components/Text';
+import { TourTarget } from '../components/TourTarget';
 import { PROFILE_LIMITS } from '@uposhom/shared';
 import {
   invalidateSubscriptionDependents,
   useEntitlements,
   useSubscription,
 } from '../hooks/queries';
+import { useGuide } from '../hooks/useGuide';
 import { trList, useT } from '../i18n';
 import { useSession } from '../store/session';
 import { colors } from '../theme/colors';
@@ -47,6 +49,7 @@ export function PremiumView() {
   useFocusEffect(useCallback(() => () => setJustCancelled(false), []));
 
   const status = data?.status ?? 'INACTIVE';
+  useGuide('premium', !!data && status !== 'ACTIVE' && status !== 'PENDING');
 
   // Keep polling while the carrier has not confirmed yet.
   useEffect(() => {
@@ -166,38 +169,47 @@ export function PremiumView() {
             <Text variant="bodyLarge" color="onSurface">
               {consent}
             </Text>
-            <Pressable
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: agreed }}
-              onPress={() => setAgreed((v) => !v)}
-              style={{ minHeight: MIN_TOUCH, flexDirection: 'row', alignItems: 'center', gap: 12 }}
-            >
-              <View
+            <TourTarget id="premium.agree">
+              <Pressable
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: agreed }}
+                onPress={() => setAgreed((v) => !v)}
                 style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 8,
-                  borderWidth: 3,
-                  borderColor: colors.primary,
-                  backgroundColor: agreed ? colors.primary : colors.surface,
+                  minHeight: MIN_TOUCH,
+                  flexDirection: 'row',
                   alignItems: 'center',
-                  justifyContent: 'center',
+                  gap: 12,
                 }}
               >
-                {agreed ? <Icon name="check-bold" size={24} color="onPrimary" /> : null}
-              </View>
-              <Text variant="titleMedium" style={{ flex: 1 }}>
-                {t('premium.checkbox')}
-              </Text>
-            </Pressable>
+                <View
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 8,
+                    borderWidth: 3,
+                    borderColor: colors.primary,
+                    backgroundColor: agreed ? colors.primary : colors.surface,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {agreed ? <Icon name="check-bold" size={24} color="onPrimary" /> : null}
+                </View>
+                <Text variant="titleMedium" style={{ flex: 1 }}>
+                  {t('premium.checkbox')}
+                </Text>
+              </Pressable>
+            </TourTarget>
           </Card>
           {errorText}
-          <Button
-            label={t('premium.confirm', { amount })}
-            disabled={!agreed}
-            loading={busy}
-            onPress={() => setAskCode(true)}
-          />
+          <TourTarget id="premium.start">
+            <Button
+              label={t('premium.confirm', { amount })}
+              disabled={!agreed}
+              loading={busy}
+              onPress={() => setAskCode(true)}
+            />
+          </TourTarget>
         </>
       )}
 

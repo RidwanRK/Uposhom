@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Dose } from '@uposhom/shared';
+import type { TourTargetId } from '../data/guides';
 import { useT } from '../i18n';
 import { colors } from '../theme/colors';
 import { MIN_TOUCH, radius } from '../theme/spacing';
@@ -14,27 +15,28 @@ import { Icon, type IconName } from './Icon';
 import { IconTile } from './Misc';
 import { PressableScale } from './Motion';
 import { Text } from './Text';
+import { TourTarget } from './TourTarget';
 
 /** The two ways to add a medicine: scan (or pick a photo of) a prescription, or type it in. */
 function AddMedicineActions() {
   const t = useT();
   return (
     <View style={{ flexDirection: 'row', gap: 8 }}>
-      <View style={{ flex: 1 }}>
+      <TourTarget id="home.scan" style={{ flex: 1 }}>
         <Button
           label={t('home.start.scan')}
           icon="line-scan"
           onPress={() => router.push('/scan')}
         />
-      </View>
-      <View style={{ flex: 1 }}>
+      </TourTarget>
+      <TourTarget id="home.type" style={{ flex: 1 }}>
         <Button
           label={t('home.start.type')}
           icon="pencil-outline"
           variant="secondary"
           onPress={() => typeMedicinesIn()}
         />
-      </View>
+      </TourTarget>
     </View>
   );
 }
@@ -46,7 +48,7 @@ interface Step {
   hint?: string;
   done: boolean;
   /** A short button at the row's end (Fix, Add), for a step not done yet. */
-  action?: { label: string; onPress: () => void };
+  action?: { label: string; onPress: () => void; tour: TourTargetId };
   /** Content under the row (the add-medicine buttons). */
   children?: ReactNode;
 }
@@ -77,17 +79,19 @@ function StepRow({ step, last }: { step: Step; last: boolean }) {
           {step.hint && !step.done ? <Text variant="caption">{step.hint}</Text> : null}
         </View>
         {step.action && !step.done ? (
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel={`${step.action.label}: ${step.title}`}
-            onPress={step.action.onPress}
-            style={styles.rowAction}
-          >
-            <Text variant="labelLarge" style={{ color: colors.primary }}>
-              {step.action.label}
-            </Text>
-            <Icon name="chevron-right" size={18} color="primary" />
-          </PressableScale>
+          <TourTarget id={step.action.tour}>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={`${step.action.label}: ${step.title}`}
+              onPress={step.action.onPress}
+              style={styles.rowAction}
+            >
+              <Text variant="labelLarge" style={{ color: colors.primary }}>
+                {step.action.label}
+              </Text>
+              <Icon name="chevron-right" size={18} color="primary" />
+            </PressableScale>
+          </TourTarget>
         ) : null}
       </View>
       {step.children && !step.done ? <View style={styles.stepBody}>{step.children}</View> : null}
@@ -131,7 +135,11 @@ export function GettingStarted({
       title: remindersOk ? t('home.start.remindersDone') : t('home.start.reminders'),
       hint: t('home.start.remindersHint'),
       done: remindersOk === true,
-      action: { label: t('home.batteryFix'), onPress: () => router.push('/battery-setup') },
+      action: {
+        label: t('home.batteryFix'),
+        onPress: () => router.push('/battery-setup'),
+        tour: 'home.reminders',
+      },
     },
     {
       key: 'family',
@@ -142,6 +150,7 @@ export function GettingStarted({
       action: {
         label: t('home.start.add'),
         onPress: () => router.push(familyAtLimit ? '/premium' : '/add-dependent'),
+        tour: 'home.family',
       },
     },
   ];

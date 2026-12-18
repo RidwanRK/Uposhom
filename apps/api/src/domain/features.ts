@@ -690,11 +690,15 @@ export function createFeatureService(deps: FeatureDeps) {
 
   // ---------------------------------------------------------------- voice
 
-  async function transcribe(file: UploadedFile): Promise<{ transcript: string }> {
+  /** `lang` is the app's language: the person speaks the language the app is in. */
+  async function transcribe(
+    file: UploadedFile,
+    lang: 'bn' | 'en' = 'bn',
+  ): Promise<{ transcript: string }> {
     if (!file.mimetype.startsWith('audio/') && file.mimetype !== 'application/octet-stream') {
       throw new DomainError('INVALID_INPUT', 400, { message: 'FILE_TYPE' });
     }
-    return callAi('transcribe', () => transcribeBanglaAudio(file.buffer));
+    return callAi('transcribe', () => transcribeBanglaAudio(file.buffer, { language: lang }));
   }
 
   /**

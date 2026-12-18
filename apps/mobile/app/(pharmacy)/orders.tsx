@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { Pressable, RefreshControl, View } from 'react-native';
 import type { PharmacyOrder } from '@uposhom/shared';
 import { api } from '../../src/api/endpoints';
 import { Card } from '../../src/components/Card';
@@ -11,6 +11,7 @@ import { Icon } from '../../src/components/Icon';
 import { Banner, EmptyState, ErrorState, IconTile, Loading } from '../../src/components/Misc';
 import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
+import { TourScrollView, TourTarget } from '../../src/components/TourTarget';
 import { qk, useNow } from '../../src/hooks/queries';
 import { tCount, useT } from '../../src/i18n';
 import { colors } from '../../src/theme/colors';
@@ -57,21 +58,23 @@ export default function Orders() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Header title={t('orders.title')} noBack />
-      <ScrollView
+      <TourScrollView
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 4, gap: 12, paddingBottom: 32 }}
         refreshControl={
           <RefreshControl refreshing={isRefetching} onRefresh={() => void refetch()} />
         }
       >
-        <Segmented
-          value={segment}
-          onChange={setSegment}
-          options={[
-            { value: 'NEW', label: label(t('orders.segNew'), counts.NEW) },
-            { value: 'ACTIVE', label: label(t('orders.segActive'), counts.ACTIVE) },
-            { value: 'DONE', label: t('orders.segDone') },
-          ]}
-        />
+        <TourTarget id="shop.orderLists">
+          <Segmented
+            value={segment}
+            onChange={setSegment}
+            options={[
+              { value: 'NEW', label: label(t('orders.segNew'), counts.NEW) },
+              { value: 'ACTIVE', label: label(t('orders.segActive'), counts.ACTIVE) },
+              { value: 'DONE', label: t('orders.segDone') },
+            ]}
+          />
+        </TourTarget>
         {isLoading ? <Loading label={t('common.loading')} /> : null}
         {isError && !data ? <ErrorState error={error} onRetry={() => void refetch()} /> : null}
         {data && rows.length === 0 ? (
@@ -94,7 +97,7 @@ export default function Orders() {
         {rows.map((o) => (
           <OrderCard key={o.id} order={o} now={now} />
         ))}
-      </ScrollView>
+      </TourScrollView>
     </View>
   );
 }

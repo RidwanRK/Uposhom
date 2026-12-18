@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Linking, RefreshControl, ScrollView, View } from 'react-native';
+import { Linking, RefreshControl, View } from 'react-native';
 import { useState } from 'react';
 import type { AlertItem } from '@uposhom/shared';
 import { api } from '../src/api/endpoints';
@@ -11,6 +11,8 @@ import { type IconName } from '../src/components/Icon';
 import { Banner, EmptyState, ErrorState, IconTile, Loading } from '../src/components/Misc';
 import { PulseDot } from '../src/components/Motion';
 import { Text } from '../src/components/Text';
+import { TourScrollView, TourTarget } from '../src/components/TourTarget';
+import { useGuide } from '../src/hooks/useGuide';
 import { qk, useAlerts } from '../src/hooks/queries';
 import { useT } from '../src/i18n';
 import { colors, type TintName } from '../src/theme/colors';
@@ -37,6 +39,12 @@ export default function Alerts() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
+  // The button guide points at the first missed dose that still has its buttons.
+  const guideId = data?.alerts.find(
+    (a) => a.type === 'MISSED_DOSE' && !a.acknowledged && a.doseId,
+  )?.id;
+  useGuide('alerts', !!guideId);
+
   const acknowledge = async (a: AlertItem) => {
     if (!a.doseId) return;
     setBusyId(a.id);
@@ -54,7 +62,7 @@ export default function Alerts() {
   return (
     <>
       <Header title={t('alerts.title')} />
-      <ScrollView
+      <TourScrollView
         style={{ flex: 1, backgroundColor: colors.background }}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, gap: 14, paddingBottom: 32 }}
         refreshControl={
@@ -126,30 +134,30 @@ export default function Alerts() {
                 />
               ) : missed && a.doseId ? (
                 <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <View style={{ flex: 1 }}>
+                  <TourTarget id="alerts.seen" when={a.id === guideId} style={{ flex: 1 }}>
                     <Button
                       label={t('alerts.acknowledge')}
                       icon="eye-check-outline"
                       loading={busyId === a.id}
                       onPress={() => acknowledge(a)}
                     />
-                  </View>
+                  </TourTarget>
                   {a.callPhone ? (
-                    <View style={{ flex: 1 }}>
+                    <TourTarget id="alerts.call" when={a.id === guideId} style={{ flex: 1 }}>
                       <Button
                         label={t('common.call')}
                         icon="phone"
                         variant="secondary"
                         onPress={() => void Linking.openURL(`tel:${a.callPhone}`)}
                       />
-                    </View>
+                    </TourTarget>
                   ) : null}
                 </View>
               ) : null}
             </Card>
           );
         })}
-      </ScrollView>
+      </TourScrollView>
     </>
   );
 }

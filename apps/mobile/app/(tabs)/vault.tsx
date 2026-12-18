@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { api } from '../../src/api/endpoints';
 import { AddMedicineSheet } from '../../src/components/AddMedicineSheet';
@@ -22,6 +22,8 @@ import { PressableScale, useDelayedSwap } from '../../src/components/Motion';
 import { PrescriptionList } from '../../src/components/PrescriptionList';
 import { Segmented } from '../../src/components/Segmented';
 import { Text } from '../../src/components/Text';
+import { TourScrollView, TourTarget } from '../../src/components/TourTarget';
+import { useGuide } from '../../src/hooks/useGuide';
 import { qk, useActiveProfile, useMemberPhone } from '../../src/hooks/queries';
 import { usePaymentGate } from '../../src/hooks/usePaymentGate';
 import { useT } from '../../src/i18n';
@@ -43,7 +45,7 @@ export default function Vault() {
   const { member: locked } = useMemberPhone();
 
   return (
-    <ScrollView
+    <TourScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
@@ -56,29 +58,35 @@ export default function Vault() {
       </View>
       {locked ? null : (
         <View style={styles.quick}>
-          <ActionCard
-            icon="pill"
-            tint="sky"
-            label={t('addMedicine.title')}
-            onPress={() => setAdding(true)}
-          />
-          <ActionCard
-            icon="heart-pulse"
-            tint="rose"
-            label={t('vault.symptoms')}
-            onPress={() => router.push('/symptoms')}
-          />
+          <TourTarget id="vault.add" style={{ flex: 1 }}>
+            <ActionCard
+              icon="pill"
+              tint="sky"
+              label={t('addMedicine.title')}
+              onPress={() => setAdding(true)}
+            />
+          </TourTarget>
+          <TourTarget id="vault.symptoms" style={{ flex: 1 }}>
+            <ActionCard
+              icon="heart-pulse"
+              tint="rose"
+              label={t('vault.symptoms')}
+              onPress={() => router.push('/symptoms')}
+            />
+          </TourTarget>
         </View>
       )}
-      <Segmented<Seg>
-        value={seg}
-        onChange={setSeg}
-        options={[
-          { value: 'rx', label: t('vault.segPrescriptions') },
-          { value: 'reports', label: t('vault.segReports') },
-          { value: 'history', label: t('vault.segHistory') },
-        ]}
-      />
+      <TourTarget id="vault.sections">
+        <Segmented<Seg>
+          value={seg}
+          onChange={setSeg}
+          options={[
+            { value: 'rx', label: t('vault.segPrescriptions') },
+            { value: 'reports', label: t('vault.segReports') },
+            { value: 'history', label: t('vault.segHistory') },
+          ]}
+        />
+      </TourTarget>
       <Animated.View style={panel.style}>
         {panel.shown === 'rx' ? (
           <PrescriptionList profile={profile} readOnly={locked} onAdd={() => setAdding(true)} />
@@ -89,7 +97,7 @@ export default function Vault() {
         {panel.shown === 'history' ? <HistoryView profileId={profile?.id} /> : null}
       </Animated.View>
       <AddMedicineSheet visible={adding} onClose={() => setAdding(false)} />
-    </ScrollView>
+    </TourScrollView>
   );
 }
 
@@ -103,6 +111,7 @@ function ReportList({ profileId, readOnly }: { profileId: string | undefined; re
     queryKey: [...qk.reports, profileId],
     queryFn: () => api.reports.list(profileId),
   });
+  useGuide('reports', !readOnly && !!data);
 
   const addReport = async () => {
     const pick = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
@@ -135,13 +144,15 @@ function ReportList({ profileId, readOnly }: { profileId: string | undefined; re
   return (
     <View style={{ gap: 12 }}>
       {readOnly ? null : (
-        <Button
-          label={t('vault.addReport')}
-          icon="file-plus-outline"
-          variant="secondary"
-          loading={busy}
-          onPress={addReport}
-        />
+        <TourTarget id="reports.add">
+          <Button
+            label={t('vault.addReport')}
+            icon="file-plus-outline"
+            variant="secondary"
+            loading={busy}
+            onPress={addReport}
+          />
+        </TourTarget>
       )}
       {uploadError ? <Banner icon="alert-circle-outline" text={uploadError} /> : null}
       {data.reports.length === 0 ? (
